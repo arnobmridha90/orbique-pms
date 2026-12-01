@@ -48,14 +48,16 @@
       "buildingId": "vortex-klcc",
       "name": "Superior Suite",
       "levels": "Level 41",
-      "line": "Two bedrooms, two bathrooms and a full kitchen on the 41st floor, at our simplest price.",
-      "story": "Everything a family needs for a city stay: two bedrooms, two bathrooms, a full kitchen and your own washing machine, on the 41st floor of Vortex.",
+      "line": "Two bedrooms on the 41st floor, with the Twin Towers lit up outside the bedroom window, at our simplest price.",
+      "story": "Everything a family needs for a city stay: two bedrooms, two bathrooms, a full kitchen and your own washing machine. At night the Petronas Twin Towers glow just outside the bedroom window.",
       "highlights": [
-        "Two bathrooms",
+        "Twin Towers view",
         "Full kitchen",
         "Washing machine"
       ],
-      "views": [],
+      "views": [
+        "petronas"
+      ],
       "bedrooms": 2,
       "bathrooms": 2,
       "sleeps": 4,
@@ -68,15 +70,16 @@
       "id": "boutique",
       "buildingId": "vortex-klcc",
       "name": "Deluxe Suite",
-      "levels": "Level 43",
-      "line": "Wake up to the Petronas Twin Towers, with a study and a marble table for four.",
-      "story": "Warm gold and neutral tones, floor-length drapes and a living room that looks straight across the city to the Twin Towers. The second bedroom has a queen and a single, and the study is a quiet corner for a call home.",
+      "levels": "Levels 33 to 48",
+      "line": "Warm, calm two-bedroom suites above the city, each with its own slice of the KL skyline.",
+      "story": "Floor-length windows, warm wood and soft neutrals, two bedrooms and two bathrooms, a full kitchen and your own washing machine. Every Deluxe suite looks out over the city. Depending on the suite, that view takes in the Petronas Twin Towers, KL Tower or the green hills beyond. Tell us if a particular view matters to you and we will do our best to match it.",
       "highlights": [
-        "Twin Towers view",
-        "Study",
-        "Marble dining table"
+        "City skyline views",
+        "Full kitchen",
+        "Washing machine"
       ],
       "views": [
+        "city",
         "petronas",
         "kl-tower"
       ],
@@ -99,6 +102,32 @@
           "alt": "Dining table and living room in the Deluxe Suite"
         },
         {
+          "id": "deluxe-a-01-kl-tower-night",
+          "kind": "builtin",
+          "key": "deluxe-a/01-kl-tower-night",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "KL Tower lit up at night above the Shangri-La, seen from a Deluxe Suite"
+        },
+        {
+          "id": "deluxe-b-01-living-room",
+          "kind": "builtin",
+          "key": "deluxe-b/01-living-room",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 2400,
+          "h": 1800,
+          "alt": "Living room with wide windows over the city in a Deluxe Suite"
+        },
+        {
           "id": "boutique-10-klcc-night-view",
           "kind": "builtin",
           "key": "boutique/10-klcc-night-view",
@@ -111,16 +140,30 @@
           "alt": "A Petronas tower lit up at dusk, seen from the Deluxe Suite"
         },
         {
-          "id": "boutique-01-living-room",
+          "id": "deluxe-a-02-bed-kl-tower-day",
           "kind": "builtin",
-          "key": "boutique/01-living-room",
+          "key": "deluxe-a/02-bed-kl-tower-day",
           "widths": [
             640,
-            1280
+            1280,
+            2400
           ],
-          "w": 1080,
-          "h": 830,
-          "alt": "Living room with floor-to-ceiling windows"
+          "w": 2048,
+          "h": 1536,
+          "alt": "Bed facing KL Tower by day in a Deluxe Suite"
+        },
+        {
+          "id": "deluxe-b-02-city-and-hills-view",
+          "kind": "builtin",
+          "key": "deluxe-b/02-city-and-hills-view",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 2400,
+          "h": 1800,
+          "alt": "The city and the hills beyond by day from a Deluxe Suite"
         },
         {
           "id": "boutique-03-bedroom-1-view",
@@ -135,16 +178,30 @@
           "alt": "Main bedroom with a city view"
         },
         {
-          "id": "boutique-04-bedroom-2",
+          "id": "deluxe-a-03-dining-and-living",
           "kind": "builtin",
-          "key": "boutique/04-bedroom-2",
+          "key": "deluxe-a/03-dining-and-living",
           "widths": [
             640,
-            1280
+            1280,
+            2400
           ],
-          "w": 810,
-          "h": 1080,
-          "alt": "Second bedroom"
+          "w": 2048,
+          "h": 1536,
+          "alt": "Round marble table and living room in a Deluxe Suite"
+        },
+        {
+          "id": "deluxe-b-03-bedroom",
+          "kind": "builtin",
+          "key": "deluxe-b/03-bedroom",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Bedroom with a king bed in a Deluxe Suite"
         },
         {
           "id": "boutique-06-tv-klcc-view",
@@ -157,6 +214,19 @@
           "w": 1080,
           "h": 810,
           "alt": "Living room with the Twin Towers outside"
+        },
+        {
+          "id": "deluxe-a-04-study",
+          "kind": "builtin",
+          "key": "deluxe-a/04-study",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1536,
+          "h": 2048,
+          "alt": "Study with a desk and shelves in a Deluxe Suite"
         },
         {
           "id": "boutique-08-kitchen",
@@ -181,30 +251,6 @@
           "w": 1080,
           "h": 810,
           "alt": "Bathroom with a walk-in shower"
-        },
-        {
-          "id": "boutique-09-coffee-tea",
-          "kind": "builtin",
-          "key": "boutique/09-coffee-tea",
-          "widths": [
-            640,
-            1280
-          ],
-          "w": 1080,
-          "h": 810,
-          "alt": "Coffee and tea tray with a kettle"
-        },
-        {
-          "id": "boutique-05-bedroom-window-view",
-          "kind": "builtin",
-          "key": "boutique/05-bedroom-window-view",
-          "widths": [
-            640,
-            1280
-          ],
-          "w": 1080,
-          "h": 810,
-          "alt": "The city by day from a bedroom window"
         }
       ],
       "visible": true
@@ -215,10 +261,10 @@
       "name": "Premier Suite",
       "levels": "Levels 26 and 47",
       "line": "Our best-finished suites, with the city's landmarks outside the window.",
-      "story": "Panelled feature walls, soft lighting, hotel-quality white linen and floor-to-ceiling windows that frame the Twin Towers, KL Tower or Merdeka 118, depending on the suite.",
+      "story": "Soft lighting, hotel-quality white linen and floor-to-ceiling windows that frame the city's landmarks: the Petronas Twin Towers, and from some rooms KL Tower or Merdeka 118. Two bedrooms, two bathrooms and a table that seats four.",
       "highlights": [
         "Landmark views",
-        "Dressing desk",
+        "Hotel-quality linen",
         "Dining for four"
       ],
       "views": [

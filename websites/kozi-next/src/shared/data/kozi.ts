@@ -98,10 +98,11 @@ export const DESTINATIONS = [
 // The Superior suite has none yet.
 export const VIEW_PHOTOS: Record<Exclude<View, 'city'>, { key: string; alt: string; from: string; suites: string[] }[]> = {
   petronas: [
-    { key: 'boutique/10-klcc-night-view', alt: 'A Petronas tower lit up at dusk above the city, seen from the Deluxe Suite', from: 'From the Deluxe Suite, Level 43', suites: ['boutique'] },
+    { key: 'boutique/10-klcc-night-view', alt: 'A Petronas tower lit up at dusk above the city, seen from a Deluxe Suite', from: 'From a Deluxe Suite, Level 48', suites: ['boutique'] },
     { key: 'premium-b/10-klcc-window-view', alt: 'The Petronas Twin Towers by day through a Premier Suite window', from: 'From a Premier Suite', suites: ['premium'] },
   ],
   'kl-tower': [
+    { key: 'deluxe-a/01-kl-tower-night', alt: 'KL Tower lit up at night above the Shangri-La, seen from a Deluxe Suite', from: 'From a Deluxe Suite, Level 43', suites: ['boutique'] },
     { key: 'premium-a/10-kl-tower-view-night', alt: 'KL Tower lit blue at dusk, seen from a Premier Suite bedroom', from: 'From a Premier Suite', suites: ['premium'] },
   ],
   merdeka: [
