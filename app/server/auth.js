@@ -454,25 +454,48 @@
     }
     function seen(ts) { if (ts && ts > lastSeen) lastSeen = ts; }
     function unwrap(data) { return data && typeof data === 'object' && !Array.isArray(data) && Object.prototype.hasOwnProperty.call(data, 'v') ? data.v : data; }
-    /* page through a query until a page comes back empty (works with any server row cap) */
+    /* page through a query: the first page also counts the rows, then the other pages load side by side (one round trip
+       less per page than asking page after page). Ends early when a page comes back short (any server row cap). */
+    var PAGE = 1000;
     function pageAll(make) {
-      var out = [];
+      return make({ count: 'exact' }).range(0, PAGE - 1).then(function (r) {
+        if (r.error) throw r.error;
+        var first = r.data || [], total = typeof r.count === 'number' ? r.count : null;
+        if (first.length < PAGE) return first;
+        if (total == null) return pageSeq(make, first); /* no count: page after page */
+        var parts = [];
+        for (var from = first.length; from < total; from += PAGE) parts.push(make().range(from, from + PAGE - 1).then(function (q) { if (q.error) throw q.error; return q.data || []; }));
+        return Promise.all(parts).then(function (rest) { return first.concat.apply(first, rest); });
+      });
+    }
+    function pageSeq(make, out) {
       function next(from) {
-        return make().range(from, from + 999).then(function (r) {
+        return make().range(from, from + PAGE - 1).then(function (r) {
           if (r.error) throw r.error;
           var got = r.data || []; out = out.concat(got);
-          return got.length ? next(from + got.length) : out;
+          return got.length === PAGE ? next(from + got.length) : out;
         });
       }
-      return next(0);
+      return next(out.length);
     }
+    /* What the app opens with (2026-12-03, the app had become slow to open): only the collections and settings this app
+       knows (O.sync.registered), so old backups kept in the workspace (zzBackup… records, backup_… settings, several MB)
+       stay on the server; and units WITHOUT their photos (base64, about 550 KB a unit, most of the download). The photos
+       follow right after the app is open (photos(), below). Until they are here, a unit that is saved gets its photos
+       from the server first, so a save can never drop them. */
+    var PHOTO_COLL = 'properties', photoMap = null, photoP = null, photoWait = {};
+    function regKeys(type) { var reg = O.sync.registered(); return Object.keys(reg).filter(function (key) { return reg[key].type === type; }); }
     function load() {
+      var colls = regKeys('records').filter(function (c) { return c !== PHOTO_COLL; }), keys = regKeys('blob');
       return Promise.all([
-        pageAll(function () { return sb().from('records').select('coll,id,data,updated_at').eq('org_id', orgId).eq('deleted', false).order('coll').order('id'); }),
-        pageAll(function () { return sb().from('blobs').select('key,data,updated_at').eq('org_id', orgId).order('key'); })
+        pageAll(function (o) { return sb().from('records').select('coll,id,data,updated_at', o).eq('org_id', orgId).eq('deleted', false).in('coll', colls).order('coll').order('id'); }),
+        pageAll(function (o) { return sb().from('records').select('coll,id,data:data_lite,updated_at', o).eq('org_id', orgId).eq('deleted', false).eq('coll', PHOTO_COLL).order('id'); }),
+        pageAll(function (o) { return sb().from('blobs').select('key,data,updated_at', o).eq('org_id', orgId).in('key', keys).order('key'); })
       ]).then(function (res) {
-        var rows = res[0].map(function (r) { seen(r.updated_at); return { coll: r.coll, id: r.id, data: r.data, deleted: false }; });
-        var blobs = res[1].map(function (b) { seen(b.updated_at); return { key: b.key, data: unwrap(b.data) }; });
+        photoWait = {}; photoMap = null; photoP = null;
+        res[1].forEach(function (r) { if (r.data && typeof r.data === 'object' && !Array.isArray(r.data)) photoWait[r.id] = 1; });
+        var rows = res[0].concat(res[1]).map(function (r) { seen(r.updated_at); return { coll: r.coll, id: r.id, data: r.data, deleted: false }; });
+        var blobs = res[2].map(function (b) { seen(b.updated_at); return { key: b.key, data: unwrap(b.data) }; });
         /* the signed-in person always has a staff record, and its role is the one the server enforces */
         var me = null; rows.forEach(function (r) { if (r.coll === 'staff' && r.id === org.staffId) me = r; });
         if (!me) rows.push({ coll: 'staff', id: org.staffId, data: { id: org.staffId, name: userName(), role: org.role, roleLabel: ROLE_LABEL[org.role] || org.role, email: userEmail() }, deleted: false });
@@ -480,6 +503,38 @@
         return { rows: rows, blobs: blobs, readOnly: S.readOnly || org.memberStatus !== 'active' };
       });
     }
+    function own(o, key) { return !!o && Object.prototype.hasOwnProperty.call(o, key); }
+    /* the units' photos: {id: photos} for the units loaded without them. Retried on the next call after a failure */
+    function photos() {
+      if (photoMap) return Promise.resolve(photoMap);
+      if (!Object.keys(photoWait).length) { photoMap = {}; return Promise.resolve(photoMap); }
+      if (photoP) return photoP;
+      photoP = pageAll(function (o) { return sb().from('records').select('id,photos:data->photos', o).eq('org_id', orgId).eq('deleted', false).eq('coll', PHOTO_COLL).order('id'); }).then(function (list) {
+        var m = {}; list.forEach(function (r) { if (photoWait[r.id] && r.photos != null) m[r.id] = r.photos; });
+        photoMap = m; photoP = null; addPhotos(m); return m;
+      }, function (e) { photoP = null; throw e; });
+      return photoP;
+    }
+    /* put the photos on the units that still have none: what was saved stays "saved" (no upload), and a unit with an
+       unsaved change keeps it and goes up with its photos */
+    function addPhotos(m) {
+      var last = O.sync.last.records[PHOTO_COLL] || {}, canon = O.sync.canon, added = false;
+      O.unscoped(function () {
+        (D[PHOTO_COLL] || []).forEach(function (p) {
+          var id = String(p && p.id); if (!photoWait[id]) return;
+          delete photoWait[id];
+          if (m[id] === undefined || own(p, 'photos')) return;
+          var before = canon(p); p.photos = clone(m[id]); added = true;
+          if (last[id] === before) last[id] = canon(p);
+        });
+      });
+      photoWait = {};
+      if (added) { O.reindex(); O.sync.pendingRemote = true; } /* re-render when nobody is typing (core) */
+    }
+    O.unitPhotos = {
+      pending: function (id) { return !photoMap && !!photoWait[String(id)]; },
+      ready: function () { return photos(); }
+    };
     function upsert(table, rows) {
       return sb().from(table).upsert(rows, { onConflict: table === 'records' ? 'org_id,coll,id' : 'org_id,key' }).then(function (r) { if (r.error) throw r.error; });
     }
@@ -495,6 +550,20 @@
     var READONLY = { readOnlyStop: true };
     function write(batch) {
       if (S.readOnly) return Promise.resolve({ readOnly: true });
+      /* a unit saved before its photos arrived: fetch them first and send the unit with them */
+      if (!photoMap && batch.rows.some(function (r) { return r.coll === PHOTO_COLL && !r.deleted && r.data && typeof r.data === 'object' && !own(r.data, 'photos') && photoWait[String(r.id)]; })) {
+        return photos().then(function (m) {
+          var last = O.sync.last.records[PHOTO_COLL] || {}, canon = O.sync.canon;
+          batch.rows.forEach(function (r) {
+            if (r.coll !== PHOTO_COLL || r.deleted || !r.data || typeof r.data !== 'object' || own(r.data, 'photos') || m[String(r.id)] === undefined) return;
+            r.data.photos = clone(m[String(r.id)]);
+            var cur = O.unscoped(function () { return (D[PHOTO_COLL] || []).filter(function (p) { return String(p.id) === String(r.id); })[0]; });
+            if (cur && !own(cur, 'photos')) cur.photos = clone(r.data.photos);
+            if (cur && canon(cur) === canon(r.data)) last[String(r.id)] = canon(r.data);
+          });
+          return write(batch);
+        }, function (e) { var err = new Error(errMsg(e, 'The unit photos could not be loaded, so the change waits')); err.code = 'network'; throw err; });
+      }
       var recs = batch.rows.map(function (r) { return { org_id: orgId, coll: r.coll, id: String(r.id), data: r.deleted ? {} : r.data, deleted: !!r.deleted }; });
       var blobs = batch.blobs.map(function (b) { return { org_id: orgId, key: b.key, data: { v: b.data === undefined ? null : b.data } }; });
       var rejected = [], total = recs.length + blobs.length, done = 0;
@@ -550,6 +619,8 @@
     }
     function subscribe(cb) {
       cbRef = cb;
+      /* the app is open: now the units' photos (left out of the first load) */
+      setTimeout(function () { photos().catch(function (e) { console.warn('Orbique: unit photos did not load (retried on the next save or edit)', e); }); }, 0);
       /* what this device loaded (server rows + built-in defaults): refused changes go back to it */
       var reg = O.sync.registered();
       Object.keys(reg).forEach(function (key) {
