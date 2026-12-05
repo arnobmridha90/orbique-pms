@@ -12,6 +12,9 @@
    Rates & restrictions view (channels.view; editing needs channels.rates): a row per unit type × rate plan with the rate,
    minimum and maximum stay, closed to arrival or departure and stop sell of each night; edits collect in a changes tray and
    "Send N changes" writes them with one O.channel.setDays (one batched call to the channel manager).
+   Search (Stays view): type a guest name, booking ID or reservation code, platform, unit, building or unit type (phone and
+   email too for people who may see contacts). Bars that match stay bright and the rest fade; a list under the box shows
+   matching bookings on any date, and picking one scrolls the timeline to it and flashes its bar. Words all have to match.
    Exposes O.blockDates(opts) for other sections. */
 (function () {
   var O = window.O, D = O.data, d = O.d, U = O.ui, esc = O.esc, fmt = O.fmt;
@@ -24,7 +27,7 @@
 
   /* from + span: the days on the page; pos: scroll position in days from `from` (survives a resize) + px down;
      start: the day to put at the left edge the next time the timeline is laid out afresh */
-  var st = { start: null, from: null, span: 0, pos: null, prop: '', flash: null, view: null, tray: [], anchor: null, shut: null };
+  var st = { start: null, from: null, span: 0, pos: null, prop: '', flash: null, view: null, tray: [], anchor: null, shut: null, q: '' };
 
   O.css('calendar', `
 .pg-calendar{--pc:210px;}
@@ -43,6 +46,25 @@
 .pg-calendar .cal-len button{padding:5px 10px; font-size:12px;}
 .pg-calendar .cal-tools .select{width:auto; min-width:180px; max-width:260px; height:36px; padding-top:0; padding-bottom:0;}
 .pg-calendar .cal-tools .sp{flex:1 1 0;}
+.pg-calendar .cal-find{position:relative; flex:0 1 185px; min-width:140px;}
+.pg-calendar .cal-find ~ .select{flex:0 1 160px; width:160px; min-width:130px;}
+.pg-calendar .cal-find input::-webkit-search-cancel-button{-webkit-appearance:none; display:none;}
+.pg-calendar .cal-find .search{min-width:0; width:100%;}
+.pg-calendar .cal-find .search input{font-size:13px;}
+.pg-calendar .cal-find .clr{flex:none; display:none; width:22px; height:22px; border:none; background:none; color:var(--muted); cursor:pointer; padding:0; border-radius:6px; align-items:center; justify-content:center;}
+.pg-calendar .cal-find.has .clr{display:inline-flex;}
+.pg-calendar .cal-find .clr svg{width:14px; height:14px;}
+.pg-calendar .cal-sres{display:none; position:absolute; top:calc(100% + 4px); right:0; z-index:40; width:min(380px, calc(100vw - 24px)); max-height:min(60vh, 420px); overflow:auto; background:var(--surface); border:1px solid var(--border-strong); border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.16); padding:4px;}
+.pg-calendar .cal-sres.open{display:block;}
+.pg-calendar .cal-sres .sr{display:flex; gap:9px; align-items:flex-start; width:100%; text-align:left; background:none; border:none; padding:8px 9px; border-radius:7px; cursor:pointer; color:var(--text); font:inherit;}
+.pg-calendar .cal-sres .sr:hover, .pg-calendar .cal-sres .sr.on{background:var(--surface-2, rgba(0,0,0,.05));}
+.pg-calendar .cal-sres .sr svg{width:16px; height:16px; flex:none; margin-top:2px;}
+.pg-calendar .cal-sres .sr .t{font-size:13px; font-weight:700; display:block;}
+.pg-calendar .cal-sres .sr .s{font-size:11.5px; color:var(--muted); display:block; margin-top:1px;}
+.pg-calendar .cal-sres .sr .x{font-size:11px; color:var(--bad, #b42318); font-weight:700;}
+.pg-calendar .cal-sres .none, .pg-calendar .cal-sres .more{padding:9px; font-size:12px; color:var(--muted);}
+.pg-calendar .cal-bar.dim{opacity:.22;}
+.pg-calendar .cal-bar.hit{box-shadow:0 0 0 2px var(--text);}
 .pg-calendar .cal-act{display:none;}
 .pg-calendar .cal-card{overflow:hidden;}
 .pg-calendar .cal-empty{padding:34px 16px; text-align:center; color:var(--muted); font-size:13px;}
@@ -218,6 +240,12 @@
 .pg-calendar.is-phone .cal-today{height:40px;}
 .pg-calendar.is-phone .cal-tools .select{flex:1 1 0; min-width:0; max-width:none; height:40px;}
 .pg-calendar.is-phone .cal-tools .sp{display:none;}
+.pg-calendar.is-phone .cal-find{flex:0 1 120px; min-width:90px;}
+.pg-calendar.is-phone:not(.is-port) .cal-tools .cal-find ~ .select{flex:0 1 130px;}
+.pg-calendar.is-phone.is-port .cal-find{flex:1 1 100%; order:7;}
+.pg-calendar.is-phone .cal-find .search{height:40px;}
+.pg-calendar.is-phone .cal-find .search input{font-size:16px;}
+.pg-calendar.is-phone .cal-sres{left:0; right:0; width:auto;}
 .pg-calendar.is-phone .cal-act{display:inline-flex; height:40px; flex:none;}
 .pg-calendar.is-phone .cal-act.icon-btn{width:40px;}
 .pg-calendar.is-phone .cal-card{margin:0 -14px; border-radius:0; border-left:none; border-right:none; overflow:visible; overflow:clip;}
@@ -509,6 +537,30 @@
   }
   O.blockDates = openBlock; /* other sections may reuse it */
 
+  /* ---------------- search ---------------- */
+  function canContacts() { return O.can('bookings.contacts'); }
+  function searchText(b) { /* everything a booking can be found by, lower case */
+    var p = D.propById[b.propertyId], t = O.unitType && O.unitType(b.unitTypeId || (p && p.unitTypeId)), bd = t && O.building && O.building(t.buildingId);
+    var parts = [b.guest && b.guest.name, b.id, b.reservationCode, b.invoiceNo, b.channel, U.platName(b.channel), U.statusLabel(b.status),
+      p && propName(p), p && p.short, p && p.unitNo, p && place(p), t && t.name, bd && bd.name];
+    if (canContacts() && b.guest) parts.push(b.guest.email);
+    return parts.filter(Boolean).join(' ').toLowerCase();
+  }
+  function searchHit(b, q) {
+    var words = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return true;
+    var txt = searchText(b), phone = canContacts() && b.guest ? String(b.guest.phone || '').replace(/\D/g, '') : '';
+    return words.every(function (w) { if (txt.indexOf(w) >= 0) return true; var dg = w.replace(/\D/g, ''); return dg.length >= 4 && dg.length === w.replace(/[\s+()-]/g, '').length && phone.indexOf(dg) >= 0; });
+  }
+  function searchList(q) { /* upcoming and current stays first (soonest first), then past ones (latest first), cancelled last */
+    var T = D.TODAY;
+    return D.bookings.filter(function (b) { return searchHit(b, q); }).sort(function (a, b) {
+      var ca = a.status === 'cancelled' ? 2 : a.checkOut >= T ? 0 : 1, cb = b.status === 'cancelled' ? 2 : b.checkOut >= T ? 0 : 1;
+      if (ca !== cb) return ca - cb;
+      return ca === 0 ? (a.checkIn < b.checkIn ? -1 : a.checkIn > b.checkIn ? 1 : 0) : (a.checkIn > b.checkIn ? -1 : a.checkIn < b.checkIn ? 1 : 0);
+    });
+  }
+  O.calendarSearch = { hit: searchHit, list: searchList };
+
   function newBooking(pid, ci, co) {
     var o = { propertyId: pid, checkIn: ci, checkOut: co, onCreated: function (b) { st.flash = b.id; if (!st.from || b.checkIn < st.from || b.checkIn >= d.add(st.from, st.span)) { st.from = null; st.start = d.add(b.checkIn, -1); } } };
     if (O.newBooking) O.newBooking(o); else O.go('bookings', { new: true, propertyId: pid, checkIn: ci });
@@ -757,6 +809,8 @@
         (phone ? '' : '<div class="seg cal-len" role="group" aria-label="Days shown">' + LENGTHS.map(function (n) { return '<button type="button" data-len="' + n + '" class="' + (n === days ? 'on' : '') + '" aria-pressed="' + (n === days) + '">' + n + ' days</button>'; }).join('') + '</div>') +
         (canRates ? '<div class="seg cal-view" role="group" aria-label="View">' + [['stays', 'Stays'], ['rates', phone ? 'Rates' : 'Rates & restrictions']].map(function (v) { var on = (v[0] === 'rates') === rates; return '<button type="button" data-view="' + v[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + esc(v[1]) + '</button>'; }).join('') + '</div>' : '') +
         '<span class="sp"></span>' +
+        (rates ? '' : '<div class="cal-find' + (st.q ? ' has' : '') + '"><label class="search">' + O.icon('search') + '<input type="search" data-f="q" enterkeyhint="search" autocomplete="off" placeholder="' + (portrait ? 'Search guest, booking ID, platform, unit' : phone ? 'Search' : 'Search bookings') + '" title="Guest name, booking ID or code, platform, unit or building" aria-label="Search bookings" value="' + esc(st.q) + '">' +
+          '<button type="button" class="clr" data-act="q-clear" aria-label="Clear search" title="Clear search">' + O.icon('x') + '</button></label><div class="cal-sres" role="listbox" aria-label="Matching bookings"></div></div>') +
         '<select class="select" data-f="prop" aria-label="Properties">' + propOpts + '</select>' +
         (phone && canNew ? '<button type="button" class="btn btn-primary cal-act" data-act="new">' + O.icon('plus') + 'Booking</button>' : '') +
         (phone && canBlock ? '<button type="button" class="icon-btn cal-act" data-act="block" aria-label="Block dates" title="Block dates">' + O.icon('lock') + '</button>' : '') +
@@ -1013,7 +1067,15 @@
         lbl.textContent = U.rangeLabel(a, d.add(a, G.vis - 1)); pick.value = a;
         todayBtn.disabled = !away; todayBtn.title = away ? 'Show today' : 'Already showing today';
       }
-      function paint() { if (rates) paintRates(); else paintGrid(); syncBar(); }
+      function paint() { if (rates) paintRates(); else { paintGrid(); markHits(); } syncBar(); }
+      /* search: matching bars stay bright, the rest fade */
+      function markHits() {
+        var q = (st.q || '').trim();
+        O.$$('.cal-bar', scroll).forEach(function (bar) {
+          var b = bar.dataset.id && D.booking(bar.dataset.id), hit = !!(q && b && searchHit(b, q));
+          bar.classList.toggle('dim', !!q && !hit); bar.classList.toggle('hit', hit);
+        });
+      }
       var pan = null; /* a mouse drag in progress (desktop) */
       /* near either end, add days on that side (and drop the far end once the page holds MAX_SPAN days) */
       function edge() {
@@ -1118,6 +1180,46 @@
       pick.addEventListener('change', function () { if (/^\d{4}-\d{2}-\d{2}$/.test(pick.value)) go(pick.value); });
       if (!phone) pick.addEventListener('click', function () { try { if (pick.showPicker) pick.showPicker(); } catch (e) { /* the native control opens instead */ } });
       O.$('[data-f=prop]', wrap).onchange = function (e) { st.prop = e.target.value; ctx.rerender(); };
+
+      /* search box: a list of matching bookings (any date); picking one scrolls the timeline to it */
+      var qIn = O.$('[data-f=q]', wrap), sres = O.$('.cal-sres', wrap), qBox = O.$('.cal-find', wrap), hits = [], hi = -1;
+      function jumpTo(b) {
+        closeRes();
+        if (!b) return;
+        if (b.status === 'cancelled') { openBooking(b.id); return; } /* cancelled stays have no bar */
+        var shown = shownProps().some(function (p) { return p.id === b.propertyId; }) || (!b.propertyId && b.unitTypeId && rowsOf(shownProps(), b.checkIn, b.checkOut).some(function (r) { return r.k === 'g' && r.t.id === b.unitTypeId; }));
+        if (!shown) st.prop = '';
+        st.flash = b.id; go(d.add(b.checkIn, -1));
+      }
+      function closeRes() { if (sres) { sres.classList.remove('open'); sres.innerHTML = ''; } hi = -1; }
+      function showRes() {
+        var q = (st.q || '').trim(); if (!q) { closeRes(); return; }
+        var all = searchList(q); hits = all.slice(0, 30); hi = hits.length ? 0 : -1;
+        sres.innerHTML = hits.length ? hits.map(function (b, i) {
+          var p = D.propById[b.propertyId], t = !p && O.unitType(b.unitTypeId);
+          var unit = p ? propName(p) : t ? O.typeTitle(t) + ' (no unit yet)' : 'Removed property';
+          return '<button type="button" class="sr' + (i === hi ? ' on' : '') + '" role="option" data-hit="' + i + '">' + U.platIcon(b.channel) + '<span><span class="t">' + esc(b.guest.name || 'Guest') + (b.status === 'cancelled' ? ' <span class="x">Cancelled</span>' : '') + '</span>' +
+            '<span class="s">' + esc(d.fmtRange(b.checkIn, b.checkOut) + ' · ' + unit) + '</span><span class="s">' + esc(U.platName(b.channel) + ' · ' + (b.reservationCode || b.id)) + '</span></span></button>';
+        }).join('') + (all.length > hits.length ? '<div class="more">' + esc(fmt.plural(all.length - hits.length, 'more booking')) + '. Type more to narrow it down.</div>' : '') : '<div class="none">No bookings match “' + esc(q) + '”.</div>';
+        sres.classList.add('open');
+      }
+      function setHi(n) { if (!hits.length) return; hi = (n + hits.length) % hits.length; O.$$('.sr', sres).forEach(function (x, i) { x.classList.toggle('on', i === hi); if (i === hi) try { x.scrollIntoView({ block: 'nearest' }); } catch (e) { /* ignore */ } }); }
+      if (qIn) {
+        qIn.addEventListener('input', function () { st.q = qIn.value; qBox.classList.toggle('has', !!st.q); markHits(); showRes(); });
+        qIn.addEventListener('focus', function () { if ((st.q || '').trim()) showRes(); });
+        qIn.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowDown') { e.preventDefault(); if (!sres.classList.contains('open')) showRes(); else setHi(hi + 1); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(hi - 1); }
+          else if (e.key === 'Enter') { e.preventDefault(); if (hi >= 0 && hits[hi]) jumpTo(hits[hi]); }
+          else if (e.key === 'Escape') { if (sres.classList.contains('open')) closeRes(); else { qIn.value = ''; st.q = ''; qBox.classList.remove('has'); markHits(); } }
+        });
+        sres.addEventListener('mousedown', function (e) { e.preventDefault(); }); /* keep focus in the box */
+        sres.addEventListener('click', function (e) { var r = e.target.closest('[data-hit]'); if (r) jumpTo(hits[+r.dataset.hit]); });
+        O.$('[data-act=q-clear]', wrap).addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); qIn.value = ''; st.q = ''; qBox.classList.remove('has'); closeRes(); markHits(); qIn.focus(); });
+        var offRes = function (e) { if (qBox && !qBox.contains(e.target)) closeRes(); };
+        document.addEventListener('mousedown', offRes, true); document.addEventListener('touchstart', offRes, true);
+        ctx.onLeave(function () { document.removeEventListener('mousedown', offRes, true); document.removeEventListener('touchstart', offRes, true); });
+      }
 
       function openMenu(p, iso, x, y) {
         closeMenu();
