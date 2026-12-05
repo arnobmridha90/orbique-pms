@@ -8827,5 +8827,8 @@ O.I18N.ms = {
 "Undone, except {names}: changed again since.": "Dibatalkan, kecuali {names}: telah diubah lagi sejak itu.",
 "Undone.": "Dibatalkan.",
 "Changed with the assistant": "Diubah dengan pembantu",
-"Assistant change undone": "Perubahan pembantu dibatalkan"
+"Assistant change undone": "Perubahan pembantu dibatalkan",
+"Loading the photos…": "Memuatkan foto…",
+"The photos could not load. Check the connection and try again.": "Foto tidak dapat dimuatkan. Semak sambungan internet dan cuba lagi.",
+"The unit photos could not be loaded, so the change waits": "Foto unit tidak dapat dimuatkan, jadi perubahan ini menunggu"
 };

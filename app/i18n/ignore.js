@@ -800,5 +800,8 @@ O.I18N_IGNORE = [
   "It was a real pleasure to have {name} stay with us. Considerate, friendly and clean. Our doors are always open for them!",
   "inbox translate",
   /* booking site names (app/pages/calendar.js, rate type groups) */
-  "Vrbo", "Traveloka", "Hostelworld", "Ctrip"
+  "Vrbo", "Traveloka", "Hostelworld", "Ctrip",
+  /* the app's first load and the units' photos (app/server/auth.js): a query and a console note */
+  "coll,id,data:data_lite,updated_at",
+  "Orbique: unit photos did not load (retried on the next save or edit)"
 ];

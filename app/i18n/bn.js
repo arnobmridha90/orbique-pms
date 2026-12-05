@@ -8827,5 +8827,8 @@ O.I18N.bn = {
 "Undone, except {names}: changed again since.": "বাতিল করা হয়েছে, তবে {names} বাদে: এর মধ্যে আবার পরিবর্তন হয়েছে।",
 "Undone.": "বাতিল করা হয়েছে।",
 "Changed with the assistant": "সহকারী দিয়ে পরিবর্তন করা হয়েছে",
-"Assistant change undone": "সহকারীর পরিবর্তন বাতিল করা হয়েছে"
+"Assistant change undone": "সহকারীর পরিবর্তন বাতিল করা হয়েছে",
+"Loading the photos…": "ছবি লোড হচ্ছে…",
+"The photos could not load. Check the connection and try again.": "ছবি লোড করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
+"The unit photos could not be loaded, so the change waits": "ইউনিটের ছবি লোড করা যায়নি, তাই পরিবর্তনটি অপেক্ষায় আছে"
 };

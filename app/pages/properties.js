@@ -929,6 +929,14 @@
     var p = DR.id ? D.propById[DR.id] : null;
     if (DR.id && !p) { closeDrawer(); return; }
     if (p ? !canEdit() : !O.can('properties.create')) { U.toast('Your access does not include ' + (p ? 'editing' : 'adding') + ' properties.', 'bad'); if (p) { DR.mode = 'view'; paintView(); } else closeDrawer(); return; }
+    /* the app opens without the units' photos and fetches them just after (app/server/auth.js): edit with them */
+    if (p && O.unitPhotos && O.unitPhotos.pending(p.id)) {
+      var waitId = p.id;
+      U.toast('Loading the photos…');
+      DR.mode = 'view'; paintView();
+      O.unitPhotos.ready().then(function () { if (DR && DR.id === waitId && DR.mode === 'view' && document.body.contains(DR.dr.el)) { DR.mode = 'edit'; startEdit(); } }, function () { U.toast('The photos could not load. Check the connection and try again.', 'bad'); });
+      return;
+    }
     var hkDefault = (activeStaff().filter(function (s) { return s.role === 'housekeeping'; })[0] || {}).id || '';
     var lockDefault = (function () { var c = {}, best = ''; D.properties.forEach(function (x) { if (x.lockBrand) { c[x.lockBrand] = (c[x.lockBrand] || 0) + 1; if (!best || c[x.lockBrand] > c[best]) best = x.lockBrand; } }); return best; })();
     DR.draft = p ? {

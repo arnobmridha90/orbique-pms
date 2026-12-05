@@ -8827,5 +8827,8 @@ O.I18N.zh = {
 "Undone, except {names}: changed again since.": "已撤銷，但 {names} 除外：之後又被修改過。",
 "Undone.": "已撤銷。",
 "Changed with the assistant": "已由助理變更",
-"Assistant change undone": "已撤銷助理的變更"
+"Assistant change undone": "已撤銷助理的變更",
+"Loading the photos…": "正在載入照片…",
+"The photos could not load. Check the connection and try again.": "照片無法載入。請檢查網路連線後再試一次。",
+"The unit photos could not be loaded, so the change waits": "無法載入單位照片，因此這項變更正在等待"
 };
