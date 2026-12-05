@@ -8830,5 +8830,9 @@ O.I18N.ms = {
 "Assistant change undone": "Perubahan pembantu dibatalkan",
 "Loading the photos…": "Memuatkan foto…",
 "The photos could not load. Check the connection and try again.": "Foto tidak dapat dimuatkan. Semak sambungan internet dan cuba lagi.",
-"The unit photos could not be loaded, so the change waits": "Foto unit tidak dapat dimuatkan, jadi perubahan ini menunggu"
+"The unit photos could not be loaded, so the change waits": "Foto unit tidak dapat dimuatkan, jadi perubahan ini menunggu",
+"Nights in range": "Malam dalam julat",
+"Revenue in range": "Hasil dalam julat",
+"Platform fee in range": "Yuran platform dalam julat",
+"Net in range": "Bersih dalam julat"
 };

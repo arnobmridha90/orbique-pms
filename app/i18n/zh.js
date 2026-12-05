@@ -8830,5 +8830,9 @@ O.I18N.zh = {
 "Assistant change undone": "已撤銷助理的變更",
 "Loading the photos…": "正在載入照片…",
 "The photos could not load. Check the connection and try again.": "照片無法載入。請檢查網路連線後再試一次。",
-"The unit photos could not be loaded, so the change waits": "無法載入單位照片，因此這項變更正在等待"
+"The unit photos could not be loaded, so the change waits": "無法載入單位照片，因此這項變更正在等待",
+"Nights in range": "范围内晚数",
+"Revenue in range": "范围内收入",
+"Platform fee in range": "范围内平台费用",
+"Net in range": "范围内净收入"
 };
