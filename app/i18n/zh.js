@@ -8827,5 +8827,16 @@ O.I18N.zh = {
 "Undone, except {names}: changed again since.": "已撤銷，但 {names} 除外：之後又被修改過。",
 "Undone.": "已撤銷。",
 "Changed with the assistant": "已由助理變更",
-"Assistant change undone": "已撤銷助理的變更"
+"Assistant change undone": "已撤銷助理的變更",
+"Search guest, booking ID, platform, unit": "搜尋住客、訂單編號、平台、單位",
+"Guest name, booking ID or code, platform, unit or building": "住客姓名、訂單編號或代碼、平台、單位或大樓",
+"Matching bookings": "相符的訂單",
+"(no unit yet)": "(尚未分配單位)",
+"more booking": "更多訂單",
+". Type more to narrow it down.": "。輸入更多字以縮小範圍。",
+"No bookings match “": "沒有訂單符合「",
+"{x} (no unit yet)": "{x}（尚未分配單位）",
+"No bookings match “{x}”.": "沒有訂單符合「{x}」。",
+"{n} more booking": "另有 {n} 筆訂單",
+"{n} more bookings": "另有 {n} 筆訂單"
 };

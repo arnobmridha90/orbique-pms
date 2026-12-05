@@ -8827,5 +8827,16 @@ O.I18N.bn = {
 "Undone, except {names}: changed again since.": "বাতিল করা হয়েছে, তবে {names} বাদে: এর মধ্যে আবার পরিবর্তন হয়েছে।",
 "Undone.": "বাতিল করা হয়েছে।",
 "Changed with the assistant": "সহকারী দিয়ে পরিবর্তন করা হয়েছে",
-"Assistant change undone": "সহকারীর পরিবর্তন বাতিল করা হয়েছে"
+"Assistant change undone": "সহকারীর পরিবর্তন বাতিল করা হয়েছে",
+"Search guest, booking ID, platform, unit": "অতিথি, বুকিং আইডি, প্ল্যাটফর্ম, ইউনিট খুঁজুন",
+"Guest name, booking ID or code, platform, unit or building": "অতিথির নাম, বুকিং আইডি বা কোড, প্ল্যাটফর্ম, ইউনিট বা ভবন",
+"Matching bookings": "মিলে যাওয়া বুকিং",
+"(no unit yet)": "(এখনও ইউনিট নেই)",
+"more booking": "আরও বুকিং",
+". Type more to narrow it down.": "। আরও লিখে খোঁজ ছোট করুন।",
+"No bookings match “": "কোনো বুকিং মেলেনি “",
+"{x} (no unit yet)": "{x} (এখনও ইউনিট নেই)",
+"No bookings match “{x}”.": "“{x}” এর সাথে কোনো বুকিং মেলেনি।",
+"{n} more booking": "আরও {n}টি বুকিং",
+"{n} more bookings": "আরও {n}টি বুকিং"
 };

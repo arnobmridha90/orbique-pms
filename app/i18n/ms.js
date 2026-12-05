@@ -8827,5 +8827,16 @@ O.I18N.ms = {
 "Undone, except {names}: changed again since.": "Dibatalkan, kecuali {names}: telah diubah lagi sejak itu.",
 "Undone.": "Dibatalkan.",
 "Changed with the assistant": "Diubah dengan pembantu",
-"Assistant change undone": "Perubahan pembantu dibatalkan"
+"Assistant change undone": "Perubahan pembantu dibatalkan",
+"Search guest, booking ID, platform, unit": "Cari tetamu, ID tempahan, platform, unit",
+"Guest name, booking ID or code, platform, unit or building": "Nama tetamu, ID atau kod tempahan, platform, unit atau bangunan",
+"Matching bookings": "Tempahan yang sepadan",
+"(no unit yet)": "(belum ada unit)",
+"more booking": "tempahan lagi",
+". Type more to narrow it down.": ". Taip lagi untuk mengecilkan carian.",
+"No bookings match “": "Tiada tempahan sepadan dengan “",
+"{x} (no unit yet)": "{x} (belum ada unit)",
+"No bookings match “{x}”.": "Tiada tempahan sepadan dengan “{x}”.",
+"{n} more booking": "{n} tempahan lagi",
+"{n} more bookings": "{n} tempahan lagi"
 };
