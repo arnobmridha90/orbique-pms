@@ -201,6 +201,8 @@
   function mRev(a, z, ff) { ff = ff || {}; return perUnit(ff.propertyId) ? sum(curIds(), function (id) { return M.netRevenue(a, z, { propertyId: id, channel: ff.channel }); }) : M.netRevenue(a, z, ff); }
   function mGross(a, z, ff) { ff = ff || {}; return perUnit(ff.propertyId) ? sum(curIds(), function (id) { return M.revenue(a, z, { propertyId: id, channel: ff.channel }); }) : M.revenue(a, z, ff); }
   function netOf(b) { return (+b.revenue || 0) - (+b.platformFee || 0); }
+  /* the part of a booking's net revenue that falls on nights inside the range (a stay running past the end is split by nights) */
+  function netIn(b, r) { var n = M.nightsIn(b, r.from, r.to); return n && b.nights ? netOf(b) / b.nights * n : 0; }
   function mSold(a, z, ff) { ff = ff || {}; return perUnit(ff.propertyId) ? sum(curIds(), function (id) { return M.nightsSold(a, z, { propertyId: id, channel: ff.channel }); }) : M.nightsSold(a, z, ff); }
   function mAvail(a, z, pid) { return perUnit(pid) ? sum(curIds(), function (id) { return M.availableNights(a, z, id); }) : M.availableNights(a, z, pid); }
   function mBlocked(a, z, pid) { return perUnit(pid) ? sum(curIds(), function (id) { return M.blockedNights(a, z, id); }) : M.blockedNights(a, z, pid); }
@@ -566,13 +568,13 @@
     if (money) cols.push({ label: 'Net value', type: 'money', w: 26 });
     if (c) cols.push({ label: 'Before', type: 'num', w: 16 });
     var rows = keys.map(function (k) {
-      var g = ctry[k], v = [k, g.length, g.length / ss.length, sum(g, function (b) { return b.guests; }), sum(g, function (b) { return b.nights; }), avg(g, function (b) { return b.nights; })];
-      if (money) v.push(sum(g, netOf));
+      var g = ctry[k], v = [k, g.length, g.length / ss.length, sum(g, function (b) { return b.guests; }), sum(g, function (b) { return M.nightsIn(b, r.from, r.to); }), avg(g, function (b) { return b.nights; })];
+      if (money) v.push(sum(g, function (b) { return netIn(b, r); }));
       if (c) v.push(ctryP[k] || 0);
       return { v: v, h: { 0: esc(k) + (!g[0].guest || !g[0].guest.countryName || g[0].guest.foreign ? '' : ' <span class="xs muted">(domestic, no tourism tax)</span>') } };
     });
-    var tot = ['All countries', ss.length, ss.length ? 1 : 0, guests, sum(ss, function (b) { return b.nights; }), avg(ss, function (b) { return b.nights; })];
-    if (money) tot.push(sum(ss, netOf));
+    var tot = ['All countries', ss.length, ss.length ? 1 : 0, guests, sum(ss, function (b) { return M.nightsIn(b, r.from, r.to); }), avg(ss, function (b) { return b.nights; })];
+    if (money) tot.push(sum(ss, function (b) { return netIn(b, r); }));
     if (c) tot.push(ssP.length);
     var side = { title: 'Top countries', sub: 'Arrivals in the range', html: keys.length ? '<div class="side-list">' + O.chart.hbars(keys.slice(0, 8).map(function (k) { return { label: esc(k), value: ctry[k].length, display: ctry[k].length + ' (' + fmt.pct(ctry[k].length / ss.length) + ')' }; })) + '</div>' : U.empty('No arrivals in this range.') };
     return {

@@ -97,6 +97,31 @@ export function channelOf(rev) {
 }
 /** Commission rates the app shows (D.channels in app/data.js), for an estimate when Channex sends no ota_commission. */
 export const FEE_PCT = { airbnb: 0.15, booking: 0.15, agoda: 0.15, expedia: 0.18, trip: 0.15, other: 0.15, vrbo: 0.12, direct: 0 }; // no fee on direct bookings
+/* Trip.com's usual deductions when the workspace has not entered its own (Manage -> Net Rates -> What each site takes):
+   13% commission, 15.2% tax on the commission, and Traffic Boost 10% of what is left after commission. */
+const TRIP_DEFAULT = { commission: 13, tax: 15.2, discounts: [{ name: 'Traffic Boost', pct: 10, when: 'always' }] };
+
+/**
+ * What the property keeps of every 100 the guest pays on a site, from the netFees blob
+ * ({sites: {trip: {commission, tax, discounts: [{pct, when}]}}}): (1 - commission) x (1 - each always-on Trip.com deduction) - tax on commission.
+ * Returns 0 when nothing usable is set (Trip.com falls back to its usual deductions).
+ */
+export function siteKeep(netFees, channel) {
+  let s = isObj(netFees) && isObj(netFees.sites) ? netFees.sites[channel] : null;
+  if (!isObj(s) && channel === 'trip') s = TRIP_DEFAULT;
+  if (!isObj(s)) return 0;
+  const c = num(s.commission) / 100, t = num(s.tax) / 100;
+  if (!(c > 0 && c < 0.6) || t < 0 || t > 1) return 0;
+  let keep = 1 - c;
+  for (const x of Array.isArray(s.discounts) ? s.discounts : []) {
+    const p = num(x && x.pct) / 100;
+    // only Trip.com takes its promotions (Traffic Boost) out of the payout; elsewhere a discount is already in the guest price
+    if (channel === 'trip' && x && x.when === 'always' && p > 0 && p < 0.6) keep *= 1 - p;
+  }
+  keep -= c * t;
+  return keep > 0.3 && keep < 1 ? keep : 0;
+}
+
 const CHANNEL_NAME = { airbnb: 'Airbnb', booking: 'Booking.com', agoda: 'Agoda', expedia: 'Expedia', trip: 'Trip.com', vrbo: 'Vrbo', other: 'the platform' };
 
 /** The revision attributes, whatever shape it came in ({id, attributes} from the API, or plain). */
@@ -187,14 +212,25 @@ export function revisionToBookings(rev, ctx = {}) {
     const occ = isObj(room.occupancy) ? room.occupancy : isObj(rev.occupancy) ? rev.occupancy : {};
     const guests = Math.max(1, Math.round(num(occ.adults) + num(occ.children)) || 1);
     const feePct = FEE_PCT[channel] !== undefined ? FEE_PCT[channel] : 0.15;
-    let platformFee = commission !== null ? money(commission * share) : currency && currency !== 'MYR' ? money(accommodation * feePct) : Math.round(accommodation * feePct);
+    // with no commission in the booking, the site's own deductions from Net Rates (Trip.com: its usual ones) beat the flat guess
+    const keep = commission === null ? siteKeep(ctx.netFees, channel) : 0;
+    const estPct = keep ? 1 - keep : feePct;
+    let platformFee = commission !== null ? money(commission * share) : currency && currency !== 'MYR' ? money(accommodation * estPct) : Math.round(accommodation * estPct);
     // Agoda's amounts are what the property receives; its price to the guest is refsell_amt, so the fee is the difference
     const sellRatio = channel === 'agoda' && commission === null ? agodaSellRatio(room) : 0;
-    let payout = collect === 'property' ? total : money(total - platformFee);
-    // Trip.com prepaid (net rate) sends what it pays the property, after its commission and promotions: that is the payout.
-    // Its guest price is not in the booking, so no fee is taken off and none is guessed.
+    // what the business keeps: when the guest pays at the property the site still invoices its commission afterwards
+    let payout = money(total - platformFee);
+    // Trip.com prepaid (net rate) sends what it pays the property, after its commission, tax and Traffic Boost: that is the payout.
+    // The guest price is not in the booking, so it is worked back from what Trip.com keeps (siteKeep) and the difference is the fee.
     const tripNet = channel === 'trip' && collect === 'ota' && commission === null;
-    if (tripNet) { payout = total; platformFee = 0; }
+    if (tripNet) {
+      const k = keep || siteKeep(null, 'trip');
+      payout = total;
+      const gross = money(total / k), up = money(gross - total);
+      total = gross;
+      accommodation = money(accommodation + up);
+      platformFee = up;
+    }
     // Airbnb sends the host's earnings (after its host service fee) as the amount, with that fee as ota_commission:
     // the amount is the payout, and the price before the fee is the amount plus the fee.
     const airbnbNet = channel === 'airbnb' && collect === 'ota' && commission !== null && platformFee > 0;
@@ -239,7 +275,7 @@ export function revisionToBookings(rev, ctx = {}) {
     };
     if (validTime(rev.arrival_hour)) b.arrivalHour = rev.arrival_hour;
     if (groupRef) b.groupRef = groupRef;
-    if (commission === null && !sellRatio && !tripNet) b.feeEstimated = true;
+    if (commission === null && !sellRatio) b.feeEstimated = true;
     if (tripNet) b.netRate = true;
     const fxRate = currency && currency !== 'MYR' ? fxPerMyr(ctx.fx, currency, ctx.now || Date.now()) : null;
     if (fxRate) toMyr(b, currency, fxRate);
@@ -621,7 +657,7 @@ export async function ingestRevision(sb, input, opts = {}) {
   const ctx = await assignContext(sb, prop.org_id, from, to);
   for (const b of existingList) if (!ctx.bookings.some((x) => x.id === b.id)) ctx.bookings.push(b);
 
-  const { bookings: incoming, problems } = revisionToBookings(rev, { roomTypes: maps.roomTypes, ratePlans: maps.ratePlans, recordIds, firstInsertedAt, checkTimes: checkTimesFn(ctx), now, fx: await blob(sb, prop.org_id, 'fxRates').catch(() => null) });
+  const { bookings: incoming, problems } = revisionToBookings(rev, { roomTypes: maps.roomTypes, ratePlans: maps.ratePlans, recordIds, firstInsertedAt, checkTimes: checkTimesFn(ctx), now, fx: await blob(sb, prop.org_id, 'fxRates').catch(() => null), netFees: await blob(sb, prop.org_id, 'netFees').catch(() => null) });
   const nowLocal = nowMY(now);
   const saved = [];
   const moves = [];
