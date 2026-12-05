@@ -506,7 +506,7 @@
     var head = ['Booking ID', 'Property', 'Location', 'Unit type', 'Unit no.', 'Guest', 'Country'];
     if (contacts) head = head.concat(['Phone', 'Email']);
     head = head.concat(['Check-in', 'Check-out', 'Nights', 'Guests', 'Platform', 'Reservation code', 'Status', 'Booked at']);
-    if (money) head = head.concat(['Currency', 'Total', 'Tourism tax', 'Revenue', 'Platform fee', 'Payout']);
+    if (money) head = head.concat(['Currency', 'Total', 'Tourism tax', 'Revenue', 'Platform fee', 'Payout', 'Nights in range', 'Revenue in range', 'Platform fee in range', 'Net in range']);
     head = head.concat(['Invoice no.', 'Invoice sent', 'Receipt no.', 'Paid on', 'Receipt sent', 'ID verified', 'Cancelled on']);
     var out = [head].concat(rows.map(function (b) {
       var p = D.propById[b.propertyId];
@@ -514,7 +514,11 @@
       var r = [b.id, p ? propName(p) : O.bookingPlace(b), place(p), ut ? O.typeTitle(ut) : '', (p && p.unitNo) || '', b.guest.name, b.guest.countryName || ''];
       if (contacts) r = r.concat([b.guest.phone || '', b.guest.email || '']);
       r = r.concat([b.checkIn, b.checkOut, b.nights, b.guests, U.bookingSite(b), b.reservationCode || '', U.statusLabel(b.status), String(b.createdAt || '').replace('T', ' ')]);
-      if (money) r = r.concat([O.curOf(b), b.total, b.tourismTax, b.revenue, b.platformFee, b.payout]);
+      if (money) {
+        /* the range columns split a stay that runs outside the chosen dates by the nights inside them */
+        var nIn = O.metrics.nightsIn(b, st.range.from, st.range.to), k = b.nights ? nIn / b.nights : 0, r2 = function (x) { return Math.round((+x || 0) * k * 100) / 100; };
+        r = r.concat([O.curOf(b), b.total, b.tourismTax, b.revenue, b.platformFee, b.payout, nIn, r2(b.revenue), r2(b.platformFee), r2((+b.revenue || 0) - (+b.platformFee || 0))]);
+      }
       return r.concat([b.invoiceNo || '', b.invoiceSent ? b.invoiceSent.via + ' ' + (b.invoiceSent.at || '') : 'No', b.receiptNo || '', b.paidAt || '', b.receiptSent ? b.receiptSent.via + ' ' + (b.receiptSent.at || '') : 'No', b.idVerified ? 'Yes' : 'No', b.cancelledAt || '']);
     }));
     O.downloadCSV('bookings-' + st.match + '-' + st.range.from + '-to-' + st.range.to + '.csv', out);

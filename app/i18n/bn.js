@@ -8838,5 +8838,12 @@ O.I18N.bn = {
 "{x} (no unit yet)": "{x} (এখনও ইউনিট নেই)",
 "No bookings match “{x}”.": "“{x}” এর সাথে কোনো বুকিং মেলেনি।",
 "{n} more booking": "আরও {n}টি বুকিং",
-"{n} more bookings": "আরও {n}টি বুকিং"
+"{n} more bookings": "আরও {n}টি বুকিং",
+"Loading the photos…": "ছবি লোড হচ্ছে…",
+"The photos could not load. Check the connection and try again.": "ছবি লোড করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
+"The unit photos could not be loaded, so the change waits": "ইউনিটের ছবি লোড করা যায়নি, তাই পরিবর্তনটি অপেক্ষায় আছে",
+"Nights in range": "সীমার মধ্যে রাত",
+"Revenue in range": "সীমার মধ্যে আয়",
+"Platform fee in range": "সীমার মধ্যে প্ল্যাটফর্ম ফি",
+"Net in range": "সীমার মধ্যে নিট"
 };

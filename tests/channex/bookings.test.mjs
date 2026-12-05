@@ -84,7 +84,7 @@ test('revisionToBookings: several rooms share a groupRef and split the amounts; 
   assert.deepEqual(bookings.map((b) => b.id), ['BK-OLD', 'BK-NEW1']);
   assert.equal(bookings[0].groupRef, bookings[1].groupRef);
   assert.match(bookings[0].groupRef, /^CX-BBBBBBBB$/);
-  assert.deepEqual(bookings.map((b) => [b.total, b.platformFee, b.payout, b.currency, b.guests]), [[200, 20, 200, 'USD', 1], [300, 30, 300, 'USD', 2]]);
+  assert.deepEqual(bookings.map((b) => [b.total, b.platformFee, b.payout, b.currency, b.guests]), [[200, 20, 180, 'USD', 1], [300, 30, 270, 'USD', 2]]);
   assert.equal(bookings[0].paidAt, undefined, 'collected by the property: not paid yet');
   assert.equal(bookings[1].unitTypeId, null);
   assert.deepEqual(problems.map((p) => [p.kind, p.room]), [['unmapped_room', 1], ['unmapped_rate', 1]]);
@@ -117,15 +117,21 @@ test('revisionToBookings: Agoda sends the net it pays, so the guest price comes 
   assert.equal(e.total, 484.06); assert.equal(e.feeEstimated, true);
 });
 
-test('revisionToBookings: Trip.com prepaid sends its net rate, so the amount is the payout and nothing more is taken off', () => {
+test('revisionToBookings: Trip.com prepaid sends its net rate, so the amount is the payout and the guest price and deductions are worked back', () => {
   const room = { checkin_date: '2026-12-08', checkout_date: '2026-12-09', room_type_id: RT_T, rate_plan_id: RP_T, amount: '157.16',
     days: { '2026-12-08': '157.16' }, occupancy: { adults: 4 } };
   const b = revisionToBookings(rev({ unique_id: 'CTP-1', ota_name: 'CTrip', ota_commission: null, payment_collect: 'ota', amount: '157.16', services: [], rooms: [room] }), ctx()).bookings[0];
   assert.equal(b.channel, 'trip');
-  assert.equal(b.payout, 157.16); assert.equal(b.platformFee, 0); assert.equal(b.netRate, true); assert.equal(b.feeEstimated, undefined);
-  // paid at the property: unchanged, the estimate stays
+  // usual Trip.com deductions: 13% commission, Traffic Boost 10% of the rest, 15.2% tax on the commission -> keeps 76.32%
+  assert.equal(b.payout, 157.16); assert.equal(b.total, 205.91); assert.equal(b.platformFee, 48.75); assert.equal(b.accommodation, 205.91);
+  assert.equal(b.netRate, true); assert.equal(b.feeEstimated, true);
+  // the workspace's own Trip.com fees from Net Rates win
+  const own = { sites: { trip: { commission: 15, tax: 0, discounts: [] } } };
+  const o = revisionToBookings(rev({ unique_id: 'CTP-3', ota_name: 'CTrip', ota_commission: null, payment_collect: 'ota', amount: '157.16', services: [], rooms: [room] }), ctx({ netFees: own })).bookings[0];
+  assert.equal(o.total, 184.89); assert.equal(o.platformFee, 27.73); assert.equal(o.payout, 157.16);
+  // paid at the property: Trip.com invoices its deductions afterwards, so they still come off
   const p = revisionToBookings(rev({ unique_id: 'CTP-2', ota_name: 'CTrip', ota_commission: null, payment_collect: 'property', amount: '157.16', services: [], rooms: [room] }), ctx()).bookings[0];
-  assert.equal(p.payout, 157.16); assert.equal(p.netRate, undefined);
+  assert.equal(p.total, 157.16); assert.equal(p.platformFee, 37); assert.equal(p.payout, 120.16); assert.equal(p.netRate, undefined);
 });
 
 test('revisionToBookings: Airbnb sends the host earnings with its host fee as ota_commission, so the amount is the payout', () => {
@@ -139,7 +145,7 @@ test('revisionToBookings: Airbnb sends the host earnings with its host fee as ot
   assert.equal(b.accommodation, 793.65); assert.equal(b.revenue, 838.65); assert.equal(b.cleaningFee, 45);
   // collected at the property: unchanged
   const p = revisionToBookings(rev({ unique_id: 'ABB-X', ota_name: 'AirBNB', ota_commission: '140.39', payment_collect: 'property', amount: '698.26', services: [], rooms: [room] }), ctx()).bookings[0];
-  assert.equal(p.total, 698.26); assert.equal(p.payout, 698.26);
+  assert.equal(p.total, 698.26); assert.equal(p.payout, 557.87);
 });
 
 test('stripRevision and revisionAttrs: no card data kept; API shape unwrapped', () => {
