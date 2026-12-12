@@ -48,6 +48,8 @@
     rates_changed: ['changes', '🏷️', 'Prices changed by {who}', 'pricing'],
     assistant: ['changes', '✨', 'Changed with the assistant', 'bookings'],
     assistant_undo: ['changes', '↩️', 'Assistant change undone', 'bookings'],
+    rate_cut: ['changes', '🏷️', 'Empty-room prices cut', 'calendar'],
+    rate_cut_undo: ['changes', '↩️', 'Empty-room price cut undone', 'calendar'],
     bk_checkin: ['stays', '🔑', 'Checked in: {guest}', 'bookings'],
     bk_checkout: ['stays', '👋', 'Checked out: {guest}', 'bookings'],
     gst_id: ['stays', '🪪', 'ID verified: {guest}', 'bookings'],
@@ -121,7 +123,7 @@
     if (k === 'owner_msg' || k === 'msg_failed' || /^sys_/.test(k)) return [unit(v.unit), v.step, v.text || v.error].filter(Boolean).join(' · ');
     if (k === 'avail_block' || k === 'avail_open') return [unit(v.unit), range(v.from, v.to), v.text].filter(Boolean).join(' · ');
     if (k === 'rates_changed') return '';
-    if (k === 'assistant' || k === 'assistant_undo') return v.text || '';
+    if (k === 'assistant' || k === 'assistant_undo' || k === 'rate_cut' || k === 'rate_cut_undo') return v.text || '';
     if (k === 'staff_joined') return v.role || '';
     /* bookings */
     bits.push(k === 'bk_moved' && v.oldUnit ? unit(v.oldUnit) + ' → ' + unit(v.unit) : unit(v.unit));

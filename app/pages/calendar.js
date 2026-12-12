@@ -781,7 +781,7 @@
         var n = st.tray.length;
         var list = st.tray.map(function (c) { var x = changeText(c); return '<li data-tray="' + esc(c.id) + '"><div><b>' + esc(x.head) + '</b> <span class="x">' + esc(x.when) + '</span><div class="s">' + esc(x.what) + '</div></div><button type="button" class="icon-btn" data-rr-del="' + esc(c.id) + '" aria-label="Remove this change" title="Remove this change">' + O.icon('x') + '</button></li>'; }).join('');
         return '<div class="card rr-tray"><div class="card-head"><div><h3>' + (n ? 'Changes to send (' + n + ')' : 'Changes') + '</h3><div class="sub">' + (n ? 'They go out together in one update.' : (phone ? 'Tap' : 'Click') + ' a day to change it' + (phone ? '' : ', shift-click a second day of the same plan for a range') + ', or add a change with From and To dates.') + '</div></div>' +
-          '<div class="rr-tools"><button type="button" class="btn btn-ghost btn-sm" data-act="rr-add">' + O.icon('plus') + 'Add change</button>' +
+          '<div class="rr-tools">' + (O.ratecut && O.ratecut.canUse() ? '<button type="button" class="btn btn-ghost btn-sm" data-act="rr-cut" title="Cut the prices of rooms that are still free on the nights you choose, on every booking site">' + O.icon('down') + 'Cut empty-room prices</button>' : '') + '<button type="button" class="btn btn-ghost btn-sm" data-act="rr-add">' + O.icon('plus') + 'Add change</button>' +
           (n ? '<button type="button" class="btn btn-ghost btn-sm" data-act="rr-clear">Discard</button><button type="button" class="btn btn-primary btn-sm" data-act="rr-send">Send ' + fmt.plural(n, 'change') + '</button>' : '') + '</div></div>' +
           (n ? '<ul>' + list + '</ul>' : '') + '</div>';
       }
@@ -1150,6 +1150,7 @@
             openRateEditor({ planId: rp, from: rd, to: rd }, ctx.rerender); return;
           }
           if (t.dataset.act === 'rr-add') { openRateEditor({ add: true, planId: st.anchor && st.anchor.planId, from: leftDay() >= D.TODAY ? leftDay() : D.TODAY }, ctx.rerender); return; }
+          if (t.dataset.act === 'rr-cut') { O.ratecut.open(ctx.rerender); return; }
           if (t.dataset.act === 'rr-send') { sendTray(ctx.rerender); return; }
           if (t.dataset.act === 'rr-clear') { st.tray = []; ctx.rerender(); return; }
           if (t.dataset.rrDel) { st.tray = st.tray.filter(function (c) { return c.id !== t.dataset.rrDel; }); ctx.rerender(); return; }

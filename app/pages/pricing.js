@@ -867,6 +867,7 @@
         /* the Profit planner for this unit, beside the unit select in the page's own toolbar (the top bar keeps to its two
            buttons); right after the select in the markup, so the keyboard reaches it in the order it shows */
         (O.allowed('planner') ? '<button type="button" class="btn btn-ghost btn-sm pr-plan" data-pr-plan aria-label="Profit Planner" title="Work out the prices that cover your costs and reach your profit target">' + O.icon('planner') + '<span class="pr-plan-l">Profit Planner</span></button>' : '') +
+        (O.ratecut && O.ratecut.canUse() ? '<button type="button" class="btn btn-ghost btn-sm pr-plan" data-pr-cut aria-label="Cut empty-room prices" title="Cut the prices of rooms that are still free on the nights you choose, on every booking site">' + O.icon('down') + '<span class="pr-plan-l">Cut empty-room prices</span></button>' : '') +
         '<span data-slot="range"></span><span class="spacer"></span>' +
         '<span class="pr-auto"' + (editRules ? '' : ' title="' + esc(WHY_RULES) + '"') + '>Auto-apply <button type="button" class="switch' + (m.R.auto ? ' on' : '') + '" data-auto role="switch" aria-checked="' + (m.R.auto ? 'true' : 'false') + '" aria-label="Auto-apply suggestions daily"' + (editRules ? '' : ' disabled') + '></button></span></div>' +
         '<div class="pr-ctx"><b>' + esc(P.type || '') + '</b>' + (P.area ? '<span class="dot"></span>' + esc(P.area) : '') + '<span class="dot"></span>' + esc(O.tpl('Base price {price}', { price: fmt.money(m.R.base, { cur: P }) })) + '<span class="dot"></span>' + esc(O.tpl('{n} of {count} open', { n: s.open.length, count: fmt.plural(m.days.length, 'night') })) + '</div>' +
@@ -893,6 +894,8 @@
       var A = ctx.actionsEl;
       var planBtn = O.$('[data-pr-plan]', root);
       if (planBtn) planBtn.onclick = function () { O.go('planner', { propertyId: pid }); };
+      var cutBtn = O.$('[data-pr-cut]', root);
+      if (cutBtn) cutBtn.onclick = function () { O.ratecut.open(ctx.rerender); };
       O.$('[data-pr-csv]', A).onclick = function () {
         var rows = [['Date', 'Day', 'Status', 'Our price (' + fmt.cur(P) + ')', 'Competitor avg (' + fmt.cur(P) + ')', 'Competitor min', 'Competitor max', 'Index', 'Same weekday last year', 'Same weekday 2 years ago', 'Pace ' + m.groupName, 'Usual pace', 'Event', 'Suggested (' + fmt.cur(P) + ')', 'Change (' + fmt.cur(P) + ')', 'Factors']];
         m.days.forEach(function (x) {

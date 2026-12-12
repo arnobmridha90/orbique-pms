@@ -803,5 +803,7 @@ O.I18N_IGNORE = [
   "Vrbo", "Traveloka", "Hostelworld", "Ctrip",
   /* the app's first load and the units' photos (app/server/auth.js): a query and a console note */
   "coll,id,data:data_lite,updated_at",
-  "Orbique: unit photos did not load (retried on the next save or edit)"
+  "Orbique: unit photos did not load (retried on the next save or edit)",
+  /* the empty-room price cut (app/pages/ratecut.js): the phone plugin's name and an error name, never shown */
+  "Biometric", "not verified", "NotVerified"
 ];
