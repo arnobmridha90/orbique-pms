@@ -8953,5 +8953,7 @@ O.I18N.bn = {
 "Refresh prices": "দাম রিফ্রেশ করুন",
 "Find real competitors": "আসল প্রতিযোগী খুঁজুন",
 "Change competitors": "প্রতিযোগী বদলান",
-"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{group}-এর কাছের {total}টির মধ্যে {n}টি লিস্টিং গড়ে আছে। বাদ দিতে টিক তুলে দিন (অন্তত ৩টি থাকবে)।"
+"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{group}-এর কাছের {total}টির মধ্যে {n}টি লিস্টিং গড়ে আছে। বাদ দিতে টিক তুলে দিন (অন্তত ৩টি থাকবে)।",
+"Show this section": "এই অংশ দেখান",
+"Hide this section": "এই অংশ লুকান"
 };

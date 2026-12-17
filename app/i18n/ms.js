@@ -8953,5 +8953,7 @@ O.I18N.ms = {
 "Refresh prices": "Muat semula harga",
 "Find real competitors": "Cari pesaing sebenar",
 "Change competitors": "Tukar pesaing",
-"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{n} daripada {total} senarai berhampiran {group} ada dalam purata. Nyahtanda senarai untuk mengecualikannya (sekurang-kurangnya 3 kekal)."
+"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{n} daripada {total} senarai berhampiran {group} ada dalam purata. Nyahtanda senarai untuk mengecualikannya (sekurang-kurangnya 3 kekal).",
+"Show this section": "Tunjukkan bahagian ini",
+"Hide this section": "Sembunyikan bahagian ini"
 };

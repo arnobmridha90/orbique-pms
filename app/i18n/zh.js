@@ -8953,5 +8953,7 @@ O.I18N.zh = {
 "Refresh prices": "刷新价格",
 "Find real competitors": "查找真实竞争对手",
 "Change competitors": "更改竞争对手",
-"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{group} 附近 {total} 个房源中有 {n} 个计入平均值。取消勾选即可排除（至少保留 3 个）。"
+"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{group} 附近 {total} 个房源中有 {n} 个计入平均值。取消勾选即可排除（至少保留 3 个）。",
+"Show this section": "顯示此部分",
+"Hide this section": "隱藏此部分"
 };
