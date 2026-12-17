@@ -439,3 +439,10 @@ test('email webhook: delivery events tick the email the team sent, in the sender
   assert.equal((await handleEvent(sb, { type: 'email.delivery_delayed', data: { email_id: 're-5', from: 'hello@kozi.test' } }, { patchMsg })).status, 'ignored');
   assert.equal(seen.length, 3);
 });
+
+test('booking match: a booking site\'s own address given as the guest email does not pull its other emails into that booking', () => {
+  const list = [{ id: 'BK-S', reservationCode: '1688000000000001', status: 'confirmed', checkIn: '2026-12-21', guest: { name: 'Md', email: 'lodgingsupport@trip.com' } },
+    { id: 'BK-R', reservationCode: '1688000000000002', status: 'confirmed', checkIn: '2026-12-22', guest: { name: 'Ann', email: 'kozi.abc@guest.trip.com' } }];
+  assert.equal(matchBooking(list, { subject: 'Your Trip eBooking verification code', text: 'code 263991', from: 'Lodgingsupport@trip.com' }), null);
+  assert.equal(matchBooking(list, { subject: 'Re: hi', text: 'ok', from: 'kozi.abc@guest.trip.com' }).id, 'BK-R');
+});
