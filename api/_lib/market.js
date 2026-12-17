@@ -28,13 +28,14 @@ export class MarketError extends Error {
   constructor(status, message, src) { super(message); this.status = status; this.src = src || ''; }
 }
 
-/** {login, password} when v is a Base64 "email:password" string, else null. */
+/** {login, password} when v is a Base64 "login:password" string, else null. */
 export function dfsBase64Pair(v) {
   if (!v || v.length < 12 || !/^[A-Za-z0-9+/]+={0,2}$/.test(v) || v.length % 4) return null;
   let d = '';
   try { d = Buffer.from(v, 'base64').toString('utf8'); } catch (e) { return null; }
   const i = d.indexOf(':');
-  if (i < 3 || i === d.length - 1 || !/@/.test(d.slice(0, i)) || /[\u0000-\u001f\uFFFD]/.test(d)) return null;
+  // the API login is not always an email, so only ask for a clean, printable "login:password" pair
+  if (i < 3 || d.length - i - 1 < 6 || !/^[\x21-\x7e]+$/.test(d) || d.indexOf(':', i + 1) >= 0) return null;
   return { login: d.slice(0, i).trim(), password: d.slice(i + 1).trim() };
 }
 

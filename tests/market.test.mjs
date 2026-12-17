@@ -329,3 +329,10 @@ test('a Base64 DataForSEO "login:password" pasted as the password still works', 
   assert.equal(plain.dfsPassword, 'abcd1234efgh5678');
   assert.equal(c.google, true);
 });
+
+test('a Base64 pair with a non-email API login is decoded too', () => {
+  const b64 = Buffer.from('api_login_42:Xy9pass77').toString('base64');
+  const c = marketConfig({ DATAFORSEO_LOGIN: 'someone@example.com', DATAFORSEO_PASSWORD: b64 });
+  assert.equal(c.dfsLogin, 'api_login_42');
+  assert.equal(c.dfsPassword, 'Xy9pass77');
+});
