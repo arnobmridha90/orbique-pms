@@ -28,9 +28,23 @@ export class MarketError extends Error {
   constructor(status, message, src) { super(message); this.status = status; this.src = src || ''; }
 }
 
+/** {login, password} when v is a Base64 "email:password" string, else null. */
+export function dfsBase64Pair(v) {
+  if (!v || v.length < 12 || !/^[A-Za-z0-9+/]+={0,2}$/.test(v) || v.length % 4) return null;
+  let d = '';
+  try { d = Buffer.from(v, 'base64').toString('utf8'); } catch (e) { return null; }
+  const i = d.indexOf(':');
+  if (i < 3 || i === d.length - 1 || !/@/.test(d.slice(0, i)) || /[\u0000-\u001f\uFFFD]/.test(d)) return null;
+  return { login: d.slice(0, i).trim(), password: d.slice(i + 1).trim() };
+}
+
 export function marketConfig(env = process.env) {
   const airroiKey = String(env.AIRROI_API_KEY || '').trim();
-  const dfsLogin = String(env.DATAFORSEO_LOGIN || '').trim(), dfsPassword = String(env.DATAFORSEO_PASSWORD || '').trim();
+  let dfsLogin = String(env.DATAFORSEO_LOGIN || '').trim(), dfsPassword = String(env.DATAFORSEO_PASSWORD || '').trim();
+  // DataForSEO's dashboard also shows a Base64 "login:password" string; a subscriber who pastes that as the password
+  // (or the login) still gets a working feed: decode it when it is clearly one
+  const pair = dfsBase64Pair(dfsPassword) || dfsBase64Pair(dfsLogin);
+  if (pair) { dfsLogin = pair.login; dfsPassword = pair.password; }
   return { airroiKey, dfsLogin, dfsPassword, airbnb: !!airroiKey, google: !!(dfsLogin && dfsPassword), configured: !!airroiKey || !!(dfsLogin && dfsPassword) };
 }
 

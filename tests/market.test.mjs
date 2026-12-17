@@ -318,3 +318,14 @@ test('the chosen search radius is kept with the set', () => {
   assert.equal(sets.sets[KEY].radiusKm, 0.2);
   assert.equal(sets.sets['b:BD2:1:2'].radiusKm, null);
 });
+
+test('a Base64 DataForSEO "login:password" pasted as the password still works', async () => {
+  const { marketConfig } = await import('../api/_lib/market.js');
+  const b64 = Buffer.from('owner@example.com:abc123secret').toString('base64');
+  const c = marketConfig({ DATAFORSEO_LOGIN: 'owner@example.com', DATAFORSEO_PASSWORD: b64 });
+  assert.equal(c.dfsLogin, 'owner@example.com');
+  assert.equal(c.dfsPassword, 'abc123secret');
+  const plain = marketConfig({ DATAFORSEO_LOGIN: 'owner@example.com', DATAFORSEO_PASSWORD: 'abcd1234efgh5678' });
+  assert.equal(plain.dfsPassword, 'abcd1234efgh5678');
+  assert.equal(c.google, true);
+});
