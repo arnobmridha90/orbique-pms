@@ -21,7 +21,8 @@ const CALL_MS = 12000;      // DataForSEO live answers in about 11 s
 const FAST_MS = 4000;       // AirROI answers in well under a second
 const PARALLEL = 6;
 const MAX_ERRORS = 10;
-const RETRY_MS = 6 * 3600000; // a listing whose fetch failed is tried again after this
+const RETRY_MS = 6 * 3600000;
+const SHARED_FRESH_MS = 6 * 3600000; // "Refresh prices" takes another subscriber's fetch only when it is this recent // a listing whose fetch failed is tried again after this
 
 export class MarketError extends Error {
   constructor(status, message, src) { super(message); this.status = status; this.src = src || ''; }
@@ -120,6 +121,28 @@ async function savePrices(sb, orgId, v) {
   must(await sb.from('blobs').upsert({ org_id: orgId, key: 'marketPrices', data: { v } }, { onConflict: 'org_id,key' }), 'save market prices');
 }
 
+/* ---------- the shared cache (supabase 0035 market_cache): one fetch serves every subscriber watching a listing ---------- */
+async function readCache(sb, keys) {
+  const out = {};
+  if (!keys.length) return out;
+  try {
+    for (let i = 0; i < keys.length; i += 100) {
+      const r = await sb.from('market_cache').select('key, src, cur, from_day, p, at').in('key', keys.slice(i, i + 100));
+      if (r.error) throw r.error;
+      (r.data || []).forEach((row) => { if (row && Array.isArray(row.p) && row.at) out[row.key] = Object.assign({}, row, { from_day: String(row.from_day).slice(0, 10) }); });
+    }
+  } catch (e) { console.error('[market] cache read:', e && e.message ? e.message : String(e)); }
+  return out;
+}
+async function writeCache(sb, rows) {
+  if (!rows.length) return;
+  try { const r = await sb.from('market_cache').upsert(rows, { onConflict: 'key' }); if (r && r.error) throw r.error; } catch (e) { console.error('[market] cache write:', e && e.message ? e.message : String(e)); }
+}
+/** Shared prices older than KEEP_DAYS go (AirROI: data kept at most 30 days). */
+async function pruneCache(sb, nowMs) {
+  try { const r = await sb.from('market_cache').delete().lt('at', new Date(nowMs - MARKET.KEEP_DAYS * 86400000).toISOString()); if (r && r.error) throw r.error; } catch (e) { console.error('[market] cache prune:', e && e.message ? e.message : String(e)); }
+}
+
 /** Candidates for one group, nearest first, from every configured source. Charges this month's usage. */
 export async function findComps(sb, cfg, orgId, key, opts = {}) {
   if (!cfg.configured) throw new MarketError(503, 'The market feed is not set up yet: add AIRROI_API_KEY and/or DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD in Vercel.');
@@ -170,7 +193,8 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
   const only = Array.isArray(opts.ids) ? opts.ids : null;
   prices.fail = prices.fail && typeof prices.fail === 'object' ? prices.fail : {};
   const failedLately = (id) => prices.fail[id] && nowMs - Date.parse(prices.fail[id]) < RETRY_MS;
-  const due = all.filter((l) => on(cfg, l.src) && (only ? only.includes(l.id) : MARKET.isDue(prices.l[l.id], sets.every, nowMs) && !failedLately(l.id)));
+  let due = all.filter((l) => on(cfg, l.src) && (only ? only.includes(l.id) : MARKET.isDue(prices.l[l.id], sets.every, nowMs) && !failedLately(l.id)));
+  let shared = 0;
   if (due.length) {
     // where each listing is priced from: the first group that watches it (its coordinates, currency and guests)
     const grps = await unitGroups(sb, orgId), ctxOf = {};
@@ -178,9 +202,21 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
       const s = sets.sets[k], grp = grps.find((x) => x.key === k) || {};
       s.listings.forEach((l) => { if (!ctxOf[l.id]) ctxOf[l.id] = { today, lat: num(s.lat) !== null ? num(s.lat) : num(grp.lat), lng: num(s.lng) !== null ? num(s.lng) : num(grp.lng), currency: grp.currency || 'MYR', guests: grp.guests || 2 }; });
     });
+    /* another subscriber (or this one) fetched it recently enough: take its prices from the shared cache, at no cost */
+    const ctxFor = (l) => ctxOf[l.id] || { today, lat: null, lng: null, currency: 'MYR', guests: 2 };
+    const cached = await readCache(sb, due.map((l) => MARKET.cacheKey(l, ctxFor(l))));
+    due = due.filter((l) => {
+      const row = cached[MARKET.cacheKey(l, ctxFor(l))];
+      if (!row || MARKET.isDue({ at: row.at }, sets.every, nowMs) || (only && nowMs - Date.parse(row.at) > SHARED_FRESH_MS)) return true;
+      prices.l[l.id] = { at: row.at, src: l.src, cur: row.cur, from: row.from_day, p: row.p, shared: true };
+      delete prices.fail[l.id];
+      shared++;
+      return false;
+    });
     let usage = prices.usage && prices.usage.month === month ? prices.usage : { month, usd: 0, calls: 0 };
     const errors = Array.isArray(prices.errors) ? prices.errors.slice(0, MAX_ERRORS) : [];
     let i = 0;
+    const fresh = [];
     const deadline = opts.deadline || nowMs + 15000;
     async function worker() {
       while (i < due.length) {
@@ -189,11 +225,12 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
         if (usage.usd + each > sets.capUsd) { out.skipped = 'cap'; return; }
         usage = MARKET.addUsage(usage, month, each, 0); // reserve before the call, settled below
         try {
-          const r = await PROVIDERS[l.src].prices(cfg, l, ctxOf[l.id] || { today, lat: null, lng: null, currency: 'MYR', guests: 2 }, opts.g);
+          const r = await PROVIDERS[l.src].prices(cfg, l, ctxFor(l), opts.g);
           usage = MARKET.addUsage(usage, month, r.usd - each, r.calls);
           const e = MARKET.toEntry(r.rows, today);
           delete prices.fail[l.id];
           prices.l[l.id] = { at: new Date(nowMs).toISOString(), src: l.src, cur: r.cur, from: e.from, p: e.p };
+          fresh.push({ key: MARKET.cacheKey(l, ctxFor(l)), src: l.src, cur: r.cur, from_day: e.from, p: e.p, at: prices.l[l.id].at });
           out.fetched++;
         } catch (e) {
           usage = MARKET.addUsage(usage, month, e.status && e.status >= 400 && e.status < 500 ? -each : 0, 1);
@@ -205,16 +242,18 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
         }
       }
     }
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, due.length) }, worker));
+    if (due.length) await Promise.all(Array.from({ length: Math.min(PARALLEL, due.length) }, worker));
+    await writeCache(sb, fresh);
     prices.usage = usage;
     prices.errors = errors;
   }
   const before = Object.keys(prices.l).length + Object.keys(prices.fail).length;
   prices = MARKET.prune(prices, all.map((l) => l.id), nowMs);
   Object.keys(prices.fail).forEach((id) => { if (!all.some((l) => l.id === id) || nowMs - Date.parse(prices.fail[id]) > RETRY_MS) delete prices.fail[id]; });
-  if (due.length) prices.at = new Date(nowMs).toISOString();
-  if (due.length || Object.keys(prices.l).length + Object.keys(prices.fail).length !== before) await savePrices(sb, orgId, prices);
+  if (due.length || shared) prices.at = new Date(nowMs).toISOString();
+  if (due.length || shared || Object.keys(prices.l).length + Object.keys(prices.fail).length !== before) await savePrices(sb, orgId, prices);
   out.usage = prices.usage || null;
+  out.shared = shared;
   return out;
 }
 
@@ -222,13 +261,14 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
 export async function syncDue(sb, cfg, opts = {}) {
   if (!cfg.configured) return { skipped: 'not-configured' };
   const rows = must(await sb.from('blobs').select('org_id, updated_at').eq('key', 'compSets'), 'load competitor sets') || [];
-  const out = { workspaces: 0, fetched: 0, failed: 0 };
+  const out = { workspaces: 0, fetched: 0, failed: 0, shared: 0 };
+  await pruneCache(sb, opts.now || Date.now());
   const deadline = opts.deadline || Date.now() + 8000;
   for (const r of rows) {
     if (Date.now() + FAST_MS > deadline) break;
     try {
       const x = await refreshPrices(sb, cfg, r.org_id, { now: opts.now, deadline, g: opts.g });
-      out.workspaces++; out.fetched += x.fetched; out.failed += x.failed;
+      out.workspaces++; out.fetched += x.fetched; out.failed += x.failed; out.shared += x.shared || 0;
     } catch (e) { console.error('[market]', r.org_id + ':', e && e.message ? e.message : String(e)); }
   }
   return out;

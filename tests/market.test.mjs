@@ -12,6 +12,14 @@ const TODAY = '2026-12-18';
 /* a tiny Supabase: records and blobs tables, enough for records(), blob(), upsert and the worker's blob list */
 function fakeSb(state) {
   function q(table) {
+    if (table === 'market_cache') {
+      const c = state.cache || (state.cache = {});
+      return {
+        select() { return { in: (k, keys) => Promise.resolve({ data: keys.filter((x) => c[x]).map((x) => c[x]), error: null }) }; },
+        upsert(rows) { rows.forEach((r) => { c[r.key] = r; }); return Promise.resolve({ error: null }); },
+        delete() { return { lt: (k, iso) => { Object.keys(c).forEach((x) => { if (c[x].at < iso) delete c[x]; }); return Promise.resolve({ error: null }); } }; }
+      };
+    }
     const f = [];
     const api = {
       select() { return api; }, order() { return api; },
@@ -179,4 +187,34 @@ test('finding competitors: Airbnb comparables and Google Hotels nearby, nearest 
   assert.ok(r.group.lat > 3.1 && r.group.lat < 3.3); // from the comparables: the building has no coordinates
   assert.equal(log.filter((u) => u.endsWith('/hotel_searches/live')).length, 2); // hotels and vacation rentals
   assert.equal(state.blobs.marketPrices.v.usage.usd, 0.11); // 0.10 + 2 x 0.004, rounded
+});
+
+test('two subscribers watching the same rivals: the second takes the first one\'s fetch from the shared cache, free', async () => {
+  const cache = {};
+  const a = { cache, records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(101), GH('ChAbc123XYZ')]), marketPrices: { v: {} } } };
+  const b = { cache, records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(101), GH('ChAbc123XYZ'), AB(303)], { every: 3 }), marketPrices: { v: {} } } };
+  const logA = [], logB = [];
+  await refreshPrices(fakeSb(a), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, g: { fetch: fakeFetch(logA) } });
+  assert.equal(logA.length, 2);
+  assert.ok(cache['ab:101'] && cache['gh:ChAbc123XYZ|MYR|4']);
+  const out = await refreshPrices(fakeSb(b), CFG, ORG, { now: NOW + 3600000, deadline: Date.now() + 30000, g: { fetch: fakeFetch(logB) } });
+  assert.equal(out.shared, 2);
+  assert.equal(out.fetched, 1); // only its own extra rival
+  assert.deepEqual(logB, ['https://api.airroi.com/listings/live/rates']);
+  const mp = b.blobs.marketPrices.v;
+  assert.equal(mp.usage.usd, 0.1); // charged for its own fetch only
+  assert.equal(MK.priceOn(mp.l['ab:101'], TODAY), MK.priceOn(a.blobs.marketPrices.v.l['ab:101'], TODAY));
+  assert.equal(mp.l['ab:101'].shared, true);
+  // a shared price older than the subscriber's refresh period is fetched again (B refreshes every 3 days)
+  logB.length = 0;
+  await refreshPrices(fakeSb(b), CFG, ORG, { now: NOW + 3 * 86400000, deadline: Date.now() + 30000, g: { fetch: fakeFetch(logB) } });
+  assert.equal(logB.length, 3);
+  // shared prices older than 30 days are removed
+  await syncDue(fakeSb(Object.assign({}, b, { blobs: {} })), CFG, { now: NOW + 40 * 86400000 });
+  assert.deepEqual(Object.keys(cache), []);
+});
+
+test('the shared cache key: Airbnb by listing, Google Hotels by listing, currency and guests', () => {
+  assert.equal(MK.cacheKey({ id: 'ab:9', src: 'airbnb' }, { currency: 'SGD', guests: 6 }), 'ab:9');
+  assert.equal(MK.cacheKey({ id: 'gh:Abc123', src: 'google' }, { currency: 'myr', guests: 9 }), 'gh:Abc123|MYR|6');
 });

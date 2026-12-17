@@ -18,6 +18,9 @@
  * listing = {id: 'ab:<Airbnb id>' | 'gh:<Google hotel id>', src: 'airbnb' | 'google', name, beds, guests, lat, lng,
  *            distanceKm, rating (out of 5), reviews, occ (0-100, Airbnb only), off: true when left out}
  *
+ * Shared cache (supabase 0035 market_cache): a fetch made for one subscriber is reused by every other subscriber that
+ * watches the same listing while it is fresh for them; only the subscriber that fetched is charged.
+ *
  * AirROI's terms (2026-12): what we show must be aggregated; a listing's own nightly prices are not shown for Airbnb
  * listings (the page shows their name and distance, and their prices only inside the average and range), and fetched
  * prices are kept at most 30 days (KEEP_DAYS).
@@ -120,6 +123,13 @@ function watched(sets) {
   return Object.keys(m).map((id) => m[id]);
 }
 
+/** The shared-cache key (supabase 0035): AirROI prices are the listing's own; Google Hotels prices depend on the
+    currency and guests asked for. ctx = {currency, guests}. */
+function cacheKey(l, ctx) {
+  if (l.src === 'airbnb' || String(l.id).slice(0, 3) === 'ab:') return l.id;
+  return l.id + '|' + String((ctx && ctx.currency) || 'MYR').toUpperCase() + '|' + Math.min(6, Math.max(1, Math.round(num(ctx && ctx.guests) || 2)));
+}
+
 /** Is this listing's price due for a fetch? entry = marketPrices.l[id]. */
 function isDue(entry, every, nowMs) {
   if (!entry || !entry.at) return true;
@@ -188,4 +198,4 @@ function estimate(sets) {
   return { lines, usd: round2(lines[0].usd + lines[1].usd), cap: sets.capUsd };
 }
 
-module.exports = { HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };
+module.exports = { cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };
