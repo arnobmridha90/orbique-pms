@@ -53,17 +53,24 @@ async function call(g, src, url, init) {
 }
 
 /* ---------- AirROI (Airbnb) ---------- */
+function airroiListing(x) {
+  const li = (x && x.listing_info) || {}, lo = x.location_info || {}, pd = x.property_details || {}, ra = x.ratings || {}, pm = x.performance_metrics || {}, ho = x.host_info || {};
+  if (!num(li.listing_id)) return null;
+  const occ = num(pm.ttm_occupancy), host = ho.host_profile_id || (num(ho.host_id) ? String(ho.host_id) : null);
+  return { id: 'ab:' + String(li.listing_id), src: 'airbnb', name: li.listing_name, beds: num(pd.bedrooms), guests: num(pd.guests), lat: num(lo.latitude), lng: num(lo.longitude), rating: num(ra.rating_overall), reviews: num(ra.num_reviews), occ: occ === null ? null : occ <= 1 ? occ * 100 : occ, host: host ? String(host) : null, hostName: ho.host_name || null };
+}
 const airroi = {
+  /** One listing by its Airbnb id (a pasted link). */
+  async one(cfg, id, g) {
+    const body = await call(g, 'airbnb', AIRROI + '/listings?' + new URLSearchParams({ listing_id: id, currency: 'native' }), { headers: { 'x-api-key': cfg.airroiKey, accept: 'application/json' } });
+    const l = airroiListing(body);
+    return { usd: MARKET.COST.airbnbListing, calls: 1, list: l ? [l] : [] };
+  },
   async find(cfg, w, g) {
     const q = new URLSearchParams({ bedrooms: String(w.beds), baths: String(w.baths), guests: String(w.guests), room_type: 'entire_home', radius: String(Math.max(1, Math.min(10, Math.round((w.radiusKm || 3) / 1.609 * 10) / 10))), currency: 'native' });
     if (w.lat !== null && w.lng !== null) { q.set('latitude', String(w.lat)); q.set('longitude', String(w.lng)); } else q.set('address', w.address);
     const body = await call(g, 'airbnb', AIRROI + '/listings/comparables?' + q, { headers: { 'x-api-key': cfg.airroiKey, accept: 'application/json' } });
-    return { usd: MARKET.COST.airbnbComps, calls: 1, list: (body && Array.isArray(body.listings) ? body.listings : []).map((x) => {
-      const li = x.listing_info || {}, lo = x.location_info || {}, pd = x.property_details || {}, ra = x.ratings || {}, pm = x.performance_metrics || {};
-      if (!num(li.listing_id)) return null;
-      const occ = num(pm.ttm_occupancy);
-      return { id: 'ab:' + String(li.listing_id), src: 'airbnb', name: li.listing_name, beds: num(pd.bedrooms), guests: num(pd.guests), lat: num(lo.latitude), lng: num(lo.longitude), rating: num(ra.rating_overall), reviews: num(ra.num_reviews), occ: occ === null ? null : occ <= 1 ? occ * 100 : occ };
-    }).filter(Boolean) };
+    return { usd: MARKET.COST.airbnbComps, calls: 1, list: (body && Array.isArray(body.listings) ? body.listings : []).map(airroiListing).filter(Boolean) };
   },
   async prices(cfg, l, ctx, g) {
     const body = await call(g, 'airbnb', AIRROI + '/listings/live/rates?' + new URLSearchParams({ listing_id: l.id.slice(3), currency: 'native' }), { headers: { 'x-api-key': cfg.airroiKey, accept: 'application/json' } });
@@ -87,7 +94,7 @@ const google = {
     const checkIn = MARKET.addDays(w.today, 14), out = [], seen = {};
     let usd = 0, calls = 0;
     for (const rentals of [false, true]) {
-      const body = await call(g, 'google', DFS + '/hotel_searches/live', dfsInit(cfg, { location_coordinate: w.lat.toFixed(7) + ',' + w.lng.toFixed(7), language_code: 'en', check_in: checkIn, check_out: MARKET.addDays(checkIn, 1), currency: w.currency, adults: Math.min(6, w.guests), is_vacation_rentals: rentals, depth: 18 }));
+      const body = await call(g, 'google', DFS + '/hotel_searches/live', dfsInit(cfg, { keyword: w.q || undefined, location_coordinate: w.lat.toFixed(7) + ',' + w.lng.toFixed(7), language_code: 'en', check_in: checkIn, check_out: MARKET.addDays(checkIn, 1), currency: w.currency, adults: Math.min(6, w.guests), is_vacation_rentals: rentals, depth: 18 }));
       const r = dfsResult(body);
       usd += r.cost !== null ? r.cost : MARKET.COST.googleSearch; calls++;
       ((r.result && r.result.items) || []).forEach((x) => {
@@ -154,11 +161,17 @@ export async function findComps(sb, cfg, orgId, key, opts = {}) {
   const used = prices.usage && prices.usage.month === month ? num(prices.usage.usd) || 0 : 0;
   if (used + 0.2 > sets.capUsd) throw new MarketError(402, 'This month\'s market data budget (US$' + sets.capUsd + ') is used up. Raise it in Pricing → Competitor set → Settings.');
   const saved = sets.sets[key] || {};
-  const w = { lat: num(saved.lat) !== null ? num(saved.lat) : grp.lat, lng: num(saved.lng) !== null ? num(saved.lng) : grp.lng, address: grp.address, beds: grp.beds, baths: grp.baths, guests: grp.guests, currency: grp.currency, radiusKm: Math.max(0.5, Math.min(15, num(opts.radiusKm) || 3)), today };
+  const w = { lat: num(saved.lat) !== null ? num(saved.lat) : grp.lat, lng: num(saved.lng) !== null ? num(saved.lng) : grp.lng, address: grp.address, beds: grp.beds, baths: grp.baths, guests: grp.guests, currency: grp.currency, radiusKm: Math.max(MARKET.MIN_RADIUS_KM, Math.min(MARKET.MAX_RADIUS_KM, num(opts.radiusKm) || 3)), today };
+  const q = typeof opts.q === 'string' ? opts.q.trim().slice(0, 120) : '', abId = q ? MARKET.airbnbIdOf(q) : null;
+  if (q && !abId) w.q = q.replace(/[\u0000-\u001f]/g, ' ');
+  if (abId && !cfg.airbnb) throw new MarketError(400, 'Airbnb links need the AirROI key (AIRROI_API_KEY in Vercel).');
+  if (w.q && !cfg.google) throw new MarketError(400, 'Searching by name needs Google Hotels (DataForSEO keys in Vercel). For an Airbnb listing, paste its link instead.');
   if (w.lat === null && !w.address) throw new MarketError(400, 'Add the building\'s address (Buildings) so nearby listings can be found.');
   let usd = 0, calls = 0, list = [];
   const problems = [];
-  if (cfg.airbnb) {
+  if (abId) {
+    const r = await PROVIDERS.airbnb.one(cfg, abId, opts.g); usd += r.usd; calls += r.calls; list = list.concat(r.list);
+  } else if (cfg.airbnb && (!w.q || w.lat === null)) { // a name search runs this only to find where the building is
     try { const r = await PROVIDERS.airbnb.find(cfg, w, opts.g); usd += r.usd; calls += r.calls; list = list.concat(r.list); } catch (e) { problems.push(e.message); }
   }
   // no coordinates of our own: the middle of the Airbnb comparables (they sit around the address AirROI looked up)
@@ -166,16 +179,20 @@ export async function findComps(sb, cfg, orgId, key, opts = {}) {
     const ll = list.filter((x) => x.lat !== null && x.lng !== null);
     if (ll.length) { const mid = (a) => { a.sort((x, y) => x - y); return a[(a.length - 1) >> 1]; }; w.lat = mid(ll.map((x) => x.lat)); w.lng = mid(ll.map((x) => x.lng)); }
   }
-  if (cfg.google) {
+  if (cfg.google && !abId) {
     try { const r = await PROVIDERS.google.find(cfg, w, opts.g); usd += r.usd; calls += r.calls; list = list.concat(r.list); } catch (e) { problems.push(e.message); }
   }
   prices.usage = MARKET.addUsage(prices.usage, month, usd, calls);
   await savePrices(sb, orgId, prices);
+  if (w.q) list = list.filter((x) => x.src !== 'airbnb' || MARKET.nameMatches(x.name, w.q));
   const out = list.map((x) => { const c = MARKET.cleanListing(x); if (c) c.distanceKm = MARKET.distanceKm(w.lat, w.lng, c.lat, c.lng); return c; })
-    .filter((c) => c && (c.distanceKm === null || c.distanceKm <= w.radiusKm + 0.5));
+    // a name search or a pasted link keeps what it found wherever it is; nearby searches keep the chosen distance
+    // (plus a little: map pins, Airbnb's especially, sit a little off the real spot)
+    .filter((c) => c && (q || MARKET.withinKm(c.distanceKm, w.radiusKm)));
   out.sort((a, b) => (a.distanceKm === null ? 99 : a.distanceKm) - (b.distanceKm === null ? 99 : b.distanceKm));
   if (!out.length && problems.length) throw new MarketError(502, problems.join(' '));
-  return { group: { key, name: grp.name, lat: w.lat, lng: w.lng }, candidates: out.slice(0, 60), problems, usage: prices.usage };
+  if (abId && !out.length) throw new MarketError(404, 'AirROI does not know that Airbnb listing yet.');
+  return { group: { key, name: grp.name, lat: w.lat, lng: w.lng }, candidates: out.slice(0, 60), problems, usage: prices.usage, q: q || null };
 }
 
 /**
