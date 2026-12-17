@@ -51,3 +51,5 @@ Example: 15 Airbnb + 15 Google listings, refreshed every 3 days (10 fetches a mo
   word (the unit's own building, e.g. "Vortex KLCC" -> "vortex", common words skipped) or within 50 m of it is in the
   building. Nothing is tied to one subscriber's building. Pricing's competitor card has All rivals / Same building / Nearby, each with its average vs ours;
   picking one makes the suggestions, band and KPIs follow that comparison (st.ring, this device only).
+
+- DataForSEO keys: DATAFORSEO_LOGIN is the API login (account email), DATAFORSEO_PASSWORD the API password from API Access. If a subscriber pastes the dashboard's Base64 "login:password" string instead, the server decodes it. A refused key now shows the provider's HTTP status and reason.

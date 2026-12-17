@@ -28,9 +28,24 @@ export class MarketError extends Error {
   constructor(status, message, src) { super(message); this.status = status; this.src = src || ''; }
 }
 
+/** {login, password} when v is a Base64 "login:password" string, else null. */
+export function dfsBase64Pair(v) {
+  if (!v || v.length < 12 || !/^[A-Za-z0-9+/]+={0,2}$/.test(v) || v.length % 4) return null;
+  let d = '';
+  try { d = Buffer.from(v, 'base64').toString('utf8'); } catch (e) { return null; }
+  const i = d.indexOf(':');
+  // the API login is not always an email, so only ask for a clean, printable "login:password" pair
+  if (i < 3 || d.length - i - 1 < 6 || !/^[\x21-\x7e]+$/.test(d) || d.indexOf(':', i + 1) >= 0) return null;
+  return { login: d.slice(0, i).trim(), password: d.slice(i + 1).trim() };
+}
+
 export function marketConfig(env = process.env) {
   const airroiKey = String(env.AIRROI_API_KEY || '').trim();
-  const dfsLogin = String(env.DATAFORSEO_LOGIN || '').trim(), dfsPassword = String(env.DATAFORSEO_PASSWORD || '').trim();
+  let dfsLogin = String(env.DATAFORSEO_LOGIN || '').trim(), dfsPassword = String(env.DATAFORSEO_PASSWORD || '').trim();
+  // DataForSEO's dashboard also shows a Base64 "login:password" string; a subscriber who pastes that as the password
+  // (or the login) still gets a working feed: decode it when it is clearly one
+  const pair = dfsBase64Pair(dfsPassword) || dfsBase64Pair(dfsLogin);
+  if (pair) { dfsLogin = pair.login; dfsPassword = pair.password; }
   return { airroiKey, dfsLogin, dfsPassword, airbnb: !!airroiKey, google: !!(dfsLogin && dfsPassword), configured: !!airroiKey || !!(dfsLogin && dfsPassword) };
 }
 
@@ -47,7 +62,10 @@ async function call(g, src, url, init) {
   try { body = await res.json(); } catch (e) { body = null; }
   if (!res.ok) {
     const why = res.status === 401 || res.status === 403 ? 'the key was refused (check it in Vercel)' : res.status === 402 ? 'the account has no credit left' : res.status === 429 ? 'too many requests' : 'error ' + res.status;
-    throw new MarketError(res.status, (src === 'airbnb' ? 'AirROI: ' : 'DataForSEO: ') + why, src);
+    // the provider's own words (never the key) say why, e.g. a wrong password, an unverified account or an IP allow-list
+    const said = body && typeof body === 'object' ? String(body.status_message || body.message || body.error || '').replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+    console.warn('market', src, res.status, said);
+    throw new MarketError(res.status, (src === 'airbnb' ? 'AirROI: ' : 'DataForSEO: ') + why + ' [' + res.status + (said ? ': ' + said : '') + ']', src);
   }
   return body;
 }
