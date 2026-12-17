@@ -78,6 +78,11 @@ async function run(browser, size, tag) {
   check(picked === 5, tag + ': search found 5 nearby rivals and preselected them (' + picked + ')');
   const cut = await pg.$$eval('.mk-find .mk-row .grow', (xs) => xs.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
   check(cut === 0, tag + ': listing names are shown in full (' + cut + ' cut off)');
+  if (size.width > 600) {
+    const oneLine = await pg.$$eval('.mk-find .mk-row', (xs) => xs.every((x) => x.getBoundingClientRect().height < 48));
+    const w = await pg.$eval('.modal.mk-find', (x) => Math.round(x.getBoundingClientRect().width));
+    check(oneLine && w > 900, tag + ': one row per listing in a wide box (' + w + ' px)');
+  }
   let txt = await pg.textContent('.mk-find .mk-body');
   check(/2 of your own listings are left out/.test(txt) && !/Kozi @ Vortex KLCC 2BR|Cosy Suite/.test(txt), tag + ': own listings (brand name, same host) are left out');
   await pg.click('[data-mk-showown]');
