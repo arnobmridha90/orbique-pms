@@ -185,6 +185,31 @@ function airbnbIdOf(q) {
   return m ? m[1] : null;
 }
 
+/* Airbnb's newer listing ids have 18-19 digits, more than a JavaScript number holds exactly (2^53, 16 digits):
+   before the fix of 2026-12-17 such an id was saved rounded (it ends in zeros), so AirROI answered 404 for it.
+   idKey(id) is the same for the real id and its rounded copy; looksRounded(id) is true for an id that may be one. */
+function idKey(id) {
+  const s = String(id || ''), d = s.slice(0, 3) === 'ab:' ? s.slice(3) : '';
+  return d.length >= 16 && /^\d+$/.test(d) ? 'ab:' + String(Number(d)) : s;
+}
+function looksRounded(id) {
+  const s = String(id || ''), d = s.slice(0, 3) === 'ab:' ? s.slice(3) : '';
+  return d.length >= 17 && /^\d+$/.test(d) && idKey(s) === s && Number(d) > Number.MAX_SAFE_INTEGER;
+}
+/** Saved sets with rounded Airbnb ids put right from fresh search results (cands: listings with their real ids).
+    -> {sets, n}: n ids replaced (in the sets and in the "mine" marks). */
+function healIds(sets, cands) {
+  const real = {};
+  (cands || []).forEach((c) => { if (c && typeof c.id === 'string' && c.id.slice(0, 3) === 'ab:') real[idKey(c.id)] = c.id; });
+  let n = 0;
+  const fix = (id) => { if (!looksRounded(id)) return id; const r = real[idKey(id)]; if (r && r !== id) { n++; return r; } return id; };
+  Object.keys(sets.sets || {}).forEach((k) => {
+    if (!isObj(sets.sets[k]) || !Array.isArray(sets.sets[k].listings)) return;
+    sets.sets[k].listings = sets.sets[k].listings.map((l) => { const id = fix(l.id); return id === l.id ? l : Object.assign({}, l, { id }); });
+  });
+  if (isObj(sets.mine)) ['ids', 'not'].forEach((f) => { if (Array.isArray(sets.mine[f])) sets.mine[f] = sets.mine[f].map(fix); });
+  return { sets, n };
+}
 /** compSets as saved, cleaned: {every, capUsd, sets}. */
 function cleanSets(v) {
   const o = isObj(v) ? v : {};
@@ -284,4 +309,4 @@ function estimate(sets) {
   return { lines, usd: round2(lines[0].usd + lines[1].usd), cap: sets.capUsd };
 }
 
-module.exports = { buildingWord, ringOf, withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };
+module.exports = { idKey, looksRounded, healIds, buildingWord, ringOf, withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };

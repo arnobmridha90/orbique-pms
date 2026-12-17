@@ -274,14 +274,16 @@
     /* the subscriber's own listings never count as competitors */
     var own = MK.ownOf(set.listings, MK.ownNames(D.workspaceBrand), marketSets().mine), bName = buildingNameOf(pid);
     return set.listings.filter(function (l) { return !own[l.id]; }).map(function (l) {
-      var e = L[l.id], ok = !!(e && Array.isArray(e.p) && (!e.cur || e.cur === cur));
+      /* Airbnb took it offline (AirROI 404): marked, left out of every average until it comes back */
+      var gone = isGone(l.id), e = gone ? null : L[l.id], ok = !!(e && Array.isArray(e.p) && (!e.cur || e.cur === cur));
       var med = ok ? MK.weekdayMedians(e) : [null, null, null, null, null, null, null], have = med.filter(function (x) { return x != null; });
       if (!have.length) ok = false;
       return { id: l.id, name: l.name, beds: l.beds, distanceKm: l.distanceKm, rating: l.rating, reviews: l.reviews, occ: l.occ,
-        channel: l.src === 'airbnb' ? 'airbnb' : 'google', src: l.src, live: true, entry: ok ? e : null, off: !!l.off, ring: MK.ringOf(l, bName),
+        channel: l.src === 'airbnb' ? 'airbnb' : 'google', src: l.src, live: true, entry: ok ? e : null, gone: gone, off: !!l.off, ring: MK.ringOf(l, bName),
         med: med, medAll: have.length ? have.sort(function (a, b) { return a - b; })[have.length >> 1] : null };
     });
   }
+  function isGone(id) { var g = D.marketPrices && D.marketPrices.gone; return !!(g && g[id]); }
   function buildingNameOf(pid) {
     var P = D.propById[pid], b = P && P.buildingId ? (D.buildings || []).filter(function (x) { return x.id === P.buildingId; })[0] : null;
     return b ? b.name : '';
@@ -858,6 +860,7 @@
           var mineWhy = own[c.id];
           return '<label class="mk-row' + (mineWhy ? ' own' : '') + '"><input type="checkbox" data-mk-pick="' + esc(c.id) + '"' + (chosen[c.id] && !mineWhy ? ' checked' : '') + (mineWhy ? ' disabled' : '') + '>' + (c.src === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon('airbnb')) +
             '<span class="grow" data-no-i18n title="' + esc(c.name) + '">' + esc(c.name) + '</span>' + (mineWhy ? '<span class="pill brand" title="' + esc(ownWhy[mineWhy]) + '">' + esc(O.tr('Yours')) + '</span>' : '') +
+            (isGone(c.id) ? '<span class="pill warn" title="' + esc(O.tr('Airbnb has taken this listing offline: untick it')) + '">' + esc(O.tr('Offline')) + '</span>' : '') +
             '<span class="faint nowrap mk-meta">' + [c.beds != null ? bedsLabel(c.beds) : '', c.distanceKm != null ? (c.distanceKm < 1 ? Math.round(c.distanceKm * 1000) + ' m' : c.distanceKm.toFixed(1) + ' km') : '', c.rating != null ? '★ ' + c.rating.toFixed(1) : ''].filter(Boolean).join(' · ') + '</span>' +
             (mineWhy ? '' : '<button type="button" class="mk-ring' + (MK.ringOf(c, bName) === 'b' ? ' b' : '') + '" data-mk-ring="' + esc(c.id) + '" title="' + esc(O.tr('Tap to switch between same building and nearby')) + '">' + esc(O.tr(MK.ringOf(c, bName) === 'b' ? 'Same building' : 'Nearby')) + '</button>') +
             '<button type="button" class="btn btn-ghost btn-sm mk-mine" data-mk-mine="' + esc(c.id) + '" title="' + esc(O.tr(mineWhy ? 'This is a competitor, not one of yours' : 'This is one of your own listings: leave it out')) + '">' + esc(O.tr(mineWhy ? 'Not mine' : 'Mine')) + '</button></label>';
@@ -871,6 +874,14 @@
       busy = true; status = { text: asked ? O.tpl('Searching for "{q}"…', { q: asked }) : O.tr('Searching Airbnb and Google Hotels…') }; render();
       O.auth.channex('market-find', { key: key, radiusKm: radius, q: asked }).then(function (r) {
         busy = false;
+        /* saved Airbnb ids rounded by the old reader (they ended in zeros, so AirROI answered 404): the same listing
+           found now brings its real id, which replaces the rounded one in the picks and in the "Mine" marks */
+        r.candidates.forEach(function (c) {
+          var k = MK.idKey(c.id); if (k === c.id) return;
+          if (chosen[k] && MK.looksRounded(k)) { chosen[c.id] = Object.assign({}, chosen[k], { id: c.id }); delete chosen[k]; }
+          cands = cands.filter(function (x) { return x.id !== k || !MK.looksRounded(k); });
+          ['ids', 'not'].forEach(function (f) { mine[f] = mine[f].map(function (x) { return x === k && MK.looksRounded(k) ? c.id : x; }); });
+        });
         var seen = {}; cands.forEach(function (c) { seen[c.id] = 1; });
         r.candidates.forEach(function (c) { if (asked) c.byName = true; if (!seen[c.id]) { cands.push(c); seen[c.id] = 1; } });
         cands.sort(function (a, b) { return (a.distanceKm == null ? 99 : a.distanceKm) - (b.distanceKm == null ? 99 : b.distanceKm); });
@@ -964,14 +975,14 @@
       var prices = priced.map(function (x) { return compPriceOf(c, pid, x.iso); });
       var a = avg(prices);
       var noP = c.live && !c.entry;
-      return { c: c, avg: noP ? null : a, vs: noP ? null : s.ourAvg ? a / s.ourAvg - 1 : 0, on: n && !noP ? compPriceOf(c, pid, n.iso) : null, dist: c.distanceKm, rating: c.rating, occ: c.occ, reviews: c.reviews, hide: c.src === 'airbnb', noP: noP };
+      return { c: c, gone: !!c.gone, avg: noP ? null : a, vs: noP ? null : s.ourAvg ? a / s.ourAvg - 1 : 0, on: n && !noP ? compPriceOf(c, pid, n.iso) : null, dist: c.distanceKm, rating: c.rating, occ: c.occ, reviews: c.reviews, hide: c.src === 'airbnb', noP: noP };
     });
     var k = st.compSort.k, dir = st.compSort.dir;
     /* Airbnb listings' own prices are not shown (AirROI's terms), so they do not sort by price either */
     function sortVal(r) { var v = r[k]; return v == null || (r.hide && (k === 'avg' || k === 'vs')) ? null : v; }
     rows.sort(function (a, b) { var x = sortVal(a), y = sortVal(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x - y) * dir; });
     var HIDE = O.tr("Airbnb listings count in the average and range; AirROI's terms do not allow showing one listing's own prices");
-    function price(r, v) { return r.noP ? '<span class="faint">' + esc(O.tr('no prices yet')) + '</span>' : r.hide ? '<span class="faint" title="' + esc(HIDE) + '">·</span>' : fmt.money(v, { cur: m.P }); }
+    function price(r, v) { return r.noP ? '<span class="faint">' + esc(O.tr(r.gone ? 'offline' : 'no prices yet')) + '</span>' : r.hide ? '<span class="faint" title="' + esc(HIDE) + '">·</span>' : fmt.money(v, { cur: m.P }); }
     var revs = D.reviews.filter(function (r) { return r.propertyId === pid; });
     var ourRating = revs.length ? avg(revs.map(function (r) { return r.stars; })) : null;
     var onLabel = n ? d.fmt(n.iso) : '';
@@ -982,7 +993,7 @@
       rows.map(function (r) {
         var off = !!ex[r.c.id];
         return '<tr class="' + (off ? 'off' : '') + '"><td><input type="checkbox" data-comp="' + esc(r.c.id) + '" aria-label="' + esc(O.tpl('Use {name} in the average', { name: r.c.name })) + '"' + (off ? '' : ' checked') + '></td>' +
-          '<td><div class="cmp-nm">' + (r.c.channel === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon(r.c.channel)) + '<span data-no-i18n>' + esc(r.c.name) + '</span>' + (r.c.ring === 'b' ? ' <span class="pill neutral pr-inb">' + esc(O.tr('Same building')) + '</span>' : '') + (off ? ' <span class="faint small">left out</span>' : '') + '</div></td><td class="nowrap">' + (r.c.beds == null ? '–' : bedsLabel(r.c.beds)) + '</td><td class="num nowrap">' + (r.c.distanceKm == null ? '–' : r.c.distanceKm.toFixed(1) + ' km') + '</td>' +
+          '<td><div class="cmp-nm">' + (r.c.channel === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon(r.c.channel)) + '<span data-no-i18n>' + esc(r.c.name) + '</span>' + (r.c.ring === 'b' ? ' <span class="pill neutral pr-inb">' + esc(O.tr('Same building')) + '</span>' : '') + (r.gone ? ' <span class="pill warn" title="' + esc(O.tr('Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.')) + '">' + esc(O.tr('Offline')) + '</span>' : '') + (off ? ' <span class="faint small">left out</span>' : '') + '</div></td><td class="nowrap">' + (r.c.beds == null ? '–' : bedsLabel(r.c.beds)) + '</td><td class="num nowrap">' + (r.c.distanceKm == null ? '–' : r.c.distanceKm.toFixed(1) + ' km') + '</td>' +
           '<td class="num nowrap">' + (r.c.rating == null ? '–' : '<span class="stars">★</span> ' + r.c.rating.toFixed(2) + ' <span class="faint">(' + r.c.reviews + ')</span>') + '</td><td class="num">' + (r.c.occ == null ? '–' : r.c.occ + '%') + '</td>' +
           '<td class="num"><b>' + (none ? '–' : price(r, r.avg)) + '</b></td>' + (n ? '<td class="num">' + price(r, r.on) + '</td>' : '') +
           '<td class="num">' + (none || r.noP || r.hide ? '<span class="faint">·</span>' : '<span class="' + (r.vs > 0.02 ? 'pos' : r.vs < -0.02 ? 'neg' : '') + '">' + signedPct(r.vs) + '</span>') + '</td></tr>';
