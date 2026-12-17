@@ -8982,5 +8982,7 @@ O.I18N.bn = {
 "Offline": "অফলাইন",
 "offline": "অফলাইন",
 "Airbnb has taken this listing offline: untick it": "Airbnb এই লিস্টিং অফলাইন করেছে: টিক তুলে দিন",
-"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb এই লিস্টিং অফলাইন করেছে, তাই এর দাম নেই এবং গড়ে ধরা হয় না। এক সপ্তাহ পরে আবার দেখা হবে; প্রতিযোগী বদলান থেকে সরাতে পারেন।"
+"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb এই লিস্টিং অফলাইন করেছে, তাই এর দাম নেই এবং গড়ে ধরা হয় না। এক সপ্তাহ পরে আবার দেখা হবে; প্রতিযোগী বদলান থেকে সরাতে পারেন।",
+"Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb listings' own prices are not shown (AirROI's terms) but count in the averages; Google Hotels nights far above a listing's usual price are ignored. Airbnb and Google Hotels figures are estimates.": "{sources} থেকে লাইভ দাম, সর্বশেষ আনা হয়েছে {when}। কোনো রাতে দাম না থাকলে (ভর্তি বা অফার নেই) সেই বারের সাধারণ দাম ধরা হয়। Airbnb লিস্টিংয়ের নিজস্ব দাম দেখানো হয় না (AirROI-এর শর্ত), তবে গড়ে ধরা হয়; লিস্টিংয়ের সাধারণ দামের চেয়ে অনেক বেশি Google Hotels রাত বাদ দেওয়া হয়। Airbnb ও Google Hotels-এর সংখ্যা আনুমানিক।",
+"{used} of {n} listings have prices and are in this average": "{n}টির মধ্যে {used}টি লিস্টিংয়ের দাম আছে এবং এই গড়ে ধরা হয়েছে"
 };

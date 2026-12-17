@@ -8982,5 +8982,7 @@ O.I18N.zh = {
 "Offline": "已下线",
 "offline": "已下线",
 "Airbnb has taken this listing offline: untick it": "Airbnb 已下线此房源：请取消勾选",
-"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb 已下线此房源，因此没有价格，也不计入平均值。一周后会再次检查；可在“更改竞争对手”中移除。"
+"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb 已下线此房源，因此没有价格，也不计入平均值。一周后会再次检查；可在“更改竞争对手”中移除。",
+"Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb listings' own prices are not shown (AirROI's terms) but count in the averages; Google Hotels nights far above a listing's usual price are ignored. Airbnb and Google Hotels figures are estimates.": "实时价格来自 {sources}，最近获取于 {when}。某晚没有价格（已满或未开放）时，按该星期几的通常价格计算。Airbnb 房源的单独价格不显示（AirROI 条款），但计入平均值；远高于该房源通常价格的 Google Hotels 夜晚会被忽略。Airbnb 和 Google Hotels 的数字为估算。",
+"{used} of {n} listings have prices and are in this average": "{n} 个房源中有 {used} 个有价格并计入此平均值"
 };

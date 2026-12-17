@@ -249,19 +249,34 @@ function isDue(entry, every, nowMs) {
 }
 
 /** One night's price from a stored entry, or null (no price: sold out, not offered, outside the stored nights). */
+/* Google Hotels sometimes answers a sold-out night with one leftover suite's price, many times the usual (seen: RM8,895
+   on nights a listing usually sells at RM484). A Google night above SPIKE x the listing's median counts as no price.
+   Airbnb prices are the host's own calendar and are kept as they are (a real New Year's Eve can be 4-5x). */
+const SPIKE = 5;
+const capCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+function spikeCap(entry) {
+  if (!entry || entry.src !== 'google' || !Array.isArray(entry.p)) return Infinity;
+  if (capCache && capCache.has(entry)) return capCache.get(entry);
+  const a = entry.p.map(num).filter((v) => v !== null && v > 0).sort((x, y) => x - y);
+  const h = a.length >> 1, med = a.length ? (a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2) : 0;
+  const cap = a.length >= 7 ? med * SPIKE : Infinity;
+  if (capCache) capCache.set(entry, cap);
+  return cap;
+}
 function priceOn(entry, iso) {
   if (!entry || !Array.isArray(entry.p) || typeof entry.from !== 'string' || !ISO.test(iso)) return null;
   const i = diffDays(entry.from, iso);
   if (i < 0 || i >= entry.p.length) return null;
   const v = num(entry.p[i]);
-  return v !== null && v > 0 ? v : null;
+  return v !== null && v > 0 && v <= spikeCap(entry) ? v : null;
 }
 
 /** Day-of-week medians of a listing's stored prices ([Sun..Sat], null where none): fills a night it has no price for. */
 function weekdayMedians(entry) {
   const by = [[], [], [], [], [], [], []];
+  const cap = spikeCap(entry);
   if (entry && Array.isArray(entry.p) && typeof entry.from === 'string') entry.p.forEach((v, i) => {
-    const n = num(v); if (n === null || n <= 0) return;
+    const n = num(v); if (n === null || n <= 0 || n > cap) return;
     by[new Date(Date.parse(addDays(entry.from, i) + 'T00:00:00Z')).getUTCDay()].push(n);
   });
   return by.map((a) => { if (!a.length) return null; a.sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; });
@@ -309,4 +324,4 @@ function estimate(sets) {
   return { lines, usd: round2(lines[0].usd + lines[1].usd), cap: sets.capUsd };
 }
 
-module.exports = { idKey, looksRounded, healIds, buildingWord, ringOf, withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };
+module.exports = { SPIKE, spikeCap, idKey, looksRounded, healIds, buildingWord, ringOf, withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };

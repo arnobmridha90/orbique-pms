@@ -802,7 +802,7 @@
       if (m.comps.some(function (c) { return c.src === 'airbnb'; })) srcs.push('Airbnb (AirROI)');
       if (m.comps.some(function (c) { return c.src === 'google'; })) srcs.push('Google Hotels (DataForSEO)');
       var ats = m.used.map(function (c) { return c.entry && c.entry.at; }).filter(Boolean).sort();
-      return esc(O.tpl('Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb and Google Hotels figures are estimates.', { sources: srcs.join(' + '), when: ats.length ? d.fmt(ats[ats.length - 1].slice(0, 10)) : '–' })) +
+      return esc(O.tpl('Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb listings\' own prices are not shown (AirROI\'s terms) but count in the averages; Google Hotels nights far above a listing\'s usual price are ignored. Airbnb and Google Hotels figures are estimates.', { sources: srcs.join(' + '), when: ats.length ? d.fmt(ats[ats.length - 1].slice(0, 10)) : '–' })) +
         (mp.errors && mp.errors.length ? ' <span class="neg">' + esc(O.tpl('Last problem: {msg}', { msg: mp.errors[0].msg })) + '</span>' : '');
     }
     if (m.feed === 'waiting') return esc(O.tr('Competitors are chosen. Their prices arrive within the hour (or press Refresh prices); until then these are sample figures.'));
@@ -1011,7 +1011,7 @@
     var rings = '<div class="pr-rings" role="group" aria-label="' + esc(O.tr('Compare with')) + '">' + RINGS.map(function (r) {
       var x = ringStat(r[0]), on = m.ring === r[0];
       return '<button type="button" class="pr-ring' + (on ? ' on' : '') + '" data-ring="' + r[0] + '" aria-pressed="' + on + '"' + (x.used ? '' : ' disabled') + '>' +
-        '<span class="t">' + esc(r[1]) + ' <span class="faint">(' + x.n + ')</span></span>' +
+        '<span class="t">' + esc(r[1]) + ' <span class="faint" title="' + esc(O.tpl('{used} of {n} listings have prices and are in this average', { used: x.used, n: x.n })) + '">(' + (x.used === x.n ? x.n : x.used + '/' + x.n) + ')</span></span>' +
         '<span class="v">' + (x.avg != null && x.used ? fmt.money(x.avg, { cur: m.P }) + ' <span class="' + (s.ourAvg && x.avg / s.ourAvg - 1 > 0.02 ? 'pos' : s.ourAvg && x.avg / s.ourAvg - 1 < -0.02 ? 'neg' : 'faint') + '">' + (s.ourAvg ? signedPct(x.avg / s.ourAvg - 1) + ' ' + esc(O.tr('vs ours')) : '') + '</span>' : '<span class="faint">' + esc(O.tr(x.n ? 'no prices yet' : 'none')) + '</span>') + '</span></button>';
     }).join('') + '</div>';
     var tools = canMarket() ? '<div class="row-flex">' + (m.feed !== 'sample' ? '<button type="button" class="btn btn-ghost btn-sm" data-mk-refresh>' + O.icon('refresh') + '<span>' + esc(O.tr('Refresh prices')) + '</span></button>' : '') + '<button type="button" class="btn btn-' + (m.feed === 'sample' ? 'primary' : 'ghost') + ' btn-sm" data-mk-find>' + O.icon('search') + '<span>' + esc(O.tr(m.feed === 'sample' ? 'Find real competitors' : 'Change competitors')) + '</span></button></div>' : '';
