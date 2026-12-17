@@ -8899,5 +8899,18 @@ O.I18N.bn = {
 "Nothing to cut: those nights have no prices yet.": "কমানোর কিছু নেই: ওই রাতগুলোর এখনও দাম নেই।",
 "Every unit is booked on those nights, so there is nothing to cut.": "ওই রাতগুলোতে সব ইউনিট বুকড, তাই কমানোর কিছু নেই।",
 "The fingerprint was not checked. Try again, or confirm with your password.": "আঙুলের ছাপ যাচাই হয়নি। আবার চেষ্টা করুন, অথবা পাসওয়ার্ড দিয়ে নিশ্চিত করুন।",
-"Try the fingerprint again": "আবার আঙুলের ছাপ দিন"
+"Try the fingerprint again": "আবার আঙুলের ছাপ দিন",
+"No stays in this period.": "এই সময়ে কোনো থাকা নেই।",
+"Revenue, deductions and net revenue per booking site, {a}. Change is net revenue against {b}.": "প্রতিটি বুকিং সাইটের আয়, কর্তন ও নিট আয়, {a}। পরিবর্তন হলো {b}-এর তুলনায় নিট আয়।",
+"Deductions": "কর্তন",
+"Deducted": "কর্তিত",
+"Revenue is what the guest paid for the room and cleaning, excluding tourism tax. Deductions are the booking site's commission and fees. Net revenue is revenue minus deductions. Each stay counts by the nights inside the dates.": "আয় হলো অতিথি রুম ও পরিষ্কারের জন্য যা দিয়েছেন, পর্যটন কর ছাড়া। কর্তন হলো বুকিং সাইটের কমিশন ও ফি। নিট আয় হলো আয় থেকে কর্তন বাদে। প্রতিটি থাকা নির্বাচিত তারিখের ভেতরের রাত অনুযায়ী গোনা হয়।",
+"≈ marks an estimated fee: the site sent only the payout, so the fee is worked out from your fee settings.": "≈ মানে আনুমানিক ফি: সাইট শুধু পেআউট পাঠিয়েছে, তাই ফি আপনার ফি সেটিং থেকে হিসাব করা হয়েছে।",
+"BY PLATFORM": "প্ল্যাটফর্ম অনুযায়ী",
+"Net revenue, comparison": "নিট আয়, তুলনা",
+"Fee estimated": "ফি আনুমানিক",
+"~ estimated fee: the site sent only the payout.": "~ আনুমানিক ফি: সাইট শুধু পেআউট পাঠিয়েছে।",
+"Profit and loss, cash flow, by platform, by property and by person. Account owners only.": "লাভ-ক্ষতি, নগদ প্রবাহ, প্ল্যাটফর্ম, সম্পত্তি ও ব্যক্তি অনুযায়ী। শুধু অ্যাকাউন্ট মালিকদের জন্য।",
+"Net revenue ({x})": "নিট আয় ({x})",
+"Net revenue, comparison ({x})": "নিট আয়, তুলনা ({x})"
 };

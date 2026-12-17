@@ -8899,5 +8899,18 @@ O.I18N.zh = {
 "Nothing to cut: those nights have no prices yet.": "没有可降价的：这些晚上还没有价格。",
 "Every unit is booked on those nights, so there is nothing to cut.": "这些晚上所有房间都已订满，没有可降价的。",
 "The fingerprint was not checked. Try again, or confirm with your password.": "指纹未验证。请重试，或使用密码确认。",
-"Try the fingerprint again": "重新尝试指纹"
+"Try the fingerprint again": "重新尝试指纹",
+"No stays in this period.": "此期間無入住。",
+"Revenue, deductions and net revenue per booking site, {a}. Change is net revenue against {b}.": "各訂房網站的收入、扣除與淨收入，{a}。變化為淨收入與 {b} 相比。",
+"Deductions": "扣除",
+"Deducted": "扣除比例",
+"Revenue is what the guest paid for the room and cleaning, excluding tourism tax. Deductions are the booking site's commission and fees. Net revenue is revenue minus deductions. Each stay counts by the nights inside the dates.": "收入為房客支付的房費與清潔費，不含旅遊稅。扣除為訂房網站的佣金與費用。淨收入為收入減去扣除。每筆入住按所選日期內的晚數計算。",
+"≈ marks an estimated fee: the site sent only the payout, so the fee is worked out from your fee settings.": "≈ 表示估算費用：網站只提供付款金額，費用依您的費用設定計算。",
+"BY PLATFORM": "按平台",
+"Net revenue, comparison": "淨收入（比較）",
+"Fee estimated": "費用為估算",
+"~ estimated fee: the site sent only the payout.": "~ 估算費用：網站只提供付款金額。",
+"Profit and loss, cash flow, by platform, by property and by person. Account owners only.": "損益、現金流，按平台、物業及人員。僅限帳戶擁有者。",
+"Net revenue ({x})": "淨收入（{x}）",
+"Net revenue, comparison ({x})": "淨收入，比較（{x}）"
 };

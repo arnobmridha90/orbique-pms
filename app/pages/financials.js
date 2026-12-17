@@ -78,7 +78,7 @@
     '.pg-financials td.num{white-space:nowrap;} .pg-financials .ppl td.small{min-width:180px;}',
     '@media (max-width:1180px){.pg-financials .fin-main{grid-template-columns:minmax(0,1fr);}}',
     '@media (max-width:760px){ .pg-financials .btn, .pg-financials .chip, .pg-financials .select, .pg-financials .input, .pg-financials .dr-btn, .pg-financials .seg button{min-height:40px;} .pg-financials .search{height:40px;} .pg-financials .switch::before{content:"";position:absolute;inset:-10px -4px;} .pg-financials .ppl tr.click td{padding-top:11px;padding-bottom:11px;}}',
-    '@media (max-width:560px){.pg-financials .pn small{display:none;} .pg-financials .pn{white-space:normal;min-width:140px;} .pg-financials .tt{grid-template-columns:minmax(0,1fr) minmax(0,1fr);} .pg-financials .fin-bar .dr, .pg-financials .fin-bar .dr-btn{max-width:100%;} .pg-financials .fin-bar .dr-btn{overflow:hidden;}}'
+    '@media (max-width:560px){.pg-financials .pft .hm, .pg-financials .pft .mbar{display:none;} .pg-financials .pft td, .pg-financials .pft th{padding-left:5px;padding-right:5px;font-size:12px;} .pg-financials .pft td:first-child, .pg-financials .pft th:first-child{padding-left:12px;} .pg-financials .pft td:last-child, .pg-financials .pft th:last-child{padding-right:12px;} .pg-financials .pft .pn{min-width:0;} .pg-financials .pn small{display:none;} .pg-financials .pn{white-space:normal;min-width:140px;} .pg-financials .tt{grid-template-columns:minmax(0,1fr) minmax(0,1fr);} .pg-financials .fin-bar .dr, .pg-financials .fin-bar .dr-btn{max-width:100%;} .pg-financials .fin-bar .dr-btn{overflow:hidden;}}'
   ].join('\n'));
 
   /* ------------------------------------------------------------------ numbers */
@@ -240,6 +240,48 @@
       }).join('') + '</tbody><tfoot><tr><td>All properties</td><td class="num">' + fmt.num(T.nights) + '</td><td class="num">' + fmt.pct(occAll(r)) + '</td><td class="num">' + money(T.revenue) + '</td><td class="num">' + neg(T.fees) + '</td><td class="num">' + neg(T.exp) + '</td><td class="num">' + signed(T.net) + '</td><td class="num">' + pctTxt(T.revenue ? T.net / T.revenue : null) + '</td><td class="num">' + neg(T.cap) + '</td></tr></tfoot></table></div>' +
       '<div class="card-foot">Operating profit is revenue minus platform fees and operating expenses. Capital purchases are listed on their own.</div></div>';
   }
+  /* ---- by platform: revenue, deductions (the site's fee) and net revenue, by nights stayed in the period, like the P&L ---- */
+  function platKey(b) { return U.isWebsite(b) ? 'website' : (b.channel || 'other'); }
+  function platLabel(k) { return k === 'website' ? 'Website' : U.platName(k); }
+  function platData(from, to) {
+    var m = {};
+    D.bookings.forEach(function (b) {
+      if (!M.live(b) || !O.inCur(b)) return;
+      var n = M.nightsIn(b, from, to); if (!n) return;
+      var k = n / b.nights, key = platKey(b), x = m[key] || (m[key] = { key: key, stays: 0, nights: 0, revenue: 0, fees: 0, est: false });
+      x.stays++; x.nights += n; x.revenue += (b.accommodation + b.cleaningFee) * k; x.fees += (b.platformFee || 0) * k;
+      if (b.feeEstimated && b.platformFee) x.est = true;
+    });
+    return m;
+  }
+  function platRows(r, c) {
+    var a = platData(r.from, r.to), b = platData(c.from, c.to), order = D.channelOrder.concat(['website']);
+    var keys = Object.keys(a).concat(Object.keys(b).filter(function (k) { return !a[k]; }));
+    var rows = keys.map(function (k) {
+      var x = a[k] || { key: k, stays: 0, nights: 0, revenue: 0, fees: 0, est: false }, y = b[k] || { revenue: 0, fees: 0 };
+      return { key: k, name: platLabel(k), stays: x.stays, nights: x.nights, revenue: x.revenue, fees: x.fees, net: x.revenue - x.fees, rate: x.revenue ? x.fees / x.revenue : null, est: x.est, netPrev: y.revenue - y.fees };
+    });
+    rows.sort(function (p, q) { return q.net - p.net || order.indexOf(p.key) - order.indexOf(q.key); });
+    var T = { stays: sum(rows, function (x) { return x.stays; }), nights: sum(rows, function (x) { return x.nights; }), revenue: sum(rows, function (x) { return x.revenue; }), fees: sum(rows, function (x) { return x.fees; }), netPrev: sum(rows, function (x) { return x.netPrev; }), est: rows.some(function (x) { return x.est; }) };
+    T.net = T.revenue - T.fees; T.rate = T.revenue ? T.fees / T.revenue : null;
+    return { rows: rows, total: T };
+  }
+  function platCard(r, c) {
+    var pr = platRows(r, c), T = pr.total, maxN = Math.max.apply(null, pr.rows.map(function (x) { return x.net; }).concat([1]));
+    var body = pr.rows.filter(function (x) { return x.revenue || x.netPrev; });
+    if (!body.length) return '<div class="card"><div class="card-head"><div><h3>By platform</h3><div class="sub">' + esc(U.rangeLabel(r.from, r.to)) + '</div></div></div><div class="card-body">' + U.empty('No stays in this period.') + '</div></div>';
+    return '<div class="card"><div class="card-head"><div><h3>By platform</h3><div class="sub">' + esc(O.tpl('Revenue, deductions and net revenue per booking site, {a}. Change is net revenue against {b}.', { a: U.rangeLabel(r.from, r.to), b: U.rangeLabel(c.from, c.to) })) + '</div></div></div>' +
+      '<div class="table-wrap"><table class="table bp pft"><thead><tr><th>Platform</th><th class="num hm">Stays</th><th class="num hm">Nights</th><th class="num">Revenue</th><th class="num">Deductions</th><th class="num">Net revenue</th><th class="num hm">Deducted</th><th class="num hm">Change</th></tr></thead><tbody>' +
+      body.map(function (x) {
+        return '<tr><td><div class="pn">' + U.plat(x.key === 'website' ? 'direct' : x.key, x.key === 'website' ? { name: 'Website' } : null) + '</div></td>' +
+          '<td class="num hm">' + fmt.num(x.stays) + '</td><td class="num hm">' + fmt.num(x.nights) + '</td><td class="num">' + money(x.revenue) + '</td>' +
+          '<td class="num">' + (x.fees ? (x.est ? '≈ ' : '') + neg(x.fees) : '–') + '</td>' +
+          '<td class="num b nowrap"><span class="mbar" aria-hidden="true"><i style="width:' + Math.max(0, x.net / maxN * 100).toFixed(0) + '%"></i></span>' + signed(x.net) + '</td>' +
+          '<td class="num hm">' + (x.rate == null || !x.fees ? '–' : pctTxt(x.rate)) + '</td>' +
+          '<td class="num hm">' + deltaCell(x.net, x.netPrev) + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td>All platforms</td><td class="num hm">' + fmt.num(T.stays) + '</td><td class="num hm">' + fmt.num(T.nights) + '</td><td class="num">' + money(T.revenue) + '</td><td class="num">' + (T.est ? '≈ ' : '') + neg(T.fees) + '</td><td class="num">' + signed(T.net) + '</td><td class="num hm">' + pctTxt(T.rate) + '</td><td class="num hm">' + deltaCell(T.net, T.netPrev) + '</td></tr></tfoot></table></div>' +
+      '<div class="card-foot">Revenue is what the guest paid for the room and cleaning, excluding tourism tax. Deductions are the booking site\'s commission and fees. Net revenue is revenue minus deductions. Each stay counts by the nights inside the dates.' + (T.est ? ' ≈ marks an estimated fee: the site sent only the payout, so the fee is worked out from your fee settings.' : '') + '</div></div>';
+  }
   function peopleRows(r) {
     var ex = expIn(r.from, r.to), total = sum(ex) || 1;
     return D.staff.map(function (s) {
@@ -278,6 +320,10 @@
     });
     out.push(['Tourism tax collected (passed through, not revenue)', a.tax.toFixed(2), b.tax.toFixed(2), '']);
     out.push([CAP_HELP]);
+    var pl = platRows(r, c);
+    out.push([], ['BY PLATFORM'], ['Platform', 'Stays', 'Nights', 'Revenue (' + C + ')', 'Deductions (' + C + ')', 'Net revenue (' + C + ')', 'Deducted', 'Net revenue, comparison (' + C + ')', 'Fee estimated']);
+    pl.rows.filter(function (x) { return x.revenue || x.netPrev; }).forEach(function (x) { out.push([x.name, x.stays, x.nights, x.revenue.toFixed(2), x.fees.toFixed(2), x.net.toFixed(2), x.fees ? pctTxt(x.rate) : '', x.netPrev.toFixed(2), x.est ? 'Yes' : '']); });
+    out.push(['All platforms', pl.total.stays, pl.total.nights, pl.total.revenue.toFixed(2), pl.total.fees.toFixed(2), pl.total.net.toFixed(2), pctTxt(pl.total.rate), pl.total.netPrev.toFixed(2), pl.total.est ? 'Yes' : '']);
     out.push([], ['BY PROPERTY'], ['Property', 'Nights', 'Occupancy', 'Revenue (' + C + ')', 'Platform fees (' + C + ')', 'Operating expenses (' + C + ')', 'Operating profit (' + C + ')', 'Margin', 'Capital spending (' + C + ')']);
     var pr = propRows(r); pr.rows.concat([pr.general]).forEach(function (x) { out.push([x.name, x.nights, x.occ == null ? '' : fmt.pct(x.occ), x.revenue.toFixed(2), x.fees.toFixed(2), x.exp.toFixed(2), x.net.toFixed(2), pctTxt(x.margin), x.cap.toFixed(2)]); });
     out.push([], ['CASH FLOW BY MONTH'], ['Month', 'Revenue (' + C + ')', 'Platform fees (' + C + ')', 'Operating expenses (' + C + ')', 'Operating profit (' + C + ')', 'Capital spending (' + C + ')', 'Net cash (' + C + ')']);
@@ -307,6 +353,13 @@
           return [(x[3] === 'sub' ? '   ' : '') + x[0], m2(x[1]), m2(x[2]), fmt.changeText(fmt.change(Math.abs(x[1]), Math.abs(x[2])))];
         }).concat([['Tourism tax collected (passed through)', m2(a.tax), m2(b.tax), '']]));
       if (y > 220) { doc.addPage(); y = 18; }
+      y = O.pdf.text(doc, y + 4, 'By platform', { bold: true, size: 10.5 });
+      var pl = platRows(r, c);
+      y = O.pdf.table(doc, y + 3, [{ label: 'Platform', w: 40 }, { label: 'Stays', w: 14, align: 'right' }, { label: 'Nights', w: 16, align: 'right' }, { label: 'Revenue', w: 30, align: 'right' }, { label: 'Deductions', w: 30, align: 'right' }, { label: 'Net revenue', w: 32, align: 'right' }, { label: 'Deducted', w: 24, align: 'right' }],
+        pl.rows.filter(function (x) { return x.revenue || x.netPrev; }).map(function (x) { return [x.name, x.stays, x.nights, m2(x.revenue), x.fees ? (x.est ? '~' : '') + m2(-x.fees) : '-', m2(x.net), x.fees ? pctTxt(x.rate) : '-']; })
+          .concat([['All platforms', pl.total.stays, pl.total.nights, m2(pl.total.revenue), (pl.total.est ? '~' : '') + m2(-pl.total.fees), m2(pl.total.net), pctTxt(pl.total.rate)]]), { boldLast: true });
+      if (pl.total.est) y = O.pdf.text(doc, y + 2, '~ estimated fee: the site sent only the payout.', { muted: true, size: 8 });
+      if (y > 220) { doc.addPage(); y = 18; }
       y = O.pdf.text(doc, y + 4, 'By property', { bold: true, size: 10.5 });
       var pr = propRows(r);
       y = O.pdf.table(doc, y + 3, [{ label: 'Property', w: 46 }, { label: 'Nights', w: 14, align: 'right' }, { label: 'Occ.', w: 14, align: 'right' }, { label: 'Revenue', w: 24, align: 'right' }, { label: 'Fees', w: 21, align: 'right' }, { label: 'Operating', w: 22, align: 'right' }, { label: 'Op. profit', w: 24, align: 'right' }, { label: 'Capital', w: 21, align: 'right' }],
@@ -324,7 +377,7 @@
 
   /* ------------------------------------------------------------------ page */
   O.page('financials', {
-    desc: 'Profit and loss, cash flow, by property and by person. Account owners only.',
+    desc: 'Profit and loss, cash flow, by platform, by property and by person. Account owners only.',
     render: function (root, ctx) {
       if (!O.isOwner()) { ctx.setActions(''); root.innerHTML = U.locked('Financials'); return; } /* the router already blocks this; never show money by mistake */
       if (!D.bookings.length && !D.expenses.length) { /* empty workspace: one sentence plus the main action */
@@ -350,7 +403,7 @@
           { label: 'Capital spending', value: money(a.capTotal), sub: a.cap.length ? fmt.plural(a.cap.length, 'purchase') + '<span class="lg"> · not in profit</span>' : 'None in this period', title: 'Long-lasting purchases for a property, kept out of operating profit. Platform fees: ' + money(a.feeTotal) }
         ]) +
         '<div class="fin-main"><div class="fin-col">' + chartCard(ms, r) + (D.properties.some(function (p) { return O.inCur(p) && O.tourismTaxApplies(p); }) ? taxCard(a, r) : '') + '</div><div class="fin-col">' + pnlCard(a, b, r, c) + '</div></div>' +
-        peopleCard(r) + propCard(r) + '</div>';
+        platCard(r, c) + peopleCard(r) + propCard(r) + '</div>';
 
       O.curSwitchWire(root);
       U.mount(root, 'range', U.dateRange({

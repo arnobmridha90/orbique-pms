@@ -8899,5 +8899,18 @@ O.I18N.ms = {
 "Nothing to cut: those nights have no prices yet.": "Tiada apa untuk dipotong: malam itu belum ada harga.",
 "Every unit is booked on those nights, so there is nothing to cut.": "Semua unit sudah ditempah pada malam itu, jadi tiada apa untuk dipotong.",
 "The fingerprint was not checked. Try again, or confirm with your password.": "Cap jari tidak disemak. Cuba lagi, atau sahkan dengan kata laluan anda.",
-"Try the fingerprint again": "Cuba cap jari sekali lagi"
+"Try the fingerprint again": "Cuba cap jari sekali lagi",
+"No stays in this period.": "Tiada penginapan dalam tempoh ini.",
+"Revenue, deductions and net revenue per booking site, {a}. Change is net revenue against {b}.": "Hasil, potongan dan hasil bersih bagi setiap laman tempahan, {a}. Perubahan ialah hasil bersih berbanding {b}.",
+"Deductions": "Potongan",
+"Deducted": "Dipotong",
+"Revenue is what the guest paid for the room and cleaning, excluding tourism tax. Deductions are the booking site's commission and fees. Net revenue is revenue minus deductions. Each stay counts by the nights inside the dates.": "Hasil ialah bayaran tetamu untuk bilik dan pembersihan, tidak termasuk cukai pelancongan. Potongan ialah komisen dan yuran laman tempahan. Hasil bersih ialah hasil tolak potongan. Setiap penginapan dikira mengikut malam dalam tarikh yang dipilih.",
+"≈ marks an estimated fee: the site sent only the payout, so the fee is worked out from your fee settings.": "≈ menandakan yuran anggaran: laman hanya menghantar bayaran keluar, jadi yuran dikira daripada tetapan yuran anda.",
+"BY PLATFORM": "MENGIKUT PLATFORM",
+"Net revenue, comparison": "Hasil bersih, perbandingan",
+"Fee estimated": "Yuran dianggarkan",
+"~ estimated fee: the site sent only the payout.": "~ yuran anggaran: laman hanya menghantar bayaran keluar.",
+"Profit and loss, cash flow, by platform, by property and by person. Account owners only.": "Untung rugi, aliran tunai, mengikut platform, hartanah dan orang. Pemilik akaun sahaja.",
+"Net revenue ({x})": "Hasil bersih ({x})",
+"Net revenue, comparison ({x})": "Hasil bersih, perbandingan ({x})"
 };
