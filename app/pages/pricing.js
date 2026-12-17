@@ -157,7 +157,8 @@
     '.mk-find .mk-list{max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:10px;}',
     '.mk-find .mk-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-top:1px solid var(--border);font-size:13px;}',
     '.mk-find .mk-row:first-child{border-top:0;}',
-    '.mk-find .mk-row .grow{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35;}', /* full names, wrapped */
+    '.modal.mk-find{max-width:min(1200px,96vw);}', /* wide on a computer so names fit on one line per row */
+    '.mk-find .mk-row .grow{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}', /* one row each; the rare longer name shows in full on hover */
     '.pg-pricing .pr-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 16px 4px;}',
     '.pg-pricing .pr-ring{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--border);border-radius:9px;background:var(--surface);padding:8px 10px;cursor:pointer;min-width:0;font:inherit;color:var(--text);}',
     '.pg-pricing .pr-ring.on{border-color:var(--brand-strong);box-shadow:inset 0 0 0 1px var(--brand-strong);background:var(--brand-soft, var(--surface-2));}',
