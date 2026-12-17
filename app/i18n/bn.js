@@ -8970,5 +8970,11 @@ O.I18N.bn = {
 "Cost for the whole workspace: Airbnb {ab} × {runs} fetches × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; about {total} a month (budget {cap}). A nearby search costs about US$0.11, a name search about US$0.01, an Airbnb link US$0.10.": "পুরো ওয়ার্কস্পেসের খরচ: Airbnb {ab} × {runs} বার আনা × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; মাসে প্রায় {total} (বাজেট {cap})। কাছাকাছি খোঁজা প্রায় US$0.11, নাম দিয়ে খোঁজা প্রায় US$0.01, Airbnb লিংক US$0.10।",
 "Searching for \"{q}\"…": "\"{q}\" খোঁজা হচ্ছে…",
 "{n} found for \"{q}\" and ticked.": "\"{q}\"-এর জন্য {n}টি পাওয়া গেছে এবং টিক দেওয়া হয়েছে।",
-"{n} listings found within {km}.": "{km}-এর মধ্যে {n}টি লিস্টিং পাওয়া গেছে।"
+"{n} listings found within {km}.": "{km}-এর মধ্যে {n}টি লিস্টিং পাওয়া গেছে।",
+"Tap to switch between same building and nearby": "একই বিল্ডিং ও কাছাকাছির মধ্যে বদলাতে চাপুন",
+"Same building": "একই বিল্ডিং",
+"Nearby": "কাছাকাছি",
+"All rivals": "সব প্রতিযোগী",
+"Same building average": "একই বিল্ডিংয়ের গড়",
+"Nearby average": "কাছাকাছির গড়"
 };

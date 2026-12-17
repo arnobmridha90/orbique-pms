@@ -8970,5 +8970,11 @@ O.I18N.zh = {
 "Cost for the whole workspace: Airbnb {ab} × {runs} fetches × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; about {total} a month (budget {cap}). A nearby search costs about US$0.11, a name search about US$0.01, an Airbnb link US$0.10.": "整个工作区的费用：Airbnb {ab} × {runs} 次获取 × {each} = {abUsd}；Google Hotels {gh} × {runs} × {each2} = {ghUsd}；每月约 {total}（预算 {cap}）。附近搜索约 US$0.11，名称搜索约 US$0.01，Airbnb 链接 US$0.10。",
 "Searching for \"{q}\"…": "正在搜索\"{q}\"…",
 "{n} found for \"{q}\" and ticked.": "找到 {n} 个\"{q}\"并已勾选。",
-"{n} listings found within {km}.": "在 {km} 内找到 {n} 个房源。"
+"{n} listings found within {km}.": "在 {km} 内找到 {n} 个房源。",
+"Tap to switch between same building and nearby": "点击在同一栋楼和附近之间切换",
+"Same building": "同一栋楼",
+"Nearby": "附近",
+"All rivals": "所有竞争对手",
+"Same building average": "同一栋楼平均",
+"Nearby average": "附近平均"
 };

@@ -46,3 +46,8 @@ Example: 15 Airbnb + 15 Google listings, refreshed every 3 days (10 fetches a mo
 - **Radius** 0.2, 0.5, 1, 2, 3, 5 km (MK.RADII). AirROI's smallest radius is 1 mile, so small circles are kept by
   distance: radius plus 25% slack (at least 0.1 km, at most 0.5 km) for map pins sitting off (MK.withinKm).
   Shrinking the circle narrows the found list for free; Search again fetches.
+- **Same building vs nearby** (Arnob, same day): every rival is 'b' (same building) or 'n' (nearby), MK.ringOf: the
+  owner's choice in the finder (tag on each row, saved as listing.ring) wins; else a name containing the building's
+  word ("Vortex KLCC" -> "vortex", common words skipped) is in the building; a building with no such word goes by
+  distance (100 m). Pricing's competitor card has All rivals / Same building / Nearby, each with its average vs ours;
+  picking one makes the suggestions, band and KPIs follow that comparison (st.ring, this device only).

@@ -18,7 +18,7 @@
   var O = window.O, D = O.data, M = O.metrics, d = O.d, U = O.ui, esc = O.esc, fmt = O.fmt;
   var st = {
     pid: '', from: null, to: null, preset: 'next30',
-    view: 'all', chart: 'market', sel: {}, picked: {}, excl: {}, compSort: { k: 'avg', dir: -1 }
+    view: 'all', chart: 'market', sel: {}, picked: {}, excl: {}, compSort: { k: 'avg', dir: -1 }, ring: 'all'
   };
   D.priceOverrides = D.priceOverrides || {};      /* {pid: {iso: price in the property's currency}} read by bookings, calendar and website */
   D.priceOverrideMeta = D.priceOverrideMeta || {}; /* {pid: {iso: {how:'suggestion'|'manual', by, at}}} who set an override and how */
@@ -158,9 +158,21 @@
     '.mk-find .mk-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-top:1px solid var(--border);font-size:13px;}',
     '.mk-find .mk-row:first-child{border-top:0;}',
     '.mk-find .mk-row .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.pg-pricing .pr-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 16px 4px;}',
+    '.pg-pricing .pr-ring{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--border);border-radius:9px;background:var(--surface);padding:8px 10px;cursor:pointer;min-width:0;font:inherit;color:var(--text);}',
+    '.pg-pricing .pr-ring.on{border-color:var(--brand-strong);box-shadow:inset 0 0 0 1px var(--brand-strong);background:var(--brand-soft, var(--surface-2));}',
+    '.pg-pricing .pr-ring[disabled]{cursor:default;opacity:0.55;}',
+    '.pg-pricing .pr-ring .t{font-size:12px;font-weight:700;color:var(--text-2);}',
+    '.pg-pricing .pr-ring .v{font-size:14px;font-weight:800;}',
+    '.pg-pricing .pr-ring .v span{font-size:11.5px;font-weight:700;}',
+    '.pg-pricing .pr-inb{font-size:10.5px;margin-left:4px;}',
+    '@media (max-width:600px){.pg-pricing .pr-rings{grid-template-columns:1fr;padding:10px 12px 2px;}.pg-pricing .pr-ring{flex-direction:row;justify-content:space-between;align-items:center;}}',
     '.mk-find .mk-q{display:flex;gap:8px;margin-bottom:10px;}',
     '.mk-find .mk-q .input{flex:1;min-width:0;}',
     '.mk-find .mk-row.own{opacity:0.6;}',
+    '.mk-find .mk-ring{flex-shrink:0;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-2);font:inherit;font-size:11px;font-weight:700;padding:2px 8px;cursor:pointer;white-space:nowrap;}',
+    '.mk-find .mk-ring.b{border-color:var(--brand-strong);color:var(--brand-text);}',
+    '@media (max-width:600px){.mk-find .mk-row{flex-wrap:wrap;row-gap:4px;}.mk-find .mk-row .grow{flex:1 1 calc(100% - 60px);white-space:normal;}.mk-find .mk-row .mk-meta{margin-left:26px;margin-right:auto;}}',
     '.mk-find .mk-row .mk-mine{flex-shrink:0;padding:2px 8px;min-height:28px;font-size:12px;}',
     '.mk-find .linkish{background:none;border:0;padding:0;color:var(--brand-text);font-weight:700;cursor:pointer;text-decoration:underline;font-size:inherit;}',
     '.mk-find .mk-est{margin-top:10px;font-size:12.5px;color:var(--text-2);line-height:1.5;}',
@@ -259,24 +271,37 @@
     var set = liveSetOf(pid); if (!set) return null;
     var P = D.propById[pid], cur = O.curOf(P), L = (D.marketPrices && D.marketPrices.l) || {};
     /* the subscriber's own listings never count as competitors */
-    var own = MK.ownOf(set.listings, MK.ownNames(D.workspaceBrand), marketSets().mine);
+    var own = MK.ownOf(set.listings, MK.ownNames(D.workspaceBrand), marketSets().mine), bName = buildingNameOf(pid);
     return set.listings.filter(function (l) { return !own[l.id]; }).map(function (l) {
       var e = L[l.id], ok = !!(e && Array.isArray(e.p) && (!e.cur || e.cur === cur));
       var med = ok ? MK.weekdayMedians(e) : [null, null, null, null, null, null, null], have = med.filter(function (x) { return x != null; });
       if (!have.length) ok = false;
       return { id: l.id, name: l.name, beds: l.beds, distanceKm: l.distanceKm, rating: l.rating, reviews: l.reviews, occ: l.occ,
-        channel: l.src === 'airbnb' ? 'airbnb' : 'google', src: l.src, live: true, entry: ok ? e : null, off: !!l.off,
+        channel: l.src === 'airbnb' ? 'airbnb' : 'google', src: l.src, live: true, entry: ok ? e : null, off: !!l.off, ring: MK.ringOf(l, bName),
         med: med, medAll: have.length ? have.sort(function (a, b) { return a - b; })[have.length >> 1] : null };
     });
   }
-  /* the competitors the page uses for a unit: live ones with prices, else the sample set */
-  function compsOf(pid) {
-    var live = liveComps(pid);
+  function buildingNameOf(pid) {
+    var P = D.propById[pid], b = P && P.buildingId ? (D.buildings || []).filter(function (x) { return x.id === P.buildingId; })[0] : null;
+    return b ? b.name : '';
+  }
+  /* the competitors the page uses for a unit: live ones with prices, else the sample set; each marked same building
+     ('b') or nearby ('n'). Unless all is asked for, only the comparison chosen above the table (st.ring) is returned. */
+  function compsOf(pid, all) {
+    var live = liveComps(pid), out;
     if (live && live.some(function (c) { return c.entry; })) {
       if (!st.excl[pid]) { st.excl[pid] = {}; live.forEach(function (c) { if (c.off) st.excl[pid][c.id] = true; }); }
-      return { list: live, feed: 'live' };
+      out = { list: live, feed: 'live' };
+    } else {
+      var bName = buildingNameOf(pid);
+      out = { list: D.compSet(pid).map(function (c) { return Object.assign({}, c, { ring: MK.ringOf(c, bName) }); }), feed: live ? 'waiting' : 'sample' };
     }
-    return { list: D.compSet(pid), feed: live ? 'waiting' : 'sample' };
+    out.all = out.list;
+    if (!all && st.ring !== 'all') {
+      var part = out.list.filter(function (c) { return c.ring === st.ring && (!c.live || c.entry); });
+      if (part.length) { out.list = out.list.filter(function (c) { return c.ring === st.ring; }); out.ring = st.ring; }
+    }
+    return out;
   }
 
   function defaultRules(p) {
@@ -377,7 +402,7 @@
       }
       return n;
     });
-    return { P: P, R: R, comps: comps, used: used, feed: cs.feed, mOcc: mOcc, usualOcc: usualOcc, groupName: groupName, group: group, days: days, idx: idx };
+    return { P: P, R: R, comps: comps, allComps: cs.all, ring: cs.ring || 'all', used: used, feed: cs.feed, mOcc: mOcc, usualOcc: usualOcc, groupName: groupName, group: group, days: days, idx: idx };
   }
 
   /* the factor chain: each step is an amount in the property's currency, the amounts add up exactly to the suggestion */
@@ -799,7 +824,7 @@
   function openFinder(pid, done) {
     var P = D.propById[pid], key = groupOf(pid), sets = marketSets(), cur = sets.sets[key];
     var chosen = {}, cands = [], radius = 3, every = sets.every, cap = sets.capUsd, q = '', showOwn = false;
-    var names = MK.ownNames(D.workspaceBrand), mine = MK.cleanMine(sets.mine);
+    var names = MK.ownNames(D.workspaceBrand), mine = MK.cleanMine(sets.mine), bName = buildingNameOf(pid);
     function ownNow() { return MK.ownOf(cands, names, mine); }
     function kmLabel(r) { return (r < 1 ? r.toFixed(1) : String(r)) + ' km'; }
     /* saved picks stay listed (and ticked) whatever the radius, until unticked */
@@ -832,7 +857,8 @@
           var mineWhy = own[c.id];
           return '<label class="mk-row' + (mineWhy ? ' own' : '') + '"><input type="checkbox" data-mk-pick="' + esc(c.id) + '"' + (chosen[c.id] && !mineWhy ? ' checked' : '') + (mineWhy ? ' disabled' : '') + '>' + (c.src === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon('airbnb')) +
             '<span class="grow" data-no-i18n title="' + esc(c.name) + '">' + esc(c.name) + '</span>' + (mineWhy ? '<span class="pill brand" title="' + esc(ownWhy[mineWhy]) + '">' + esc(O.tr('Yours')) + '</span>' : '') +
-            '<span class="faint nowrap">' + [c.beds != null ? bedsLabel(c.beds) : '', c.distanceKm != null ? (c.distanceKm < 1 ? Math.round(c.distanceKm * 1000) + ' m' : c.distanceKm.toFixed(1) + ' km') : '', c.rating != null ? '★ ' + c.rating.toFixed(1) : ''].filter(Boolean).join(' · ') + '</span>' +
+            '<span class="faint nowrap mk-meta">' + [c.beds != null ? bedsLabel(c.beds) : '', c.distanceKm != null ? (c.distanceKm < 1 ? Math.round(c.distanceKm * 1000) + ' m' : c.distanceKm.toFixed(1) + ' km') : '', c.rating != null ? '★ ' + c.rating.toFixed(1) : ''].filter(Boolean).join(' · ') + '</span>' +
+            (mineWhy ? '' : '<button type="button" class="mk-ring' + (MK.ringOf(c, bName) === 'b' ? ' b' : '') + '" data-mk-ring="' + esc(c.id) + '" title="' + esc(O.tr('Tap to switch between same building and nearby')) + '">' + esc(O.tr(MK.ringOf(c, bName) === 'b' ? 'Same building' : 'Nearby')) + '</button>') +
             '<button type="button" class="btn btn-ghost btn-sm mk-mine" data-mk-mine="' + esc(c.id) + '" title="' + esc(O.tr(mineWhy ? 'This is a competitor, not one of yours' : 'This is one of your own listings: leave it out')) + '">' + esc(O.tr(mineWhy ? 'Not mine' : 'Mine')) + '</button></label>';
         }).join('') + '</div>' : cands.length && q ? '<p class="small muted">' + esc(O.tpl('Nothing found here matches "{q}". Press Find by name to search Google Hotels for it, or paste the Airbnb listing\'s link.', { q: q })) + '</p>' : cands.length ? '' : '<p class="small muted">' + esc(O.tr('Search to see Airbnb listings and Google Hotels properties near these units.')) + '</p>') +
         '<div class="mk-est">' + esc(O.tpl('{n} chosen here, at most {max}.', { n: Object.keys(chosen).length, max: MK.MAX_LISTINGS })) + ' ' +
@@ -891,6 +917,13 @@
       if (t.closest('[data-mk-search]') && !busy) search();
       else if (t.closest('[data-mk-name]') && !busy && q.trim()) search(true);
       else if (t.closest('[data-mk-showown]')) { showOwn = !showOwn; render(); }
+      else if (t.closest('[data-mk-ring]')) {
+        e.preventDefault();
+        var rid = t.closest('[data-mk-ring]').dataset.mkRing, rc = cands.filter(function (x) { return x.id === rid; })[0]; if (!rc) return;
+        rc.ring = MK.ringOf(rc, bName) === 'b' ? 'n' : 'b';
+        if (chosen[rid]) chosen[rid] = rc;
+        render();
+      }
       else if (t.closest('[data-mk-mine]')) {
         e.preventDefault();
         var id = t.closest('[data-mk-mine]').dataset.mkMine, c = cands.filter(function (x) { return x.id === id; })[0]; if (!c) return;
@@ -945,16 +978,29 @@
       rows.map(function (r) {
         var off = !!ex[r.c.id];
         return '<tr class="' + (off ? 'off' : '') + '"><td><input type="checkbox" data-comp="' + esc(r.c.id) + '" aria-label="' + esc(O.tpl('Use {name} in the average', { name: r.c.name })) + '"' + (off ? '' : ' checked') + '></td>' +
-          '<td><div class="cmp-nm">' + (r.c.channel === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon(r.c.channel)) + '<span data-no-i18n>' + esc(r.c.name) + '</span>' + (off ? ' <span class="faint small">left out</span>' : '') + '</div></td><td class="nowrap">' + (r.c.beds == null ? '–' : bedsLabel(r.c.beds)) + '</td><td class="num nowrap">' + (r.c.distanceKm == null ? '–' : r.c.distanceKm.toFixed(1) + ' km') + '</td>' +
+          '<td><div class="cmp-nm">' + (r.c.channel === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon(r.c.channel)) + '<span data-no-i18n>' + esc(r.c.name) + '</span>' + (r.c.ring === 'b' ? ' <span class="pill neutral pr-inb">' + esc(O.tr('Same building')) + '</span>' : '') + (off ? ' <span class="faint small">left out</span>' : '') + '</div></td><td class="nowrap">' + (r.c.beds == null ? '–' : bedsLabel(r.c.beds)) + '</td><td class="num nowrap">' + (r.c.distanceKm == null ? '–' : r.c.distanceKm.toFixed(1) + ' km') + '</td>' +
           '<td class="num nowrap">' + (r.c.rating == null ? '–' : '<span class="stars">★</span> ' + r.c.rating.toFixed(2) + ' <span class="faint">(' + r.c.reviews + ')</span>') + '</td><td class="num">' + (r.c.occ == null ? '–' : r.c.occ + '%') + '</td>' +
           '<td class="num"><b>' + (none ? '–' : price(r, r.avg)) + '</b></td>' + (n ? '<td class="num">' + price(r, r.on) + '</td>' : '') +
           '<td class="num">' + (none || r.noP || r.hide ? '<span class="faint">·</span>' : '<span class="' + (r.vs > 0.02 ? 'pos' : r.vs < -0.02 ? 'neg' : '') + '">' + signedPct(r.vs) + '</span>') + '</td></tr>';
       }).join('');
     var ratings = m.used.map(function (c) { return c.rating; }).filter(function (x) { return x != null; });
+    /* two comparisons: rivals in the same building and rivals nearby, each with its own average against ours */
+    function ringStat(ring) {
+      var list = m.allComps.filter(function (c) { return (ring === 'all' || c.ring === ring) && !ex[c.id] && (!c.live || c.entry); });
+      var a = none ? null : avg(list.map(function (c) { return avg(priced.map(function (x) { return compPriceOf(c, pid, x.iso); })); }));
+      return { n: m.allComps.filter(function (c) { return ring === 'all' || c.ring === ring; }).length, used: list.length, avg: a };
+    }
+    var RINGS = [['all', O.tr('All rivals')], ['b', O.tr('Same building')], ['n', O.tr('Nearby')]];
+    var rings = '<div class="pr-rings" role="group" aria-label="' + esc(O.tr('Compare with')) + '">' + RINGS.map(function (r) {
+      var x = ringStat(r[0]), on = m.ring === r[0];
+      return '<button type="button" class="pr-ring' + (on ? ' on' : '') + '" data-ring="' + r[0] + '" aria-pressed="' + on + '"' + (x.used ? '' : ' disabled') + '>' +
+        '<span class="t">' + esc(r[1]) + ' <span class="faint">(' + x.n + ')</span></span>' +
+        '<span class="v">' + (x.avg != null && x.used ? fmt.money(x.avg, { cur: m.P }) + ' <span class="' + (s.ourAvg && x.avg / s.ourAvg - 1 > 0.02 ? 'pos' : s.ourAvg && x.avg / s.ourAvg - 1 < -0.02 ? 'neg' : 'faint') + '">' + (s.ourAvg ? signedPct(x.avg / s.ourAvg - 1) + ' ' + esc(O.tr('vs ours')) : '') + '</span>' : '<span class="faint">' + esc(O.tr(x.n ? 'no prices yet' : 'none')) + '</span>') + '</span></button>';
+    }).join('') + '</div>';
     var tools = canMarket() ? '<div class="row-flex">' + (m.feed !== 'sample' ? '<button type="button" class="btn btn-ghost btn-sm" data-mk-refresh>' + O.icon('refresh') + '<span>' + esc(O.tr('Refresh prices')) + '</span></button>' : '') + '<button type="button" class="btn btn-' + (m.feed === 'sample' ? 'primary' : 'ghost') + ' btn-sm" data-mk-find>' + O.icon('search') + '<span>' + esc(O.tr(m.feed === 'sample' ? 'Find real competitors' : 'Change competitors')) + '</span></button></div>' : '';
     return '<div class="card"><div class="card-head"><div class="hd"><h3>Competitor set</h3><div class="sub">' + esc(m.feed === 'live' ? O.tpl('{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).', { n: m.used.length, total: m.comps.length, group: (liveSetOf(pid) || {}).name || m.P.name }) : O.tpl('{n} of {total} similar listings within 2.5 km are in the average. Untick a listing to leave it out (at least 3 stay in).', { n: m.used.length, total: m.comps.length })) + '</div></div>' + tools + '</div>' +
-      '<div class="table-wrap"><table class="table pr-tbl"><thead><tr><th><span class="sr-only">Use in average</span></th><th>Listing</th><th>Beds</th>' + th('dist', 'Distance') + th('rating', 'Rating') + th('occ', 'Occupancy', 'Competitors: typical occupancy from the market feed. Your listing: nights booked in this range.') + th('avg', 'Avg price', 'Average nightly price over the booked and open nights in this range') + (n ? '<th class="num" title="Price on the night selected above">' + onLabel + '</th>' : '') + th('vs', 'vs ours', 'Their average compared with ours for the same nights') + '</tr></thead><tbody>' + body + '</tbody>' +
-      '<tfoot><tr><td></td><td>Competitor average</td><td></td><td></td><td class="num">' + (ratings.length ? avg(ratings).toFixed(2) : '–') + '</td><td class="num">' + Math.round(m.mOcc * 100) + '%</td><td class="num">' + (none ? '–' : fmt.money(s.compAvg, { cur: m.P })) + '</td>' + (n ? '<td class="num">' + fmt.money(n.cAvg, { cur: m.P }) + '</td>' : '') + '<td class="num">' + (none ? '–' : signedPct(s.compAvg / s.ourAvg - 1)) + '</td></tr></tfoot></table></div>' +
+      rings + '<div class="table-wrap"><table class="table pr-tbl"><thead><tr><th><span class="sr-only">Use in average</span></th><th>Listing</th><th>Beds</th>' + th('dist', 'Distance') + th('rating', 'Rating') + th('occ', 'Occupancy', 'Competitors: typical occupancy from the market feed. Your listing: nights booked in this range.') + th('avg', 'Avg price', 'Average nightly price over the booked and open nights in this range') + (n ? '<th class="num" title="Price on the night selected above">' + onLabel + '</th>' : '') + th('vs', 'vs ours', 'Their average compared with ours for the same nights') + '</tr></thead><tbody>' + body + '</tbody>' +
+      '<tfoot><tr><td></td><td>' + esc(O.tr(m.ring === 'b' ? 'Same building average' : m.ring === 'n' ? 'Nearby average' : 'Competitor average')) + '</td><td></td><td></td><td class="num">' + (ratings.length ? avg(ratings).toFixed(2) : '–') + '</td><td class="num">' + Math.round(m.mOcc * 100) + '%</td><td class="num">' + (none ? '–' : fmt.money(s.compAvg, { cur: m.P })) + '</td>' + (n ? '<td class="num">' + fmt.money(n.cAvg, { cur: m.P }) + '</td>' : '') + '<td class="num">' + (none ? '–' : signedPct(s.compAvg / s.ourAvg - 1)) + '</td></tr></tfoot></table></div>' +
       '<div class="card-foot">' + feedNote(m) + '</div></div>';
   }
   function historyCard(m, s, n) {
@@ -1208,6 +1254,7 @@
         }
         if (t.matches('[data-mk-find]')) { openFinder(pid, function () { ctx.rerender(); }); return; }
         if (t.matches('[data-mk-refresh]')) { refreshNow(pid, t, function () { ctx.rerender(); }); return; }
+        if (t.matches('[data-ring]')) { st.ring = t.dataset.ring; ctx.rerender(); return; }
         if (t.matches('[data-sort]')) {
           var k = t.dataset.sort; st.compSort = { k: k, dir: st.compSort.k === k ? -st.compSort.dir : (k === 'dist' ? 1 : -1) }; ctx.rerender(); return;
         }

@@ -104,6 +104,7 @@ function cleanListing(x) {
   if (/^\d{1,25}$/.test(host)) out.host = host;
   const hostName = clip(x.hostName, 60);
   if (hostName) out.hostName = hostName;
+  if (x.ring === 'b' || x.ring === 'n') out.ring = x.ring;
   if (x.off === true) out.off = true;
   return out;
 }
@@ -143,6 +144,28 @@ function ownOf(list, names, mine) {
   });
   (list || []).forEach((l) => { if (l && l.id && !out[l.id] && !not.has(l.id) && l.host && hosts.has(l.host)) out[l.id] = 'host'; });
   return out;
+}
+/* Same building or nearby. Words too common to name a building by themselves. */
+const RING_STOP = new Set(['the', 'residence', 'residences', 'residency', 'tower', 'towers', 'suite', 'suites', 'apartment', 'apartments',
+  'condo', 'condominium', 'hotel', 'hotels', 'klcc', 'city', 'view', 'views', 'home', 'homes', 'stay', 'stays', 'service', 'serviced',
+  'kuala', 'lumpur', 'bukit', 'bintang', 'jalan', 'park', 'place', 'court', 'plaza', 'square', 'centre', 'center', 'heights', 'house',
+  'villa', 'villas', 'garden', 'gardens', 'block', 'phase', 'with', 'near', 'by', 'and', 'luxury', 'studio', 'loft', 'room', 'rooms']);
+/** The word that names a building ("Vortex KLCC" -> "vortex"): its longest uncommon word of 4+ letters; null if none. */
+function buildingWord(name) {
+  const w = norm(name).trim().split(' ').filter((x) => x.length >= 4 && !RING_STOP.has(x) && !/^\d+$/.test(x));
+  return w.length ? w.sort((a, b) => b.length - a.length)[0] : null;
+}
+/**
+ * 'b' (same building) or 'n' (nearby) for a competitor. The owner's choice wins (listing.ring); otherwise a listing
+ * whose name has the building's word in it is in the building; a building with no such word goes by distance (100 m).
+ */
+function ringOf(l, buildingName) {
+  if (!l) return 'n';
+  if (l.ring === 'b' || l.ring === 'n') return l.ring;
+  const w = buildingWord(buildingName);
+  if (w) return norm(l.name).includes(' ' + w + ' ') ? 'b' : 'n';
+  const dk = num(l.distanceKm);
+  return dk !== null && dk <= 0.1 ? 'b' : 'n';
 }
 /** Is a listing this far away inside a search radius? A little slack: map pins (Airbnb's especially) sit a bit off. */
 function withinKm(distanceKm, radiusKm) {
@@ -260,4 +283,4 @@ function estimate(sets) {
   return { lines, usd: round2(lines[0].usd + lines[1].usd), cap: sets.capUsd };
 }
 
-module.exports = { withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };
+module.exports = { buildingWord, ringOf, withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };

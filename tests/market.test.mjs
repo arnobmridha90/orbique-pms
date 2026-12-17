@@ -294,3 +294,16 @@ test('searching by name asks Google Hotels for it; a pasted Airbnb link fetches 
   const abOnly = marketConfig({ AIRROI_API_KEY: 'k' });
   await assert.rejects(findComps(fakeSb(state), abOnly, ORG, KEY, { now: NOW, q: 'PNUT', g: { fetch: fakeFetch([]) } }), /paste its link/);
 });
+
+test('same building or nearby: the building\'s word in the name, else 100 m; the owner\'s choice wins', () => {
+  assert.equal(MK.buildingWord('Vortex KLCC'), 'vortex');
+  assert.equal(MK.buildingWord('The Residences KLCC'), null);
+  assert.equal(MK.buildingWord('Platinum Suites'), 'platinum');
+  assert.equal(MK.ringOf({ name: 'Vortex Suites by BlackNest', distanceKm: 0.4 }, 'Vortex KLCC'), 'b');
+  assert.equal(MK.ringOf({ name: 'Twin Towers view 2BR', distanceKm: 0.05 }, 'Vortex KLCC'), 'n');
+  assert.equal(MK.ringOf({ name: 'Twin Towers view 2BR', ring: 'b' }, 'Vortex KLCC'), 'b');
+  assert.equal(MK.ringOf({ name: 'Loft', distanceKm: 0.08 }, 'The Residences KLCC'), 'b');
+  assert.equal(MK.ringOf({ name: 'Loft', distanceKm: 0.3 }, ''), 'n');
+  assert.equal(MK.cleanListing({ id: 'ab:1', name: 'x', ring: 'b' }).ring, 'b');
+  assert.equal(MK.cleanListing({ id: 'ab:1', name: 'x', ring: 'zz' }).ring, undefined);
+});

@@ -8970,5 +8970,11 @@ O.I18N.ms = {
 "Cost for the whole workspace: Airbnb {ab} × {runs} fetches × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; about {total} a month (budget {cap}). A nearby search costs about US$0.11, a name search about US$0.01, an Airbnb link US$0.10.": "Kos untuk seluruh ruang kerja: Airbnb {ab} × {runs} ambilan × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; kira-kira {total} sebulan (bajet {cap}). Carian berdekatan kira-kira US$0.11, carian nama kira-kira US$0.01, pautan Airbnb US$0.10.",
 "Searching for \"{q}\"…": "Mencari \"{q}\"…",
 "{n} found for \"{q}\" and ticked.": "{n} ditemui untuk \"{q}\" dan ditanda.",
-"{n} listings found within {km}.": "{n} senarai ditemui dalam {km}."
+"{n} listings found within {km}.": "{n} senarai ditemui dalam {km}.",
+"Tap to switch between same building and nearby": "Ketik untuk tukar antara bangunan yang sama dan berdekatan",
+"Same building": "Bangunan yang sama",
+"Nearby": "Berdekatan",
+"All rivals": "Semua pesaing",
+"Same building average": "Purata bangunan yang sama",
+"Nearby average": "Purata berdekatan"
 };

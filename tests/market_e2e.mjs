@@ -49,6 +49,11 @@ async function run(browser, size, tag) {
     ];
     O.data.workspaceBrand = Object.assign({}, O.data.workspaceBrand || {}, { name: 'Kozi' });
     const far = { id: 'gh:ChFarAway001', src: 'google', name: 'Far Away Residences', distanceKm: 5.2, rating: 4, reviews: 10 };
+    // two rivals named after the unit's building count as "same building"
+    const bld = P.buildingId ? (O.data.buildings || []).find((b) => b.id === P.buildingId) : null;
+    const word = bld && O.market.buildingWord(bld.name);
+    window.__bword = word || null;
+    if (word) { cands[3].name = word[0].toUpperCase() + word.slice(1) + ' Suites by BlackNest'; cands[0].name = 'Twin Tower View 2BR ' + word; }
     const prices = {};
     cands.forEach((c, i) => { prices[c.id] = { at: new Date().toISOString(), src: c.src, cur: O.curOf(P), from: today, p: Array.from({ length: 120 }, (_, d) => (d % 9 === 4 ? null : 180 + i * 25 + (d % 7 >= 5 ? 40 : 0))) }; });
     O.auth = Object.assign(O.auth || {}, {
@@ -112,6 +117,22 @@ async function run(browser, size, tag) {
   check(hidden && !/RM\s?\d/.test(hidden), tag + ": an Airbnb listing's own price is not shown");
   const kpi = await pg.evaluate(() => [...document.querySelectorAll('.kpi')].map((k) => k.innerText).join(' | '));
   check(/Competitor average[\s\S]*\d/.test(kpi), tag + ': the KPI strip shows a competitor average');
+  const bword = await pg.evaluate(() => window.__bword);
+  const chips = await pg.$$eval('.pg-pricing [data-ring]', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, ' ')));
+  check(chips.length === 3 && /All rivals/.test(chips[0]) && /Same building/.test(chips[1]) && /Nearby/.test(chips[2]), tag + ': three comparisons: all, same building, nearby (' + chips.join(' | ') + ')');
+  {
+    check(/\(2\)/.test(chips[1]) && /\(1\)/.test(chips[2]), tag + ': 2 rivals in the building, 1 nearby');
+    await pg.click('.pg-pricing [data-ring="b"]');
+    await pg.waitForTimeout(200);
+    const foot = await pg.textContent('.pg-pricing .pr-rings + .table-wrap tfoot');
+    const names = await pg.$$eval('.pg-pricing .pr-rings + .table-wrap tbody tr:not(.us)', (rows) => rows.map((r) => r.innerText));
+    check(/Same building average/.test(foot) && names.length === 2, tag + ': "Same building" shows only those rivals and their average (' + names.length + ')');
+    await pg.evaluate(() => { const c = document.querySelector('.pg-pricing .pr-rings'); if (c) c.scrollIntoView(); });
+    await shot('building');
+    await pg.click('.pg-pricing [data-ring="all"]');
+    await pg.waitForTimeout(200);
+    check(true, tag + ': building rule used: ' + (bword ? 'name has "' + bword + '"' : 'within 100 m (the unit has no building)'));
+  }
   await pg.evaluate(() => { const c = document.querySelector('.pg-pricing .pr-tbl [data-comp]'); if (c) c.scrollIntoView(); });
   await shot('live');
   check(!errors.length, tag + ': no page errors' + (errors.length ? ' (' + errors.slice(0, 3).join('; ') + ')' : ''));
