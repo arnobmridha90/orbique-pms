@@ -416,7 +416,8 @@ export function matchBooking(list, { subject, text, from, replyTo }) {
     }
   }
   if (best) return best;
-  const mails = [from, replyTo].filter(Boolean).map((x) => x.toLowerCase());
+  // a booking site's own address (support, alerts) is never one guest's, even when a site gives it as the guest email
+  const mails = [from, replyTo].filter(Boolean).map((x) => x.toLowerCase()).filter((x) => { const d = x.split('@')[1] || ''; return !platformOfDomain(d) || RELAY.test(d); });
   const byMail = (list || []).filter((b) => b && b.status !== 'cancelled' && b.guest && b.guest.email && mails.includes(String(b.guest.email).trim().toLowerCase()))
     .sort((a, c) => (a.checkIn < c.checkIn ? 1 : -1));
   return byMail[0] || null;
