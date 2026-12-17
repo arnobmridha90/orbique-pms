@@ -11,8 +11,9 @@
  *   admin-setup                platform admin   the global Channex webhook, and which settings are present
  *   market-status              member        competitor price feed (api/_lib/market.js): {configured, airbnb, google, at,
  *                                            usage, errors}; never the keys
- *   market-find {key, radiusKm}  owner, ops  nearby listings for a unit group (Airbnb via AirROI, Google Hotels via
- *                                            DataForSEO); nothing is saved: the page saves the chosen ones in compSets
+ *   market-find {key, radiusKm, q?} owner, ops  nearby listings for a unit group (Airbnb via AirROI, Google Hotels via
+ *                                            DataForSEO), or with q a name (Google Hotels) or a pasted Airbnb link;
+ *                                            nothing is saved: the page saves the chosen ones in compSets
  *   market-refresh {ids?}      owner, ops    fetch competitor prices now (the listings asked for, or whatever is due)
  *
  * Sign-in: "Authorization: Bearer <Supabase access token>"; the caller must be an active member of an active workspace.
@@ -353,7 +354,7 @@ async function marketFind(sb, body, me) {
   if (await isDemo(sb, ws.org.id)) throw forbidden('This is a demo workspace, so it shows sample competitors only.');
   const key = typeof body.key === 'string' ? body.key.slice(0, 120) : '';
   if (!/^[bu]:[A-Za-z0-9_-]{1,60}:\d{1,2}:\d{1,2}$/.test(key)) throw bad('bad-key', 'Choose a unit first.');
-  try { return await findComps(sb, marketConfig(), ws.org.id, key, { radiusKm: body.radiusKm }); } catch (e) { throw marketFailure(e); }
+  try { return await findComps(sb, marketConfig(), ws.org.id, key, { radiusKm: body.radiusKm, q: typeof body.q === 'string' ? body.q : '' }); } catch (e) { throw marketFailure(e); }
 }
 async function marketRefresh(sb, body, me) {
   const ws = await workspace(sb, body, me, MANAGE);

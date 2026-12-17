@@ -810,5 +810,6 @@ O.I18N_IGNORE = [
   "Google Hotels",
   "Airbnb (AirROI)",
   "Google Hotels (DataForSEO)",
-  "km"
+  "km",
+  "m"
 ];
