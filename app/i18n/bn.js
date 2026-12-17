@@ -8817,6 +8817,8 @@ O.I18N.bn = {
 "Move the Trip.com guest arriving Saturday to 47-7": "শনিবার আসা Trip.com অতিথিকে 47-7 এ সরান",
 "Premier RM350 on 24 and 31 Dec": "২৪ ও ৩১ ডিসেম্বর Premier RM350",
 "Block 43-6 from 5 to 8 Dec for painting": "রং করার জন্য 43-6 ব্লক করুন ৫ থেকে ৮ ডিসেম্বর",
+"Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night": "বুক করুন 43-6 আলির জন্য, ২ জন অতিথি, ১০ থেকে ১৩ জানুয়ারি, রাতপ্রতি RM260",
+"Long stay: booking {n} of {of}": "দীর্ঘ থাকা: বুকিং {n} / {of}",
 "Who checks in tomorrow?": "আগামীকাল কে চেক-ইন করছে?",
 "It never messages guests. Changes can be undone.": "এটি কখনো অতিথিদের মেসেজ পাঠায় না। পরিবর্তনগুলো বাতিল করা যায়।",
 "Only the account owner can use the assistant.": "শুধু অ্যাকাউন্টের মালিক সহকারী ব্যবহার করতে পারেন।",

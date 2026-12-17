@@ -8817,6 +8817,8 @@ O.I18N.ms = {
 "Move the Trip.com guest arriving Saturday to 47-7": "Pindahkan tetamu Trip.com yang tiba Sabtu ke 47-7",
 "Premier RM350 on 24 and 31 Dec": "Premier RM350 pada 24 dan 31 Dis",
 "Block 43-6 from 5 to 8 Dec for painting": "Sekat 43-6 dari 5 hingga 8 Dis untuk mengecat",
+"Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night": "Tempah 43-6 untuk Ali, 2 tetamu, 10 hingga 13 Jan, RM260 semalam",
+"Long stay: booking {n} of {of}": "Penginapan panjang: tempahan {n} daripada {of}",
 "Who checks in tomorrow?": "Siapa daftar masuk esok?",
 "It never messages guests. Changes can be undone.": "Ia tidak pernah menghantar mesej kepada tetamu. Perubahan boleh dibatalkan.",
 "Only the account owner can use the assistant.": "Hanya pemilik akaun boleh menggunakan pembantu.",

@@ -944,7 +944,7 @@
   function srcOf(b) { return b.channel === 'direct' ? (U.isWebsite(b) ? 'website' : 'direct') : b.channel; }
 
   /* reprice and placeSorted: the in-app assistant (app/server/assistant.js) changes dates the same way the Edit form does */
-  O.bookingTools = { open: openBooking, edit: editBooking, cancel: cancelBooking, copyLink: copyLink, propLabel: propLabel, place: place, propName: propName, reprice: reprice, placeSorted: placeSorted, otaLocked: otaLocked };
+  O.bookingTools = { open: openBooking, edit: editBooking, cancel: cancelBooking, copyLink: copyLink, propLabel: propLabel, place: place, propName: propName, reprice: reprice, placeSorted: placeSorted, otaLocked: otaLocked, build: buildBooking };
 
   /* ===================================================================
      New booking (direct), shared form: O.newBooking({propertyId, checkIn, checkOut, onCreated(b)})
@@ -1122,18 +1122,27 @@
     });
   };
 
-  function createBooking(v, payMethod, onCreated) {
-    var T = D.TODAY, r = resolveUnit(v.pid, v.ci, v.co), p = r.p, nights = d.diff(v.ci, v.co), foreign = v.country !== 'MY';
+  /* a new booking from the form's values (also used by the assistant, app/server/command.js). v.agreed: the amount the
+     guest pays for the whole stay, all in (a monthly price agreed with the guest): no cleaning fee on top, any tourism tax
+     inside it, and the nightly price is what is left per night. Adds the booking, picks or holds its unit, runs the jobs. */
+  function buildBooking(v) {
+    var T = D.TODAY, r = resolveUnit(v.pid, v.ci, v.co), p = r.p, nights = d.diff(v.ci, v.co), foreign = !!v.country && v.country !== 'MY';
     var b = {
       id: O.uid('BK'), propertyId: p.id,
-      guest: { name: v.name, country: v.country, countryName: D.countryName[v.country] || v.country, foreign: foreign, phone: v.phone || '', email: v.email || '' },
+      guest: { name: v.name, country: v.country || '', countryName: D.countryName[v.country] || v.country || '', foreign: foreign, phone: v.phone || '', email: v.email || '' },
       guests: v.guests, channel: isSiteSrc(v.src) ? v.src : 'direct', checkIn: v.ci, checkOut: v.co, nights: nights,
       checkInTime: v.time, checkOutTime: p.checkOutTime || '11:00', createdAt: D.NOW, createdBy: O.state.viewer,
       nightly: Math.round(v.price), cleaningFee: cleaningFor(p),
       status: v.ci < T ? 'checked_in' : 'confirmed', idVerified: false, codeStatus: 'held', sameDay: v.ci === T, notes: v.notes || ''
     };
     if (v.src === 'website') b.otaName = 'Website';
-    if (b.channel === 'direct') reprice(b, p);
+    if (b.channel === 'direct' && v.agreed > 0) {
+      b.cleaningFee = 0; b.tourismTax = foreign && O.tourismTaxApplies(p) ? 10 * nights : 0;
+      b.nightly = Math.round((v.agreed - b.tourismTax) / nights * 100) / 100;
+      b.accommodation = Math.round((v.agreed - b.tourismTax) * 100) / 100;
+      b.total = Math.round(v.agreed * 100) / 100; b.revenue = b.accommodation; b.platformFee = Math.round(b.accommodation * feePct(b.channel)); b.payout = b.total - b.platformFee;
+      b.agreedTotal = b.total;
+    } else if (b.channel === 'direct') reprice(b, p);
     else { /* copied from the site: the amounts are the site's, its commission included; the site collected any tourism tax */
       var tot = Math.round(v.total * 100) / 100, fee = Math.round(v.fee * 100) / 100;
       b.nightly = Math.round(tot / nights); b.accommodation = tot; b.cleaningFee = 0; b.tourismTax = 0;
@@ -1147,8 +1156,13 @@
       b.unitTypeId = r.typeId;
       if (r.auto) { b.propertyId = null; O.assignBooking(b); } else O.pickUnit(b, p.id);
     }
+    if (v.part) b.stayPart = v.part;
     /* background jobs (Tasks & cleaning) create the check-in readiness and turnover tasks for it */
     if (O.automation && O.automation.run) O.automation.run('booking');
+    return b;
+  }
+  function createBooking(v, payMethod, onCreated) {
+    var T = D.TODAY, b = buildBooking(v);
     var taskMsg = '';
     if (b.sameDay) {
       var tk = D.tasks.filter(function (t) { return t.bookingId === b.id && String(t.due).slice(0, 10) === T; })[0];
