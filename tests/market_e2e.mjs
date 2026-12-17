@@ -142,7 +142,7 @@ async function run(browser, size, tag) {
   const chips = await pg.$$eval('.pg-pricing [data-ring]', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, ' ')));
   check(chips.length === 3 && /All rivals/.test(chips[0]) && /Same building/.test(chips[1]) && /Nearby/.test(chips[2]), tag + ': three comparisons: all, same building, nearby (' + chips.join(' | ') + ')');
   {
-    check(/\(2\)/.test(chips[1]) && /\(1\)/.test(chips[2]), tag + ': 2 rivals in the building, 1 nearby');
+    check(/\(2\)/.test(chips[1]) && /\(1(\/\d+)?\)/.test(chips[2]), tag + ': 2 rivals in the building, 1 nearby');
     await pg.click('.pg-pricing [data-ring="b"]');
     await pg.waitForTimeout(200);
     const foot = await pg.textContent('.pg-pricing .pr-rings + .table-wrap tfoot');

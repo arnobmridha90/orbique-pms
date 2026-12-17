@@ -425,3 +425,13 @@ test('Google Hotels with no dated prices: not stored as fetched, retried in a fe
   assert.ok(log.some((u) => u.endsWith('/hotel_info/live/advanced')));
   assert.equal(MK.priceOn(state.blobs.marketPrices.v.l['gh:ChOld00001'], MK.addDays(TODAY, 1)), 251);
 });
+
+test('Google Hotels nights far above the listing\'s usual price are ignored; Airbnb nights are kept', () => {
+  const p = Array.from({ length: 20 }, (_, i) => (i === 5 ? 8895 : i === 6 ? 1210 : 484)); // worked: cap = 5 x median 484 = 2,420
+  const g = { src: 'google', from: TODAY, p }, a = { src: 'airbnb', from: TODAY, p: p.slice() };
+  assert.equal(MK.spikeCap(g), 2420);
+  assert.equal(MK.priceOn(g, MK.addDays(TODAY, 5)), null);  // 8,895 > 2,420: treated as no price
+  assert.equal(MK.priceOn(g, MK.addDays(TODAY, 6)), 1210);  // a busy night (2.5x) stays
+  assert.equal(MK.priceOn(a, MK.addDays(TODAY, 5)), 8895);  // Airbnb: the host's own price
+  assert.ok(MK.weekdayMedians(g).every((v) => v === null || v < 2420));
+});
