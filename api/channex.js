@@ -9,6 +9,11 @@
  *   pause / resume / disconnect {buildingId}  owner
  *   retry       {buildingId}   owner, ops    clear a pause or an error and send again
  *   admin-setup                platform admin   the global Channex webhook, and which settings are present
+ *   market-status              member        competitor price feed (api/_lib/market.js): {configured, airbnb, google, at,
+ *                                            usage, errors}; never the keys
+ *   market-find {key, radiusKm}  owner, ops  nearby listings for a unit group (Airbnb via AirROI, Google Hotels via
+ *                                            DataForSEO); nothing is saved: the page saves the chosen ones in compSets
+ *   market-refresh {ids?}      owner, ops    fetch competitor prices now (the listings asked for, or whatever is due)
  *
  * Sign-in: "Authorization: Bearer <Supabase access token>"; the caller must be an active member of an active workspace.
  * Only workspaces in CHANNEX_ORG_ALLOWLIST may connect (in staging an empty list allows none; in production an empty
@@ -21,6 +26,7 @@ import { channexConfig, ChannexError, channelView } from './_lib/channex.js';
 import { must, record, blob, tracked } from './_lib/channex-db.js';
 import { setupBuilding, loadBuilding, buildingProblems, brandContact } from './_lib/channex-setup.js';
 import { runWorker, forceMarks, resendRejected, CONNECTED } from './_lib/channex-sync.js';
+import { marketConfig, findComps, refreshPrices, statusOf as marketStatus, MarketError } from './_lib/market.js';
 
 /** Channel codes the Channex screen offers; empty = every channel Channex has for the account (Arnob, 2026-11-15). */
 export const IFRAME_CHANNELS = '';
@@ -333,6 +339,32 @@ async function adminSetup(sb, body, me) {
   }
 }
 
+/* ---------- competitor prices (api/_lib/market.js) ---------- */
+function marketFailure(e) {
+  if (e instanceof MarketError) return new ApiError(e.status === 404 ? 404 : e.status === 400 ? 400 : e.status === 402 ? 402 : e.status === 503 ? 503 : 502, 'market', e.message);
+  return e;
+}
+async function marketStatusAction(sb, body, me) {
+  const ws = await workspace(sb, body, me);
+  return marketStatus(sb, marketConfig(), ws.org.id);
+}
+async function marketFind(sb, body, me) {
+  const ws = await workspace(sb, body, me, MANAGE);
+  if (await isDemo(sb, ws.org.id)) throw forbidden('This is a demo workspace, so it shows sample competitors only.');
+  const key = typeof body.key === 'string' ? body.key.slice(0, 120) : '';
+  if (!/^[bu]:[A-Za-z0-9_-]{1,60}:\d{1,2}:\d{1,2}$/.test(key)) throw bad('bad-key', 'Choose a unit first.');
+  try { return await findComps(sb, marketConfig(), ws.org.id, key, { radiusKm: body.radiusKm }); } catch (e) { throw marketFailure(e); }
+}
+async function marketRefresh(sb, body, me) {
+  const ws = await workspace(sb, body, me, MANAGE);
+  if (await isDemo(sb, ws.org.id)) throw forbidden('This is a demo workspace, so it shows sample competitors only.');
+  const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 60) : null;
+  try {
+    const out = await refreshPrices(sb, marketConfig(), ws.org.id, { ids, deadline: Date.now() + 16000 });
+    return Object.assign(out, await marketStatus(sb, marketConfig(), ws.org.id));
+  } catch (e) { throw marketFailure(e); }
+}
+
 /** A Channex failure as a plain-English answer (never the key: ChannexError messages are scrubbed). */
 function channexFailure(e, what) {
   if (e instanceof ApiError) return e;
@@ -355,7 +387,10 @@ const ACTIONS = {
   resume: (sb, body, me) => setStatus(sb, body, me, 'resume'),
   disconnect: (sb, body, me) => setStatus(sb, body, me, 'disconnect'),
   retry: (sb, body, me) => setStatus(sb, body, me, 'retry'),
-  'admin-setup': adminSetup
+  'admin-setup': adminSetup,
+  'market-status': marketStatusAction,
+  'market-find': marketFind,
+  'market-refresh': marketRefresh
 };
 
 export default async function handler(req, res) {

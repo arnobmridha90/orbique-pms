@@ -1,0 +1,191 @@
+/* Competitor prices from a live market feed (Arnob, 2026-12-17: "AirROI + Google Hotels").
+ * Shared by the Pricing page (inlined as O.market), the server (api/_lib/market.js) and node tests (tests/market.test.mjs).
+ *
+ * Two sources, each behind its own provider in api/_lib/market.js so either can be swapped:
+ *   airbnb  AirROI API: Airbnb listings near the building (comparables) and each one's nightly rates for 12 months
+ *   google  Google Hotels through DataForSEO: hotels, serviced apartments and rentals on Google with the price the
+ *           booking sites (Booking.com, Agoda, Trip.com ...) show, as a calendar of nightly prices
+ *
+ * A competitor set belongs to a GROUP of units that compete for the same guests: the same building (or the unit alone
+ * when it has no building), the same bedrooms and the same guest count. All of Kozi's 2-bedroom units for 4 guests in
+ * Vortex KLCC share one set, so a rival watched for six units is fetched (and paid for) once.
+ *
+ * Blobs:
+ *   compSets      (the app writes it; owner / ops manager): {every: 1|3|7 days, capUsd, sets: {groupKey: {name, lat, lng,
+ *                 listings: [listing], foundAt, by}}}
+ *   marketPrices  (only the server writes it): {at, l: {listingId: {at, src, cur, from, p: [price|null, ...]}},
+ *                 usage: {month: 'YYYY-MM', usd, calls}, errors: [{at, src, msg}]}
+ * listing = {id: 'ab:<Airbnb id>' | 'gh:<Google hotel id>', src: 'airbnb' | 'google', name, beds, guests, lat, lng,
+ *            distanceKm, rating (out of 5), reviews, occ (0-100, Airbnb only), off: true when left out}
+ *
+ * AirROI's terms (2026-12): what we show must be aggregated; a listing's own nightly prices are not shown for Airbnb
+ * listings (the page shows their name and distance, and their prices only inside the average and range), and fetched
+ * prices are kept at most 30 days (KEEP_DAYS).
+ */
+'use strict';
+
+const HORIZON = 180;          // nights stored per listing, from the day of the fetch
+const KEEP_DAYS = 30;         // a listing's prices are dropped when older than this (AirROI: cache at most 30 days)
+const MAX_LISTINGS = 30;      // per set
+const EVERY = [1, 3, 7];      // refresh choices, in days
+const DEFAULT_EVERY = 3;
+const DEFAULT_CAP_USD = 30;   // a month, per workspace
+const MAX_CAP_USD = 500;
+/* USD a call (2026-12-17: airroi.com/api/pricing, dataforseo.com/pricing/business-data/google-hotels-api, live mode;
+   a calendar of prices by date costs double) */
+const COST = { airbnbRates: 0.10, airbnbComps: 0.10, googleSearch: 0.004, googleCalendar: 0.008 };
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+function addDays(iso, n) { return new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+function diffDays(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+function round2(n) { return Math.round(n * 100) / 100; }
+
+/** The group a unit prices against: 'b:<buildingId>:<beds>:<guests>' or 'u:<unitId>:<beds>:<guests>'. */
+function groupKey(p) {
+  if (!p) return '';
+  const beds = Math.max(0, Math.round(num(p.beds) || 0)), guests = Math.max(1, Math.round(num(p.maxGuests) || (beds ? beds * 2 : 2)));
+  return (p.buildingId ? 'b:' + p.buildingId : 'u:' + p.id) + ':' + beds + ':' + guests;
+}
+
+/** Units -> [{key, name, buildingId, address, lat, lng, beds, guests, currency, unitIds}] (archived units left out). */
+function groups(units, buildings) {
+  const bById = {};
+  (buildings || []).forEach((b) => { if (b && b.id) bById[b.id] = b; });
+  const out = {}, list = [];
+  (units || []).forEach((p) => {
+    if (!p || !p.id || p.archived === true || p.status === 'archived') return;
+    const k = groupKey(p), b = p.buildingId ? bById[p.buildingId] : null;
+    let g = out[k];
+    if (!g) {
+      const beds = Math.max(0, Math.round(num(p.beds) || 0)), guests = Math.max(1, Math.round(num(p.maxGuests) || (beds ? beds * 2 : 2)));
+      g = out[k] = {
+        key: k, name: (b ? b.name : p.name) + ' · ' + (beds ? beds + ' BR' : 'Studio') + ' · ' + guests + ' guests',
+        buildingId: b ? b.id : null, address: String((b && b.address) || p.address || p.area || '').trim(),
+        lat: num(b ? b.lat : p.lat), lng: num(b ? b.lng : p.lng), beds, guests,
+        baths: Math.max(1, num(p.baths) || num(p.bathrooms) || beds || 1),
+        currency: String((b && b.currency) || p.currency || 'MYR').toUpperCase(), unitIds: []
+      };
+      list.push(g);
+    }
+    g.unitIds.push(p.id);
+  });
+  return list;
+}
+
+function distanceKm(lat1, lng1, lat2, lng2) {
+  if ([lat1, lng1, lat2, lng2].some((v) => v === null || v === undefined || !Number.isFinite(v))) return null;
+  const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2;
+  return Math.round(12742 * Math.asin(Math.sqrt(a)) * 100) / 100;
+}
+
+const ID = /^(ab:\d{1,20}|gh:[A-Za-z0-9_-]{6,120})$/;
+const clip = (v, n) => String(v === undefined || v === null ? '' : v).trim().slice(0, n);
+
+/** A listing as saved in compSets, cleaned; null when it cannot be used. */
+function cleanListing(x) {
+  if (!isObj(x) || typeof x.id !== 'string' || !ID.test(x.id)) return null;
+  const src = x.id.slice(0, 3) === 'ab:' ? 'airbnb' : 'google';
+  const rating = num(x.rating), occ = num(x.occ);
+  const out = {
+    id: x.id, src, name: clip(x.name, 120) || (src === 'airbnb' ? 'Airbnb listing' : 'Google Hotels listing'),
+    beds: num(x.beds), guests: num(x.guests), lat: num(x.lat), lng: num(x.lng), distanceKm: num(x.distanceKm),
+    rating: rating === null ? null : Math.max(0, Math.min(5, rating)), reviews: Math.max(0, Math.round(num(x.reviews) || 0)),
+    occ: occ === null ? null : Math.max(0, Math.min(100, Math.round(occ)))
+  };
+  if (x.off === true) out.off = true;
+  return out;
+}
+
+/** compSets as saved, cleaned: {every, capUsd, sets}. */
+function cleanSets(v) {
+  const o = isObj(v) ? v : {};
+  const every = EVERY.includes(num(o.every)) ? num(o.every) : DEFAULT_EVERY;
+  const cap = num(o.capUsd);
+  const out = { every, capUsd: cap === null ? DEFAULT_CAP_USD : Math.max(0, Math.min(MAX_CAP_USD, cap)), sets: {} };
+  if (isObj(o.sets)) Object.keys(o.sets).slice(0, 200).forEach((k) => {
+    const s = o.sets[k]; if (!isObj(s)) return;
+    const seen = {}, listings = [];
+    (Array.isArray(s.listings) ? s.listings : []).forEach((x) => { const c = cleanListing(x); if (c && !seen[c.id] && listings.length < MAX_LISTINGS) { seen[c.id] = 1; listings.push(c); } });
+    out.sets[k] = { name: clip(s.name, 160), lat: num(s.lat), lng: num(s.lng), listings, foundAt: typeof s.foundAt === 'string' ? s.foundAt : null, by: s.by || null };
+  });
+  return out;
+}
+
+/** Every listing any set uses (left-out ones too, so including one again shows prices at once), de-duplicated. */
+function watched(sets) {
+  const m = {};
+  Object.keys(sets.sets).forEach((k) => sets.sets[k].listings.forEach((l) => { if (!m[l.id]) m[l.id] = l; }));
+  return Object.keys(m).map((id) => m[id]);
+}
+
+/** Is this listing's price due for a fetch? entry = marketPrices.l[id]. */
+function isDue(entry, every, nowMs) {
+  if (!entry || !entry.at) return true;
+  const age = nowMs - Date.parse(entry.at);
+  return !Number.isFinite(age) || age >= every * 86400000 - 2 * 3600000; // two hours early, so a daily fetch stays daily
+}
+
+/** One night's price from a stored entry, or null (no price: sold out, not offered, outside the stored nights). */
+function priceOn(entry, iso) {
+  if (!entry || !Array.isArray(entry.p) || typeof entry.from !== 'string' || !ISO.test(iso)) return null;
+  const i = diffDays(entry.from, iso);
+  if (i < 0 || i >= entry.p.length) return null;
+  const v = num(entry.p[i]);
+  return v !== null && v > 0 ? v : null;
+}
+
+/** Day-of-week medians of a listing's stored prices ([Sun..Sat], null where none): fills a night it has no price for. */
+function weekdayMedians(entry) {
+  const by = [[], [], [], [], [], [], []];
+  if (entry && Array.isArray(entry.p) && typeof entry.from === 'string') entry.p.forEach((v, i) => {
+    const n = num(v); if (n === null || n <= 0) return;
+    by[new Date(Date.parse(addDays(entry.from, i) + 'T00:00:00Z')).getUTCDay()].push(n);
+  });
+  return by.map((a) => { if (!a.length) return null; a.sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; });
+}
+
+/** Nightly prices -> {from, p} for HORIZON nights from `today`. rows = [{date, rate}]. */
+function toEntry(rows, today) {
+  const p = new Array(HORIZON).fill(null);
+  (rows || []).forEach((r) => {
+    if (!r || typeof r.date !== 'string') return;
+    const i = diffDays(today, r.date.slice(0, 10)), v = num(r.rate);
+    if (i >= 0 && i < HORIZON && v !== null && v > 0) p[i] = Math.round(v * 100) / 100;
+  });
+  while (p.length && p[p.length - 1] === null) p.pop();
+  return { from: today, p };
+}
+
+/** marketPrices after a run: prices of listings no set uses any more, and prices older than KEEP_DAYS, dropped. */
+function prune(prices, keepIds, nowMs) {
+  const l = {}, keep = {};
+  keepIds.forEach((id) => { keep[id] = 1; });
+  Object.keys((prices && prices.l) || {}).forEach((id) => {
+    const e = prices.l[id];
+    if (!keep[id] || !e || !e.at) return;
+    if (nowMs - Date.parse(e.at) > KEEP_DAYS * 86400000) return;
+    l[id] = e;
+  });
+  return Object.assign({}, prices || {}, { l });
+}
+
+/** Spend this month: usage after adding usd. */
+function addUsage(usage, month, usd, calls) {
+  const u = usage && usage.month === month ? usage : { month, usd: 0, calls: 0 };
+  return { month, usd: round2((num(u.usd) || 0) + usd), calls: (num(u.calls) || 0) + (calls || 0) };
+}
+
+/** The month's cost estimate for these sets: [{what, n, usd}] and total (shown before the owner saves). */
+function estimate(sets) {
+  const all = watched(sets), ab = all.filter((l) => l.src === 'airbnb').length, gh = all.length - ab;
+  const runs = Math.round(30 / sets.every * 10) / 10;
+  const lines = [
+    { what: 'airbnb', listings: ab, runs, each: COST.airbnbRates, usd: round2(ab * runs * COST.airbnbRates) },
+    { what: 'google', listings: gh, runs, each: COST.googleCalendar, usd: round2(gh * runs * COST.googleCalendar) }
+  ];
+  return { lines, usd: round2(lines[0].usd + lines[1].usd), cap: sets.capUsd };
+}
+
+module.exports = { HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };

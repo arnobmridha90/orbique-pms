@@ -1771,7 +1771,10 @@
   REG.channelLog = { type: 'blob', kind: 'demo', cap: 500 };
   REG.channelSim = { type: 'blob', kind: 'demo' };
   /* lastMinuteDeal: the workspace's last-minute deal, which the channel manager applies (the Profit planner reads it) */
-  ['rolePerms', 'automations', 'invoiceSettings', 'guestApp', 'website', 'expenseTypes', 'expenseSetup', 'workspaceBrand', 'workspaceMeta', 'invCats', 'inboxSettings', 'alertSettings', 'ratePlanner', 'lastMinuteDeal', 'assistantNotes', 'guestJourney'].forEach(function (k) { REG[k] = { type: 'blob', kind: 'config' }; });
+  ['rolePerms', 'automations', 'invoiceSettings', 'guestApp', 'website', 'expenseTypes', 'expenseSetup', 'workspaceBrand', 'workspaceMeta', 'invCats', 'inboxSettings', 'alertSettings', 'ratePlanner', 'lastMinuteDeal', 'assistantNotes', 'guestJourney', 'compSets'].forEach(function (k) { REG[k] = { type: 'blob', kind: 'config' }; });
+  /* marketPrices: competitor prices from the market feed (api/_lib/market.js); only the server writes it. compSets (above):
+     the competitor listings per unit group, refresh period and monthly budget, which the Pricing page saves */
+  REG.marketPrices = { type: 'blob', kind: 'demo' };
   /* inboxLists: the workspace's named chat lists [{id, name}] (pages/inbox.js; live, the server writes it: api/messages.js 'lists') */
   REG.inboxLists = { type: 'blob', kind: 'demo' };
 

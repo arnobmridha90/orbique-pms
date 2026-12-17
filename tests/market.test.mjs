@@ -1,0 +1,182 @@
+/* Competitor price feed: shared rules (api/_lib/shared/market.cjs) and the server fetch (api/_lib/market.js) against
+   stand-ins for AirROI, DataForSEO and Supabase. Run: node --test tests/market.test.mjs */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import MK from '../api/_lib/shared/market.cjs';
+import { refreshPrices, findComps, syncDue, marketConfig } from '../api/_lib/market.js';
+
+const ORG = '00000000-0000-0000-0000-000000000001';
+const NOW = Date.parse('2026-12-18T02:00:00Z'); // 10:00 in Malaysia
+const TODAY = '2026-12-18';
+
+/* a tiny Supabase: records and blobs tables, enough for records(), blob(), upsert and the worker's blob list */
+function fakeSb(state) {
+  function q(table) {
+    const f = [];
+    const api = {
+      select() { return api; }, order() { return api; },
+      eq(k, v) { f.push([k, v]); return api; },
+      range() { return Promise.resolve({ data: rows(), error: null }); },
+      maybeSingle() { return Promise.resolve({ data: rows()[0] || null, error: null }); },
+      then(res, rej) { return Promise.resolve({ data: rows(), error: null }).then(res, rej); },
+      upsert(row) { state.blobs[row.key] = row.data; state.writes = (state.writes || 0) + 1; return Promise.resolve({ error: null }); }
+    };
+    function rows() {
+      if (table === 'blobs') {
+        const key = (f.find((x) => x[0] === 'key') || [])[1];
+        const org = (f.find((x) => x[0] === 'org_id') || [])[1];
+        if (!org) return Object.keys(state.blobs).includes(key) ? [{ org_id: ORG, updated_at: 'x' }] : [];
+        return state.blobs[key] !== undefined ? [{ data: state.blobs[key] }] : [];
+      }
+      const coll = (f.find((x) => x[0] === 'coll') || [])[1];
+      return (state.records[coll] || []).map((d) => ({ id: d.id, data: d }));
+    }
+    return api;
+  }
+  return { from: q };
+}
+
+const UNITS = [
+  { id: 'P1', name: 'Deluxe 43-6', beds: 2, maxGuests: 4, buildingId: 'BD1' },
+  { id: 'P2', name: 'Deluxe 47-7', beds: 2, maxGuests: 4, buildingId: 'BD1' },
+  { id: 'P3', name: 'Superior 33A-3', beds: 2, maxGuests: 6, buildingId: 'BD1' },
+  { id: 'P4', name: 'Old unit', beds: 2, maxGuests: 4, buildingId: 'BD1', archived: true }
+];
+const BUILDINGS = [{ id: 'BD1', name: 'Vortex KLCC', address: '12 Jalan Sultan Ismail, Kuala Lumpur', currency: 'MYR' }];
+const KEY = 'b:BD1:2:4';
+const CFG = marketConfig({ AIRROI_API_KEY: 'k', DATAFORSEO_LOGIN: 'l', DATAFORSEO_PASSWORD: 'p' });
+
+/* AirROI and DataForSEO stand-ins; calls are recorded */
+function fakeFetch(log, opts = {}) {
+  return async (url, init) => {
+    log.push(url.replace(/\?.*$/, ''));
+    const json = (status, body) => ({ ok: status < 300, status, json: async () => body });
+    if (url.startsWith('https://api.airroi.com/listings/live/rates')) {
+      if (opts.airbnbFail) return json(401, { message: 'bad key' });
+      const id = new URL(url).searchParams.get('listing_id');
+      return json(200, { currency: 'MYR', results: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ date: MK.addDays(TODAY, i), rate: i === 2 ? null : 200 + Number(id) % 7 + i })) });
+    }
+    if (url.startsWith('https://api.airroi.com/listings/comparables')) {
+      return json(200, { listings: [
+        { listing_info: { listing_id: 111, listing_name: 'Vortex 2BR Twin Towers' }, location_info: { latitude: 3.1520, longitude: 101.7050 }, property_details: { bedrooms: 2, guests: 4 }, ratings: { rating_overall: 4.8, num_reviews: 120 }, performance_metrics: { ttm_occupancy: 0.72 } },
+        { listing_info: { listing_id: 222, listing_name: 'Far away loft' }, location_info: { latitude: 3.30, longitude: 101.90 }, property_details: { bedrooms: 2, guests: 4 }, ratings: {}, performance_metrics: {} }
+      ] });
+    }
+    if (url.endsWith('/hotel_searches/live')) {
+      const task = JSON.parse(init.body)[0];
+      assert.equal(task.location_coordinate.split(',').length, 2);
+      return json(200, { tasks: [{ status_code: 20000, cost: 0.004, result: [{ items: [
+        { type: 'hotel_search_item', hotel_identifier: 'ChAbc123XYZ', title: 'Vortex Suites by BlackNest', is_paid: false, location: { latitude: 3.1522, longitude: 101.7052 }, reviews: { value: 4.1, votes_count: 300 } },
+        { type: 'hotel_search_item', hotel_identifier: 'ChAdPaid999', title: 'An ad', is_paid: true, location: { latitude: 3.1522, longitude: 101.7052 } }
+      ] }] }] });
+    }
+    if (url.endsWith('/hotel_info/live/advanced')) {
+      const task = JSON.parse(init.body)[0];
+      assert.equal(task.load_prices_by_dates, true);
+      return json(200, { tasks: [{ status_code: 20000, cost: 0.008, result: [{ prices_by_dates: [1, 2, 3].map((i) => ({ price: 250 + i, currency: 'MYR', check_in_date: MK.addDays(TODAY, i) + ' 00:00:00 +00:00' })) }] }] });
+    }
+    return json(404, {});
+  };
+}
+
+function setsWith(listings, extra) {
+  return { v: Object.assign({ every: 1, capUsd: 30, sets: { [KEY]: { name: 'Vortex', lat: 3.152, lng: 101.705, listings } } }, extra || {}) };
+}
+const AB = (id) => ({ id: 'ab:' + id, name: 'Airbnb ' + id, beds: 2 });
+const GH = (id) => ({ id: 'gh:' + id, name: 'Hotel ' + id });
+
+test('units are grouped by building, bedrooms and guests; archived units are left out', () => {
+  const g = MK.groups(UNITS, BUILDINGS);
+  assert.deepEqual(g.map((x) => [x.key, x.unitIds]), [[KEY, ['P1', 'P2']], ['b:BD1:2:6', ['P3']]]);
+  assert.equal(g[0].currency, 'MYR');
+  assert.equal(MK.groupKey({ id: 'X', beds: 1 }), 'u:X:1:2');
+});
+
+test('saved sets are cleaned: bad ids, duplicates and too many listings are dropped; settings are bounded', () => {
+  const many = Array.from({ length: 40 }, (_, i) => AB(1000 + i));
+  const s = MK.cleanSets({ every: 2, capUsd: 9999, sets: { [KEY]: { listings: [AB(1), AB(1), { id: 'evil:1' }, { id: 'gh:<script>' }].concat(many) } } });
+  assert.equal(s.every, MK.DEFAULT_EVERY);
+  assert.equal(s.capUsd, MK.MAX_CAP_USD);
+  assert.equal(s.sets[KEY].listings.length, MK.MAX_LISTINGS);
+  assert.equal(s.sets[KEY].listings[0].id, 'ab:1');
+  assert.equal(s.sets[KEY].listings[1].id, 'ab:1000');
+});
+
+test('prices by night, weekday medians and the 30-day limit', () => {
+  const e = MK.toEntry([{ date: TODAY, rate: 210 }, { date: MK.addDays(TODAY, 7), rate: 230 }, { date: MK.addDays(TODAY, 1), rate: null }, { date: '2026-12-01', rate: 999 }], TODAY);
+  assert.equal(MK.priceOn(e, TODAY), 210);
+  assert.equal(MK.priceOn(e, MK.addDays(TODAY, 1)), null);
+  assert.equal(MK.priceOn(e, MK.addDays(TODAY, 400)), null);
+  const med = MK.weekdayMedians(e);
+  assert.equal(med[new Date(TODAY + 'T00:00:00Z').getUTCDay()], 220); // 210 and 230, same weekday
+  const pr = MK.prune({ l: { 'ab:1': { at: '2026-11-01T00:00:00Z', p: [1] }, 'ab:2': { at: '2026-12-17T00:00:00Z', p: [1] }, 'ab:3': { at: '2026-12-17T00:00:00Z', p: [1] } } }, ['ab:1', 'ab:2'], NOW);
+  assert.deepEqual(Object.keys(pr.l), ['ab:2']);
+});
+
+test('the cost estimate (worked: 15 Airbnb x 10 fetches x $0.10 = $15; 15 Google x 10 x $0.008 = $1.20)', () => {
+  const ls = Array.from({ length: 15 }, (_, i) => AB(i + 1)).concat(Array.from({ length: 15 }, (_, i) => GH('hotel' + i + 'xx')));
+  const e = MK.estimate(MK.cleanSets(setsWith(ls, { every: 3 }).v));
+  assert.equal(e.lines[0].usd, 15);
+  assert.equal(e.lines[1].usd, 1.2);
+  assert.equal(e.usd, 16.2);
+});
+
+test('refresh fetches each due listing once, stores MYR prices and counts the spend', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(101), AB(102), GH('ChAbc123XYZ')]), marketPrices: { v: {} } } };
+  const log = [];
+  const out = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, g: { fetch: fakeFetch(log) } });
+  assert.equal(out.fetched, 3);
+  const mp = state.blobs.marketPrices.v;
+  assert.equal(mp.l['ab:101'].cur, 'MYR');
+  assert.equal(mp.l['ab:101'].from, TODAY);
+  assert.equal(MK.priceOn(mp.l['ab:101'], TODAY), 200 + 101 % 7);
+  assert.equal(MK.priceOn(mp.l['ab:101'], MK.addDays(TODAY, 2)), null); // AirROI rate null: no price that night
+  assert.equal(MK.priceOn(mp.l['gh:ChAbc123XYZ'], MK.addDays(TODAY, 2)), 252);
+  assert.equal(mp.usage.month, '2026-12');
+  assert.equal(mp.usage.usd, 0.21); // 2 x 0.10 + 1 x 0.008, rounded
+  assert.equal(mp.usage.calls, 3);
+  // nothing is due again the same day
+  log.length = 0;
+  const again = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3600000, g: { fetch: fakeFetch(log) } });
+  assert.equal(again.fetched, 0);
+  assert.equal(log.length, 0);
+});
+
+test('the monthly budget stops fetching', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(1), AB(2), AB(3)], { capUsd: 0.15 }), marketPrices: { v: {} } } };
+  const out = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, g: { fetch: fakeFetch([]) } });
+  assert.equal(out.fetched, 1);
+  assert.equal(out.skipped, 'cap');
+  assert.ok(state.blobs.marketPrices.v.usage.usd <= 0.15);
+});
+
+test('a refused key is reported, not charged, and not retried for hours', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(7)]), marketPrices: { v: {} } } };
+  const log = [];
+  const out = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, g: { fetch: fakeFetch(log, { airbnbFail: true }) } });
+  assert.equal(out.failed, 1);
+  const mp = state.blobs.marketPrices.v;
+  assert.equal(mp.usage.usd, 0);
+  assert.match(mp.errors[0].msg, /refused/);
+  log.length = 0;
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3600000, g: { fetch: fakeFetch(log, { airbnbFail: true }) } });
+  assert.equal(log.length, 0);
+});
+
+test('without keys nothing is fetched', async () => {
+  const state = { records: {}, blobs: { compSets: setsWith([AB(1)]) } };
+  const out = await refreshPrices(fakeSb(state), marketConfig({}), ORG, { now: NOW });
+  assert.equal(out.skipped, 'not-configured');
+  assert.deepEqual(await syncDue(fakeSb(state), marketConfig({}), {}), { skipped: 'not-configured' });
+});
+
+test('finding competitors: Airbnb comparables and Google Hotels nearby, nearest first, ads and far listings left out', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: {} };
+  const log = [];
+  const r = await findComps(fakeSb(state), CFG, ORG, KEY, { now: NOW, radiusKm: 3, g: { fetch: fakeFetch(log) } });
+  assert.deepEqual(r.candidates.map((c) => c.id), ['ab:111', 'gh:ChAbc123XYZ']);
+  assert.equal(r.candidates[0].occ, 72);
+  assert.ok(r.group.lat > 3.1 && r.group.lat < 3.3); // from the comparables: the building has no coordinates
+  assert.equal(log.filter((u) => u.endsWith('/hotel_searches/live')).length, 2); // hotels and vacation rentals
+  assert.equal(state.blobs.marketPrices.v.usage.usd, 0.11); // 0.10 + 2 x 0.004, rounded
+});

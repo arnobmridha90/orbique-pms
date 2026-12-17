@@ -8,7 +8,9 @@
      (base, season, weekend, local event, competitor gap, booking pace, days until arrival, orphan night,
      min/max rule, rounding).
    - Competitor set (include/exclude listings from the average), same-date history, pricing rules, portfolio overview.
-   Competitor prices are sample figures (D.compSet / D.compPrice) until a market feed is connected.
+   Competitor prices come from the market feed (AirROI for Airbnb, Google Hotels through DataForSEO; api/_lib/market.js)
+   once a competitor set is chosen for the unit's group (blob compSets) and prices have arrived (blob marketPrices).
+   Until then they are sample figures (D.compSet / D.compPrice), and the card says so.
    v4: permissions pricing.change (apply and set prices) and pricing.rules (rules and auto-apply); today is read at
    render time (D.TODAY), never cached; reading rules no longer writes defaults into D.pricingRules; empty workspace
    and properties without a base price or area are handled. */
@@ -149,6 +151,14 @@
     '.pg-pricing tr.us td{background:var(--brand-soft-2);font-weight:700;}',
     '.pg-pricing tr.off td{opacity:0.5;}',
     '.pg-pricing .cmp-nm{display:flex;align-items:center;gap:7px;font-weight:700;white-space:nowrap;}',
+    '.cmp-g{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;background:#4285f4;color:#fff;font-size:11px;font-weight:800;flex-shrink:0;}',
+    '.mk-find .mk-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;}',
+    '.mk-find .mk-tools label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--text-2);}',
+    '.mk-find .mk-list{max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:10px;}',
+    '.mk-find .mk-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-top:1px solid var(--border);font-size:13px;}',
+    '.mk-find .mk-row:first-child{border-top:0;}',
+    '.mk-find .mk-row .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.mk-find .mk-est{margin-top:10px;font-size:12.5px;color:var(--text-2);line-height:1.5;}',
     '.pg-pricing .pr-tbl .stars{font-size:12px;letter-spacing:0;}',
     /* history */
     '.pg-pricing .hist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}',
@@ -224,7 +234,43 @@
     if (p && typeof p.area === 'string') return D.rateFor(pid, iso, y);
     return round5((Number(p && p.base) || 0) * seasonFactor(iso) * (d.isWeekend(iso) ? 1.18 : 1) * ([1, 0.93, 0.86][y || 0] || 0.8));
   }
-  function compPriceOf(c, pid, iso) { var p = D.propById[pid]; return p && typeof p.area === 'string' ? D.compPrice(c, pid, iso) : round5(rateOf(pid, iso) * c.priceFactor); }
+  function compPriceOf(c, pid, iso) {
+    if (c.live) { var v = MK.priceOn(c.entry, iso); return v != null ? v : livePriceFill(c, iso); }
+    var p = D.propById[pid]; return p && typeof p.area === 'string' ? D.compPrice(c, pid, iso) : round5(rateOf(pid, iso) * c.priceFactor);
+  }
+
+  /* ---------- the live market feed (O.market = api/_lib/shared/market.cjs) ---------- */
+  var MK = O.market;
+  function serverMode() { return !!(O.auth && O.auth.enabled && O.auth.enabled() && O.auth.orgId && O.auth.orgId()); }
+  /* finding competitors and refreshing prices spend money: the account owner and ops managers (the server checks too) */
+  function canMarket() { var r = serverMode() && O.auth.role ? O.auth.role() : null; return r === 'owner' || r === 'ops'; }
+  function marketSets() { return MK.cleanSets(D.compSets); }
+  function groupOf(pid) { var P = D.propById[pid]; return P && MK ? MK.groupKey(P) : ''; }
+  function liveSetOf(pid) { var k = groupOf(pid), s = k ? marketSets().sets[k] : null; return s && s.listings.length ? s : null; }
+  /* a night a listing has no price for (sold out, not offered, past the stored nights): its usual price on that weekday */
+  function livePriceFill(c, iso) { var w = c.med[new Date(iso + 'T00:00:00Z').getUTCDay()]; return w != null ? w : c.medAll; }
+  /* the unit group's competitors as the page's comp objects; null when the group has no live set */
+  function liveComps(pid) {
+    var set = liveSetOf(pid); if (!set) return null;
+    var P = D.propById[pid], cur = O.curOf(P), L = (D.marketPrices && D.marketPrices.l) || {};
+    return set.listings.map(function (l) {
+      var e = L[l.id], ok = !!(e && Array.isArray(e.p) && (!e.cur || e.cur === cur));
+      var med = ok ? MK.weekdayMedians(e) : [null, null, null, null, null, null, null], have = med.filter(function (x) { return x != null; });
+      if (!have.length) ok = false;
+      return { id: l.id, name: l.name, beds: l.beds, distanceKm: l.distanceKm, rating: l.rating, reviews: l.reviews, occ: l.occ,
+        channel: l.src === 'airbnb' ? 'airbnb' : 'google', src: l.src, live: true, entry: ok ? e : null, off: !!l.off,
+        med: med, medAll: have.length ? have.sort(function (a, b) { return a - b; })[have.length >> 1] : null };
+    });
+  }
+  /* the competitors the page uses for a unit: live ones with prices, else the sample set */
+  function compsOf(pid) {
+    var live = liveComps(pid);
+    if (live && live.some(function (c) { return c.entry; })) {
+      if (!st.excl[pid]) { st.excl[pid] = {}; live.forEach(function (c) { if (c.off) st.excl[pid][c.id] = true; }); }
+      return { list: live, feed: 'live' };
+    }
+    return { list: D.compSet(pid), feed: live ? 'waiting' : 'sample' };
+  }
 
   function defaultRules(p) {
     return {
@@ -277,9 +323,11 @@
     opts = opts || {};
     var P = D.propById[pid], R = rules(pid), ov = overrides(pid), meta = D.priceOverrideMeta[pid] || {}, T = D.TODAY;
     var idx = opts.idx || occupancyIndex();
-    var comps = D.compSet(pid), ex = st.excl[pid] || {};
-    var used = comps.filter(function (c) { return !ex[c.id]; });
-    var mOcc = avg(used.map(function (c) { return c.occ; })) / 100;
+    var cs = compsOf(pid), comps = cs.list, ex = st.excl[pid] || {};
+    var used = comps.filter(function (c) { return !ex[c.id] && (!c.live || c.entry); });
+    if (!used.length) used = comps.filter(function (c) { return !c.live || c.entry; });
+    var occs = used.map(function (c) { return c.occ; }).filter(function (x) { return x != null; });
+    var mOcc = occs.length ? avg(occs) / 100 : 0.65;
     var cy = city(P);
     var group = D.properties.filter(function (q) { return city(q) === cy; });
     var groupName = O.tpl('{city} units', { city: cy });
@@ -322,7 +370,7 @@
       }
       return n;
     });
-    return { P: P, R: R, comps: comps, used: used, mOcc: mOcc, usualOcc: usualOcc, groupName: groupName, group: group, days: days, idx: idx };
+    return { P: P, R: R, comps: comps, used: used, feed: cs.feed, mOcc: mOcc, usualOcc: usualOcc, groupName: groupName, group: group, days: days, idx: idx };
   }
 
   /* the factor chain: each step is an amount in the property's currency, the amounts add up exactly to the suggestion */
@@ -558,7 +606,7 @@
     function sp(v) { return ((v - a0) / (a1 - a0) * 100).toFixed(1); }
     return '<div><div class="strip" role="img" aria-label="' + esc(O.tpl(sugg != null ? 'Competitor prices from {min} to {max}, average {avg}; {label} {price}; suggested {sugg}' : 'Competitor prices from {min} to {max}, average {avg}; {label} {price}', { min: fmt.money(n.cMin, { cur: m.P }), max: fmt.money(n.cMax, { cur: m.P }), avg: fmt.money(n.cAvg, { cur: m.P }), label: O.state.lang === 'en' ? priceLabel.toLowerCase() : priceLabel, price: fmt.money(price, { cur: m.P }), sugg: sugg != null ? fmt.money(sugg, { cur: m.P }) : '' })) + '">' +
       '<div class="ln"></div><div class="rg" style="left:' + sp(n.cMin) + '%;width:' + (sp(n.cMax) - sp(n.cMin)).toFixed(1) + '%"></div>' +
-      n.cps.map(function (v, i) { return '<span class="cp" style="left:' + sp(v) + '%" title="' + esc(m.used[i].name) + ': ' + fmt.money(v, { cur: m.P }) + '"></span>'; }).join('') +
+      n.cps.map(function (v, i) { var c = m.used[i]; return '<span class="cp" style="left:' + sp(v) + '%" title="' + esc(c && c.src === 'airbnb' ? O.tr('An Airbnb listing') : (c ? c.name + ': ' : '') + fmt.money(v, { cur: m.P })) + '"></span>'; }).join('') +
       '<span class="av" style="left:' + sp(n.cAvg) + '%" title="Competitor average ' + fmt.money(n.cAvg, { cur: m.P }) + '"></span>' +
       '<span class="mk us" style="left:' + sp(price) + '%">' + esc(priceLabel) + '<i></i></span>' +
       (sugg != null ? '<span class="mk sg" style="left:' + sp(sugg) + '%"><i></i>' + fmt.money(sugg, { cur: m.P }) + '</span>' : '') + '</div>' +
@@ -709,16 +757,131 @@
       '</div>';
   }
 
+  /* where the competitor figures come from, under the competitor set */
+  function feedNote(m) {
+    var mp = D.marketPrices || {};
+    if (m.feed === 'live') {
+      var srcs = [];
+      if (m.comps.some(function (c) { return c.src === 'airbnb'; })) srcs.push('Airbnb (AirROI)');
+      if (m.comps.some(function (c) { return c.src === 'google'; })) srcs.push('Google Hotels (DataForSEO)');
+      var ats = m.used.map(function (c) { return c.entry && c.entry.at; }).filter(Boolean).sort();
+      return esc(O.tpl('Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb and Google Hotels figures are estimates.', { sources: srcs.join(' + '), when: ats.length ? d.fmt(ats[ats.length - 1].slice(0, 10)) : '–' })) +
+        (mp.errors && mp.errors.length ? ' <span class="neg">' + esc(O.tpl('Last problem: {msg}', { msg: mp.errors[0].msg })) + '</span>' : '');
+    }
+    if (m.feed === 'waiting') return esc(O.tr('Competitors are chosen. Their prices arrive within the hour (or press Refresh prices); until then these are sample figures.'));
+    return esc(O.tr(canMarket() ? 'These are sample figures. Press Find real competitors to choose listings near this unit; Orbique then fetches their prices.' : 'Competitor prices and occupancy here are sample figures until a market data feed is connected for listings near each property.'));
+  }
+  /* ---------- choosing competitors and fetching prices (owner and ops managers, live workspaces) ---------- */
+  function saveSets(sets) { D.compSets = sets; O.emit('data', { type: 'comp-sets' }); }
+  function saveOff(pid, id, off) {
+    var sets = marketSets(), set = sets.sets[groupOf(pid)]; if (!set) return;
+    set.listings.forEach(function (l) { if (l.id === id) { if (off) l.off = true; else delete l.off; } });
+    saveSets(sets);
+  }
+  function refreshNow(pid, btn, done) {
+    var set = liveSetOf(pid); if (!set) return;
+    if (btn) btn.disabled = true;
+    U.toast(O.tr('Fetching competitor prices…'));
+    O.auth.channex('market-refresh', { ids: set.listings.map(function (l) { return l.id; }) }).then(function (r) {
+      if (btn) btn.disabled = false;
+      U.toast(r.skipped === 'cap' ? O.tr("This month's market data budget is used up. Raise it in Change competitors.") : r.skipped === 'not-configured' ? O.tr('The market feed keys are not set in Vercel yet.') : O.tpl('Prices fetched for {n} listings', { n: r.fetched }) + (r.failed ? ' · ' + O.tpl('{n} failed', { n: r.failed }) : ''), r.failed || r.skipped ? 'bad' : undefined);
+      if (done) done();
+    }, function (e) { if (btn) btn.disabled = false; U.toast(e.message || String(e), 'bad'); });
+  }
+  function usd(n) { var r = Math.round(n * 1000) / 1000; return 'US$' + (r % 0.01 > 1e-9 && r < 1 ? r.toFixed(3) : r.toFixed(2)); }
+  function openFinder(pid, done) {
+    var P = D.propById[pid], key = groupOf(pid), sets = marketSets(), cur = sets.sets[key];
+    var chosen = {}, cands = [], radius = 3, every = sets.every, cap = sets.capUsd;
+    (cur ? cur.listings : []).forEach(function (l) { chosen[l.id] = l; cands.push(l); });
+    var grp = MK.groups(D.properties, D.buildings || []).filter(function (g) { return g.key === key; })[0] || { name: P.name, unitIds: [pid] };
+    var units = grp.unitIds.map(function (id) { return D.propById[id] ? D.propById[id].short || D.propById[id].name : id; });
+    var mo = U.modal({ title: O.tr('Choose competitors'), sub: grp.name, size: 'lg', cls: 'mk-find', body: '<div class="mk-body"></div>',
+      actions: [{ label: 'Cancel' }, { label: O.tr('Save competitors'), kind: 'primary', onClick: function () { return save(); } }] });
+    var el = O.$('.mk-body', mo.el), status = null, busy = false;
+    function est() {
+      var trial = { every: every, capUsd: cap, sets: {} }; trial.sets[key] = { listings: Object.keys(chosen).map(function (id) { return chosen[id]; }) };
+      Object.keys(sets.sets).forEach(function (k) { if (k !== key) trial.sets[k] = sets.sets[k]; });
+      return MK.estimate(trial);
+    }
+    function render() {
+      var e = est(), ab = e.lines[0], gh = e.lines[1];
+      el.innerHTML = '<p class="small muted" style="margin:0 0 10px;line-height:1.5">' + esc(O.tpl('These competitors are shared by {units}: units in the same building with the same bedrooms and guests.', { units: units.join(', ') })) + '</p>' +
+        '<div class="mk-tools"><label>' + esc(O.tr('Search within')) + '<select class="input" data-mk-radius>' + [1, 2, 3, 5].map(function (r) { return '<option value="' + r + '"' + (r === radius ? ' selected' : '') + '>' + r + ' km</option>'; }).join('') + '</select></label>' +
+        '<button type="button" class="btn btn-ghost" data-mk-search' + (busy ? ' disabled' : '') + '>' + O.icon('search') + '<span>' + esc(O.tr(busy ? 'Searching…' : cands.length ? 'Search again' : 'Search nearby')) + '</span></button>' +
+        '<label>' + esc(O.tr('Fetch prices every')) + '<select class="input" data-mk-every>' + MK.EVERY.map(function (n) { return '<option value="' + n + '"' + (n === every ? ' selected' : '') + '>' + esc(n === 1 ? O.tr('day') : O.tpl('{n} days', { n: n })) + '</option>'; }).join('') + '</select></label>' +
+        '<label>' + esc(O.tr('Monthly budget (US$)')) + '<input class="input" type="number" min="0" max="' + MK.MAX_CAP_USD + '" step="5" value="' + cap + '" data-mk-cap style="width:110px"></label></div>' +
+        (status ? '<p class="small ' + (status.bad ? 'neg' : 'muted') + '" style="margin:0 0 8px">' + esc(status.text) + '</p>' : '') +
+        (cands.length ? '<div class="mk-list">' + cands.map(function (c) {
+          return '<label class="mk-row"><input type="checkbox" data-mk-pick="' + esc(c.id) + '"' + (chosen[c.id] ? ' checked' : '') + '>' + (c.src === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon('airbnb')) +
+            '<span class="grow" data-no-i18n title="' + esc(c.name) + '">' + esc(c.name) + '</span><span class="faint nowrap">' + [c.beds != null ? bedsLabel(c.beds) : '', c.distanceKm != null ? c.distanceKm.toFixed(1) + ' km' : '', c.rating != null ? '★ ' + c.rating.toFixed(1) : ''].filter(Boolean).join(' · ') + '</span></label>';
+        }).join('') + '</div>' : '<p class="small muted">' + esc(O.tr('Search to see Airbnb listings and Google Hotels properties near these units.')) + '</p>') +
+        '<div class="mk-est">' + esc(O.tpl('{n} chosen here, at most {max}.', { n: Object.keys(chosen).length, max: MK.MAX_LISTINGS })) + ' ' +
+        esc(O.tpl('Cost for the whole workspace: Airbnb {ab} × {runs} fetches × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; about {total} a month (budget {cap}). Each search costs about US$0.11.', { ab: ab.listings, runs: ab.runs, each: usd(ab.each), abUsd: usd(ab.usd), gh: gh.listings, each2: usd(gh.each), ghUsd: usd(gh.usd), total: usd(e.usd), cap: usd(cap) })) +
+        (e.usd > cap ? ' <b class="neg">' + esc(O.tr('That is over the budget: prices stop when it is reached.')) + '</b>' : '') + '</div>';
+    }
+    function search() {
+      busy = true; status = { text: O.tr('Searching Airbnb and Google Hotels…') }; render();
+      O.auth.channex('market-find', { key: key, radiusKm: radius }).then(function (r) {
+        busy = false;
+        var seen = {}; cands.forEach(function (c) { seen[c.id] = 1; });
+        r.candidates.forEach(function (c) { if (!seen[c.id]) { cands.push(c); seen[c.id] = 1; } });
+        cands.sort(function (a, b) { return (a.distanceKm == null ? 99 : a.distanceKm) - (b.distanceKm == null ? 99 : b.distanceKm); });
+        sets.sets[key] = sets.sets[key] || { name: grp.name, listings: [] };
+        sets.sets[key].lat = r.group.lat; sets.sets[key].lng = r.group.lng;
+        /* nothing chosen yet: the nearest 8 of each kind with the right size */
+        if (!Object.keys(chosen).length) {
+          var nA = 0, nG = 0;
+          cands.forEach(function (c) { if (c.src === 'airbnb' && nA < 8 && (c.beds == null || c.beds === grp.beds)) { chosen[c.id] = c; nA++; } else if (c.src === 'google' && nG < 8) { chosen[c.id] = c; nG++; } });
+        }
+        status = { text: O.tpl('{n} listings found within {km} km.', { n: r.candidates.length, km: radius }) + (r.problems && r.problems.length ? ' ' + r.problems.join(' ') : ''), bad: !!(r.problems && r.problems.length) };
+        render();
+      }, function (e) { busy = false; status = { text: e.message || String(e), bad: true }; render(); });
+    }
+    function save() {
+      var list = Object.keys(chosen).map(function (id) { return chosen[id]; });
+      if (list.length && list.length < 3) { U.toast(O.tr('Choose at least 3 competitors'), 'bad'); return false; }
+      if (list.length > MK.MAX_LISTINGS) { U.toast(O.tpl('Choose at most {n} competitors', { n: MK.MAX_LISTINGS }), 'bad'); return false; }
+      var keepOff = {}; ((sets.sets[key] || {}).listings || []).forEach(function (l) { if (l.off) keepOff[l.id] = 1; });
+      sets.every = every; sets.capUsd = cap;
+      if (!list.length) delete sets.sets[key];
+      else sets.sets[key] = { name: grp.name, lat: (sets.sets[key] || {}).lat, lng: (sets.sets[key] || {}).lng, listings: list.map(function (l) { var c = MK.cleanListing(l); if (keepOff[c.id]) c.off = true; return c; }), foundAt: D.NOW, by: (O.viewer() || {}).name || '' };
+      saveSets(MK.cleanSets(sets));
+      delete st.excl[pid];
+      audit('Competitor set for ' + grp.name + ': ' + list.length + ' listings');
+      U.toast(list.length ? O.tpl('{n} competitors saved. Fetching their prices…', { n: list.length }) : O.tr('Competitor set removed: sample figures again'));
+      if (list.length) refreshNow(pid, null, done); else if (done) done();
+    }
+    el.addEventListener('change', function (e) {
+      var t = e.target;
+      if (t.matches('[data-mk-pick]')) { var c = cands.filter(function (x) { return x.id === t.dataset.mkPick; })[0]; if (t.checked && c) chosen[c.id] = c; else delete chosen[t.dataset.mkPick]; render(); }
+      else if (t.matches('[data-mk-radius]')) radius = Number(t.value) || 3;
+      else if (t.matches('[data-mk-every]')) { every = Number(t.value) || MK.DEFAULT_EVERY; render(); }
+      else if (t.matches('[data-mk-cap]')) { cap = Math.max(0, Math.min(MK.MAX_CAP_USD, Number(t.value) || 0)); render(); }
+    });
+    el.addEventListener('click', function (e) { if (e.target.closest('[data-mk-search]') && !busy) search(); });
+    render();
+    O.auth.channex('market-status', {}).then(function (r) {
+      if (!r.configured) status = { text: O.tr('The market feed is not set up yet: the account holder adds AIRROI_API_KEY and DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD in Vercel.'), bad: true };
+      else status = { text: O.tpl('Sources: {list}. Spent this month: {usd} of {cap}.', { list: [r.airbnb ? 'Airbnb (AirROI)' : '', r.google ? 'Google Hotels (DataForSEO)' : ''].filter(Boolean).join(', '), usd: usd(r.usage.usd || 0), cap: usd(cap) }) };
+      if (!busy) render();
+    }, function () {});
+    if (!cands.length) setTimeout(function () { if (!busy && !cands.length) search(); }, 50);
+  }
   function compCard(m, s, n) {
     var pid = m.P.id, ex = st.excl[pid] || {};
     var priced = s.priced;
     var rows = m.comps.map(function (c) {
       var prices = priced.map(function (x) { return compPriceOf(c, pid, x.iso); });
       var a = avg(prices);
-      return { c: c, avg: a, vs: s.ourAvg ? a / s.ourAvg - 1 : 0, on: n ? compPriceOf(c, pid, n.iso) : null, dist: c.distanceKm, rating: c.rating, occ: c.occ, reviews: c.reviews };
+      var noP = c.live && !c.entry;
+      return { c: c, avg: noP ? null : a, vs: noP ? null : s.ourAvg ? a / s.ourAvg - 1 : 0, on: n && !noP ? compPriceOf(c, pid, n.iso) : null, dist: c.distanceKm, rating: c.rating, occ: c.occ, reviews: c.reviews, hide: c.src === 'airbnb', noP: noP };
     });
     var k = st.compSort.k, dir = st.compSort.dir;
-    rows.sort(function (a, b) { return (a[k] - b[k]) * dir; });
+    /* Airbnb listings' own prices are not shown (AirROI's terms), so they do not sort by price either */
+    function sortVal(r) { var v = r[k]; return v == null || (r.hide && (k === 'avg' || k === 'vs')) ? null : v; }
+    rows.sort(function (a, b) { var x = sortVal(a), y = sortVal(b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (x - y) * dir; });
+    var HIDE = O.tr("Airbnb listings count in the average and range; AirROI's terms do not allow showing one listing's own prices");
+    function price(r, v) { return r.noP ? '<span class="faint">' + esc(O.tr('no prices yet')) + '</span>' : r.hide ? '<span class="faint" title="' + esc(HIDE) + '">·</span>' : fmt.money(v, { cur: m.P }); }
     var revs = D.reviews.filter(function (r) { return r.propertyId === pid; });
     var ourRating = revs.length ? avg(revs.map(function (r) { return r.stars; })) : null;
     var onLabel = n ? d.fmt(n.iso) : '';
@@ -729,15 +892,17 @@
       rows.map(function (r) {
         var off = !!ex[r.c.id];
         return '<tr class="' + (off ? 'off' : '') + '"><td><input type="checkbox" data-comp="' + esc(r.c.id) + '" aria-label="' + esc(O.tpl('Use {name} in the average', { name: r.c.name })) + '"' + (off ? '' : ' checked') + '></td>' +
-          '<td><div class="cmp-nm">' + U.platIcon(r.c.channel) + '<span data-no-i18n>' + esc(r.c.name) + '</span>' + (off ? ' <span class="faint small">left out</span>' : '') + '</div></td><td class="nowrap">' + bedsLabel(r.c.beds) + '</td><td class="num nowrap">' + r.c.distanceKm.toFixed(1) + ' km</td>' +
-          '<td class="num nowrap"><span class="stars">★</span> ' + r.c.rating.toFixed(2) + ' <span class="faint">(' + r.c.reviews + ')</span></td><td class="num">' + r.c.occ + '%</td>' +
-          '<td class="num"><b>' + (none ? '–' : fmt.money(r.avg, { cur: m.P })) + '</b></td>' + (n ? '<td class="num">' + fmt.money(r.on, { cur: m.P }) + '</td>' : '') +
-          '<td class="num">' + (none ? '–' : '<span class="' + (r.vs > 0.02 ? 'pos' : r.vs < -0.02 ? 'neg' : '') + '">' + signedPct(r.vs) + '</span>') + '</td></tr>';
+          '<td><div class="cmp-nm">' + (r.c.channel === 'google' ? '<span class="cmp-g" title="Google Hotels">G</span>' : U.platIcon(r.c.channel)) + '<span data-no-i18n>' + esc(r.c.name) + '</span>' + (off ? ' <span class="faint small">left out</span>' : '') + '</div></td><td class="nowrap">' + (r.c.beds == null ? '–' : bedsLabel(r.c.beds)) + '</td><td class="num nowrap">' + (r.c.distanceKm == null ? '–' : r.c.distanceKm.toFixed(1) + ' km') + '</td>' +
+          '<td class="num nowrap">' + (r.c.rating == null ? '–' : '<span class="stars">★</span> ' + r.c.rating.toFixed(2) + ' <span class="faint">(' + r.c.reviews + ')</span>') + '</td><td class="num">' + (r.c.occ == null ? '–' : r.c.occ + '%') + '</td>' +
+          '<td class="num"><b>' + (none ? '–' : price(r, r.avg)) + '</b></td>' + (n ? '<td class="num">' + price(r, r.on) + '</td>' : '') +
+          '<td class="num">' + (none || r.noP || r.hide ? '<span class="faint">·</span>' : '<span class="' + (r.vs > 0.02 ? 'pos' : r.vs < -0.02 ? 'neg' : '') + '">' + signedPct(r.vs) + '</span>') + '</td></tr>';
       }).join('');
-    return '<div class="card"><div class="card-head"><div class="hd"><h3>Competitor set</h3><div class="sub">' + esc(O.tpl('{n} of {total} similar listings within 2.5 km are in the average. Untick a listing to leave it out (at least 3 stay in).', { n: m.used.length, total: m.comps.length })) + '</div></div></div>' +
+    var ratings = m.used.map(function (c) { return c.rating; }).filter(function (x) { return x != null; });
+    var tools = canMarket() ? '<div class="row-flex">' + (m.feed !== 'sample' ? '<button type="button" class="btn btn-ghost btn-sm" data-mk-refresh>' + O.icon('refresh') + '<span>' + esc(O.tr('Refresh prices')) + '</span></button>' : '') + '<button type="button" class="btn btn-' + (m.feed === 'sample' ? 'primary' : 'ghost') + ' btn-sm" data-mk-find>' + O.icon('search') + '<span>' + esc(O.tr(m.feed === 'sample' ? 'Find real competitors' : 'Change competitors')) + '</span></button></div>' : '';
+    return '<div class="card"><div class="card-head"><div class="hd"><h3>Competitor set</h3><div class="sub">' + esc(m.feed === 'live' ? O.tpl('{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).', { n: m.used.length, total: m.comps.length, group: (liveSetOf(pid) || {}).name || m.P.name }) : O.tpl('{n} of {total} similar listings within 2.5 km are in the average. Untick a listing to leave it out (at least 3 stay in).', { n: m.used.length, total: m.comps.length })) + '</div></div>' + tools + '</div>' +
       '<div class="table-wrap"><table class="table pr-tbl"><thead><tr><th><span class="sr-only">Use in average</span></th><th>Listing</th><th>Beds</th>' + th('dist', 'Distance') + th('rating', 'Rating') + th('occ', 'Occupancy', 'Competitors: typical occupancy from the market feed. Your listing: nights booked in this range.') + th('avg', 'Avg price', 'Average nightly price over the booked and open nights in this range') + (n ? '<th class="num" title="Price on the night selected above">' + onLabel + '</th>' : '') + th('vs', 'vs ours', 'Their average compared with ours for the same nights') + '</tr></thead><tbody>' + body + '</tbody>' +
-      '<tfoot><tr><td></td><td>Competitor average</td><td></td><td></td><td class="num">' + avg(m.used.map(function (c) { return c.rating; })).toFixed(2) + '</td><td class="num">' + Math.round(m.mOcc * 100) + '%</td><td class="num">' + (none ? '–' : fmt.money(s.compAvg, { cur: m.P })) + '</td>' + (n ? '<td class="num">' + fmt.money(n.cAvg, { cur: m.P }) + '</td>' : '') + '<td class="num">' + (none ? '–' : signedPct(s.compAvg / s.ourAvg - 1)) + '</td></tr></tfoot></table></div>' +
-      '<div class="card-foot">Competitor prices and occupancy here are sample figures until a market data feed is connected for listings near each property.</div></div>';
+      '<tfoot><tr><td></td><td>Competitor average</td><td></td><td></td><td class="num">' + (ratings.length ? avg(ratings).toFixed(2) : '–') + '</td><td class="num">' + Math.round(m.mOcc * 100) + '%</td><td class="num">' + (none ? '–' : fmt.money(s.compAvg, { cur: m.P })) + '</td>' + (n ? '<td class="num">' + fmt.money(n.cAvg, { cur: m.P }) + '</td>' : '') + '<td class="num">' + (none ? '–' : signedPct(s.compAvg / s.ourAvg - 1)) + '</td></tr></tfoot></table></div>' +
+      '<div class="card-foot">' + feedNote(m) + '</div></div>';
   }
   function historyCard(m, s, n) {
     var days = s.priced.length ? s.priced : m.days;
@@ -938,6 +1103,8 @@
           var on = m.comps.filter(function (c) { return !ex[c.id]; }).length;
           if (!t.checked && on <= 3) { t.checked = true; U.toast('Keep at least 3 listings in the competitor set', 'bad'); return; }
           if (t.checked) delete ex[t.dataset.comp]; else ex[t.dataset.comp] = true;
+          /* a live set remembers who is left out for everyone (owner and ops managers) */
+          if (m.feed === 'live' && canMarket()) saveOff(pid, t.dataset.comp, !t.checked);
           ctx.rerender();
         }
       });
@@ -986,6 +1153,8 @@
           var list = m.days.filter(function (x) { return st.picked[x.iso] && x.status.kind === 'open' && x.change; });
           applyPrices(pid, list.map(function (x) { return { iso: x.iso, price: x.sugg }; }), 'Suggestions applied'); return;
         }
+        if (t.matches('[data-mk-find]')) { openFinder(pid, function () { ctx.rerender(); }); return; }
+        if (t.matches('[data-mk-refresh]')) { refreshNow(pid, t, function () { ctx.rerender(); }); return; }
         if (t.matches('[data-sort]')) {
           var k = t.dataset.sort; st.compSort = { k: k, dir: st.compSort.k === k ? -st.compSort.dir : (k === 'dist' ? 1 : -1) }; ctx.rerender(); return;
         }
