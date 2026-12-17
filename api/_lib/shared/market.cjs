@@ -150,6 +150,7 @@ const RING_STOP = new Set(['the', 'residence', 'residences', 'residency', 'tower
   'condo', 'condominium', 'hotel', 'hotels', 'klcc', 'city', 'view', 'views', 'home', 'homes', 'stay', 'stays', 'service', 'serviced',
   'kuala', 'lumpur', 'bukit', 'bintang', 'jalan', 'park', 'place', 'court', 'plaza', 'square', 'centre', 'center', 'heights', 'house',
   'villa', 'villas', 'garden', 'gardens', 'block', 'phase', 'with', 'near', 'by', 'and', 'luxury', 'studio', 'loft', 'room', 'rooms']);
+const SAME_BUILDING_KM = 0.05;
 /** The word that names a building ("Vortex KLCC" -> "vortex"): its longest uncommon word of 4+ letters; null if none. */
 function buildingWord(name) {
   const w = norm(name).trim().split(' ').filter((x) => x.length >= 4 && !RING_STOP.has(x) && !/^\d+$/.test(x));
@@ -157,15 +158,15 @@ function buildingWord(name) {
 }
 /**
  * 'b' (same building) or 'n' (nearby) for a competitor. The owner's choice wins (listing.ring); otherwise a listing
- * whose name has the building's word in it is in the building; a building with no such word goes by distance (100 m).
+ * whose name has the unit's own building's word in it, or that sits within 50 m of the building, is in the building.
  */
 function ringOf(l, buildingName) {
   if (!l) return 'n';
   if (l.ring === 'b' || l.ring === 'n') return l.ring;
   const w = buildingWord(buildingName);
-  if (w) return norm(l.name).includes(' ' + w + ' ') ? 'b' : 'n';
+  if (w && norm(l.name).includes(' ' + w + ' ')) return 'b';
   const dk = num(l.distanceKm);
-  return dk !== null && dk <= 0.1 ? 'b' : 'n';
+  return dk !== null && dk <= SAME_BUILDING_KM ? 'b' : 'n';
 }
 /** Is a listing this far away inside a search radius? A little slack: map pins (Airbnb's especially) sit a bit off. */
 function withinKm(distanceKm, radiusKm) {

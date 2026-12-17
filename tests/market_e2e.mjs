@@ -41,8 +41,8 @@ async function run(browser, size, tag) {
       { id: 'ab:5001', src: 'airbnb', name: 'Twin Tower View 2BR', beds: P.beds, lat: 3.15, lng: 101.7, distanceKm: 0.2, rating: 4.8, reviews: 140, occ: 74 },
       { id: 'ab:5002', src: 'airbnb', name: 'City Loft', beds: P.beds, distanceKm: 0.6, rating: 4.6, reviews: 80, occ: 61 },
       { id: 'ab:5003', src: 'airbnb', name: 'Skyline Stay', beds: P.beds, distanceKm: 1.1, rating: 4.9, reviews: 33, occ: 80 },
-      { id: 'gh:ChBlackNest01', src: 'google', name: 'Vortex Suites by BlackNest', distanceKm: 0.1, rating: 4.1, reviews: 300 },
-      { id: 'gh:ChPnutVP6xx', src: 'google', name: 'Vortex Suites by PNUT', distanceKm: 0.1, rating: 4.3, reviews: 90 },
+      { id: 'gh:ChBlackNest01', src: 'google', name: 'Vortex Suites by BlackNest', distanceKm: 0.04, rating: 4.1, reviews: 300 },
+      { id: 'gh:ChPnutVP6xx', src: 'google', name: 'Vortex Suites by PNUT', distanceKm: 0.05, rating: 4.3, reviews: 90 },
       // the subscriber's own: one by brand name, one by the same Airbnb host
       { id: 'ab:5004', src: 'airbnb', name: 'Kozi @ Vortex KLCC 2BR', beds: P.beds, distanceKm: 0.05, host: '9' },
       { id: 'ab:5005', src: 'airbnb', name: 'Cosy Suite', beds: P.beds, distanceKm: 0.15, host: '9' }
@@ -131,7 +131,7 @@ async function run(browser, size, tag) {
     await shot('building');
     await pg.click('.pg-pricing [data-ring="all"]');
     await pg.waitForTimeout(200);
-    check(true, tag + ': building rule used: ' + (bword ? 'name has "' + bword + '"' : 'within 100 m (the unit has no building)'));
+    check(true, tag + ': building rule used: ' + (bword ? 'name has "' + bword + '"' : 'within 50 m (the unit has no building)'));
   }
   await pg.evaluate(() => { const c = document.querySelector('.pg-pricing .pr-tbl [data-comp]'); if (c) c.scrollIntoView(); });
   await shot('live');

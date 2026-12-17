@@ -48,6 +48,6 @@ Example: 15 Airbnb + 15 Google listings, refreshed every 3 days (10 fetches a mo
   Shrinking the circle narrows the found list for free; Search again fetches.
 - **Same building vs nearby** (Arnob, same day): every rival is 'b' (same building) or 'n' (nearby), MK.ringOf: the
   owner's choice in the finder (tag on each row, saved as listing.ring) wins; else a name containing the building's
-  word ("Vortex KLCC" -> "vortex", common words skipped) is in the building; a building with no such word goes by
-  distance (100 m). Pricing's competitor card has All rivals / Same building / Nearby, each with its average vs ours;
+  word (the unit's own building, e.g. "Vortex KLCC" -> "vortex", common words skipped) or within 50 m of it is in the
+  building. Nothing is tied to one subscriber's building. Pricing's competitor card has All rivals / Same building / Nearby, each with its average vs ours;
   picking one makes the suggestions, band and KPIs follow that comparison (st.ring, this device only).
