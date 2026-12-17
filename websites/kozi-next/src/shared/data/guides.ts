@@ -268,4 +268,40 @@ export const GUIDE_PAGES: Guide[] = [
       { name: 'Backpack and Snorkel: the KLCC to Bukit Bintang walkway', url: 'https://backpackandsnorkel.com/Malaysia/Bukit-Bintang-Pedestrian-Walkway/' },
     ],
   },
+  {
+    slug: 'thaipusam-batu-caves-2027', tag: 'Festival',
+    title: 'Thaipusam 2027 at Batu Caves: date, getting there and what to expect',
+    h1: 'Thaipusam at <em>Batu Caves.</em>',
+    desc: 'Thaipusam 2027 falls on Friday 22 January, a public holiday in Kuala Lumpur and Selangor. How to get to Batu Caves from KLCC, the silver chariot procession, what to wear and how to handle the crowds.',
+    lede: 'Thaipusam is one of the biggest festivals in Malaysia, and Batu Caves, just north of Kuala Lumpur, is its centre. In 2027 it falls on Friday 22 January, which makes a long weekend in the city.',
+    photo: { key: 'premium-a/10-kl-tower-view-night', alt: 'KL Tower lit at dusk, seen from a Kozi suite' },
+    checked: 'December 2026',
+    html: `<h2>What Thaipusam is</h2>
+<p>Thaipusam is a Hindu festival held on the full moon of the Tamil month of Thai, which falls between mid-January and mid-February. Devotees give thanks and fulfil vows to Lord Murugan. Many walk to the temple carrying milk pots or a decorated frame called a kavadi, and some have their skin pierced as an act of devotion. Visitors are welcome to watch, and entry to Batu Caves is free.</p>
+<h2>The 2027 date</h2>
+<p>Thaipusam 2027 falls on <b>Friday 22 January</b>. It is a public holiday in Kuala Lumpur, Selangor (where Batu Caves is), Putrajaya and several other states, so expect a busy long weekend from Thursday night to Sunday.</p>
+<div class="g-note"><b>The crowds start before the day.</b> Celebrations build over several days, and the busiest hours at Batu Caves are usually the night before Thaipusam and the early morning of the day itself.</div>
+<h2>The silver chariot procession</h2>
+<p>A silver chariot usually leaves the Sri Maha Mariamman Temple, near Petaling Street in central Kuala Lumpur, about two days before Thaipusam. It travels slowly through the city to Batu Caves, with music and crowds along the route, and arrives the next day. The exact start time is announced by the temple shortly before the festival, so check local news in the week before.</p>
+<h2>Getting to Batu Caves</h2>
+<p>Batu Caves is north of the city centre. The easiest way in during the festival is the KTM Komuter train, which stops at Batu Caves station right next to the site. From KLCC, take a short Grab ride or the rail network to KL Sentral and change there. In past years KTM has run extra and all-night trains, and the government has offered free Komuter rides on the main days, but the 2027 schedule is only announced in January.</p>
+<p>Roads around Batu Caves are closed or jammed at peak times. If you take a Grab, ask to be dropped a little way out and walk the rest. You still need to tap your Touch 'n Go card or scan a QR code at the station gates, even on free-fare days.</p>
+<h2>What to wear and bring</h2>
+<ul>
+<li>Cover your shoulders and knees: Batu Caves is a working temple.</li>
+<li>Wear comfortable shoes. The main cave temple sits at the top of 272 brightly painted steps.</li>
+<li>Bring water, a hat and sunscreen for the daytime, and keep bags small.</li>
+<li>Watch your belongings in the crowds, and agree a meeting point if you are with children.</li>
+</ul>
+<h2>Being a good visitor</h2>
+<p>Thaipusam is a religious event first. Give devotees carrying kavadi room to pass, ask before taking close-up photos of people, and don't block the steps or the procession route. Food and drink stalls line the area, and many serve free vegetarian food and drinks as offerings.</p>
+<h2>Make a weekend of it</h2>
+<p>With the Friday holiday, Thaipusam 2027 is a good reason for a long weekend in Kuala Lumpur. Spend one early morning at Batu Caves, then come back to the city for the rest. Our guides to <a href="/guides/getting-around-kuala-lumpur/">getting around KL</a> and <a href="/guides/see-the-petronas-twin-towers-lit-up/">seeing the Twin Towers lit up</a> help with the rest of the trip.</p>`,
+    sources: [
+      { name: 'Office Holidays: Thaipusam in Malaysia, 2027', url: 'https://www.officeholidays.com/holidays/malaysia/thaipusam' },
+      { name: 'The Star: free Komuter rides to Batu Caves for Thaipusam (2026)', url: 'https://www.thestar.com.my/news/nation/2026/01/20/free-komuter-rides-to-batu-caves-for-thaipusam-on-jan-31-feb-1' },
+      { name: 'Moovit: Thaipusam 2026 travel guide (KTM and shuttle services)', url: 'https://updates.moovit.com/service-alert-thaipusam-2026-travel-guide/' },
+      { name: 'CelcomDigi Discover: guide to Thaipusam at Batu Caves', url: 'https://discover.celcomdigi.com/blog/guide-to-thaipusam-2026-at-batu-caves' },
+    ],
+  },
 ];
