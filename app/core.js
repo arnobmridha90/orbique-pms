@@ -2511,6 +2511,68 @@
   })();
 
   /* ===================================================================
+     FOLD: on the report-style pages in O.fold.PAGES, an arrow on each section card's title bar (.card > .card-head inside
+     #page-root) folds the card down to its title bar or opens it again. Design only: nothing on the page is redrawn or changed, the body is just hidden. Each
+     device remembers what is folded per page and title (O.store 'fold:<page>'), so a redraw keeps it folded.
+     =================================================================== */
+  O.fold = (function () {
+    var root = null, mo = null, queued = false;
+    /* the pages with long reports where folding a section helps (Arnob, 2026-12-17: reports, financials, comparisons) */
+    var PAGES = { reports: 1, financials: 1, statistics: 1, pricing: 1, netrates: 1, planner: 1, owner: 1, expenses: 1 };
+    var ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
+    function titleOf(head) {
+      var h = head.querySelector('h1,h2,h3,h4'), t = h ? h.textContent : head.textContent;
+      return String(t || '').replace(/[0-9.,:%()+\-\/·•]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    }
+    function key() { return 'fold:' + (O.state.page || ''); }
+    function saved() { var m = O.store.get(key(), {}); return m && typeof m === 'object' ? m : {}; }
+    function paint(card, btn, folded) {
+      card.classList.toggle('is-folded', folded);
+      btn.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      var l = folded ? 'Show this section' : 'Hide this section';
+      btn.setAttribute('aria-label', l); btn.title = l;
+    }
+    function scan() {
+      queued = false; if (!root || !PAGES[O.state.page]) return;
+      var map = null;
+      O.$$('.card > .card-head', root).forEach(function (head) {
+        if (head.querySelector('.card-fold')) return;
+        var card = head.parentNode, t = titleOf(head);
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'card-fold'; b.innerHTML = ARROW; b.dataset.foldKey = t;
+        /* inside the title so the title bar keeps its own layout; a bar with no title gets it first */
+        var h = head.querySelector('h1,h2,h3,h4');
+        if (h) h.insertBefore(b, h.firstChild); else head.insertBefore(b, head.firstChild);
+        if (!map) map = saved();
+        paint(card, b, !!(t && map[t]));
+      });
+    }
+    function queue() { if (queued) return; queued = true; (window.requestAnimationFrame || setTimeout)(scan); }
+    function onClick(e) {
+      var b = e.target.closest && e.target.closest('.card-fold'); if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      var card = b.closest('.card'); if (!card) return;
+      var folded = !card.classList.contains('is-folded');
+      paint(card, b, folded);
+      var t = b.dataset.foldKey, m = saved();
+      if (t) { if (folded) m[t] = 1; else delete m[t]; O.store.set(key(), m); }
+    }
+    return {
+      start: function () {
+        if (root) return;
+        root = document.getElementById('page-root'); if (!root) return;
+        /* capture: the arrow sits in title bars that have their own click and drag handlers */
+        root.addEventListener('click', onClick, true);
+        document.body.addEventListener('click', function (e) { if (!root.contains(e.target)) onClick(e); }, true); /* a dashboard card while it is lifted */
+        if (window.MutationObserver) { mo = new MutationObserver(queue); mo.observe(root, { childList: true, subtree: true }); }
+        scan();
+      },
+      scan: scan,
+      PAGES: PAGES
+    };
+  })();
+
+  /* ===================================================================
      ROUTER + SHELL
      =================================================================== */
   O.NAV = [
@@ -2824,6 +2886,7 @@
         O.state.page = known(savedPage) && O.allowed(savedPage) ? savedPage : (O.tabsFor()[0] || 'dashboard');
         current = { id: O.state.page, params: {} };
         paintShell();
+        O.fold.start();
         O.render(true);
         O.clock.start();
         O.sync.schedule();

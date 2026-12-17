@@ -8976,5 +8976,7 @@ O.I18N.zh = {
 "Nearby": "附近",
 "All rivals": "所有竞争对手",
 "Same building average": "同一栋楼平均",
-"Nearby average": "附近平均"
+"Nearby average": "附近平均",
+"Show this section": "顯示此部分",
+"Hide this section": "隱藏此部分"
 };

@@ -80,5 +80,7 @@ O.I18N_SRC = [
   "~ estimated fee: the site sent only the payout.",
   "Profit and loss, cash flow, by platform, by property and by person. Account owners only.",
   "Net revenue ({x})",
-  "Net revenue, comparison ({x})"
+  "Net revenue, comparison ({x})",
+  "Show this section",
+  "Hide this section"
 ];

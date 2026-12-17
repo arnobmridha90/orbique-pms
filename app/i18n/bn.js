@@ -8976,5 +8976,7 @@ O.I18N.bn = {
 "Nearby": "কাছাকাছি",
 "All rivals": "সব প্রতিযোগী",
 "Same building average": "একই বিল্ডিংয়ের গড়",
-"Nearby average": "কাছাকাছির গড়"
+"Nearby average": "কাছাকাছির গড়",
+"Show this section": "এই অংশ দেখান",
+"Hide this section": "এই অংশ লুকান"
 };

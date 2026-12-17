@@ -8976,5 +8976,7 @@ O.I18N.ms = {
 "Nearby": "Berdekatan",
 "All rivals": "Semua pesaing",
 "Same building average": "Purata bangunan yang sama",
-"Nearby average": "Purata berdekatan"
+"Nearby average": "Purata berdekatan",
+"Show this section": "Tunjukkan bahagian ini",
+"Hide this section": "Sembunyikan bahagian ini"
 };
