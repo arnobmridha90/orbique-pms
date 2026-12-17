@@ -312,8 +312,8 @@
     });
   }
   function scopeField(sc) {
-    var all = !sc || sc === 'all', np = D.properties.length;
-    return '<div class="field full"><label for="au-scope">Properties</label><select class="select" id="au-scope" name="scope"><option value="all"' + (all ? ' selected' : '') + '>' + esc(np > 1 ? O.tpl('All {n} properties', { n: np }) : O.tr('Every property')) + '</option>' + D.properties.map(function (p) { return '<option value="' + p.id + '"' + (!all && sc.length === 1 && sc[0] === p.id ? ' selected' : '') + '>' + esc(O.tpl('Only {unit}', { unit: p.name })) + '</option>'; }).join('') + '</select></div>';
+    var all = !sc || sc === 'all', np = O.activeProperties().length;
+    return '<div class="field full"><label for="au-scope">Properties</label><select class="select" id="au-scope" name="scope"><option value="all"' + (all ? ' selected' : '') + '>' + esc(np > 1 ? O.tpl('All {n} properties', { n: np }) : O.tr('Every property')) + '</option>' + D.properties.filter(function (p) { return !p.archived || (!all && sc.indexOf(p.id) >= 0); }).map(function (p) { return '<option value="' + p.id + '"' + (!all && sc.length === 1 && sc[0] === p.id ? ' selected' : '') + '>' + esc(O.tpl('Only {unit}', { unit: p.name })) + '</option>'; }).join('') + '</select></div>';
   }
   function editRule(id) {
     if (!canEdit()) { U.toast(WHY_EDIT, 'bad'); return; }

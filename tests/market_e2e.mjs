@@ -33,6 +33,18 @@ async function run(browser, size, tag) {
   const sample = await pg.evaluate(() => document.querySelector('.pg-pricing').innerText);
   check(/sample figures/.test(sample), tag + ': without a feed the competitor card says the figures are samples');
 
+  // a unit taken off sale (archived) keeps its history but leaves the Pricing unit list and the portfolio table
+  const offSale = await pg.evaluate(async () => {
+    const A = O.data.properties[O.data.properties.length - 1]; A.archived = true; O.emit('data', { type: 'test' });
+    await new Promise((r) => setTimeout(r, 200));
+    const opts = [...document.querySelectorAll('.pg-pricing [data-prop-sel] option')].map((o) => o.value);
+    const rows = [...document.querySelectorAll('.pg-pricing [data-prop]')].map((r) => r.dataset.prop);
+    delete A.archived; O.emit('data', { type: 'test' });
+    await new Promise((r) => setTimeout(r, 200));
+    return { id: A.id, opts, rows, n: O.data.properties.length };
+  });
+  check(offSale.opts.length === offSale.n - 1 && !offSale.opts.includes(offSale.id) && !offSale.rows.includes(offSale.id), tag + ': an archived unit is not in the Pricing unit list (' + offSale.opts.length + ' of ' + offSale.n + ')');
+
   // stand in for the server: an owner of a live workspace
   const info = await pg.evaluate(() => {
     const P = O.data.properties[0], key = O.market.groupKey(P), today = O.data.TODAY;
