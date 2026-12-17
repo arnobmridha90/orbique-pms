@@ -138,9 +138,14 @@ const google = {
     const checkIn = MARKET.addDays(ctx.today, 1);
     const body = await call(g, 'google', DFS + '/hotel_info/live/advanced', dfsInit(cfg, { hotel_identifier: l.id.slice(3), language_code: 'en', location_coordinate: ctx.lat !== null && ctx.lng !== null ? ctx.lat.toFixed(7) + ',' + ctx.lng.toFixed(7) : undefined, location_name: ctx.lat !== null && ctx.lng !== null ? undefined : 'Malaysia', check_in: checkIn, check_out: MARKET.addDays(checkIn, 1), currency: ctx.currency, adults: Math.min(6, ctx.guests || 2), load_prices_by_dates: true, prices_start_date: checkIn, prices_date_range: 'six_months' }));
     const r = dfsResult(body), res = r.result || {};
-    const byDate = Array.isArray(res.prices_by_dates) ? res.prices_by_dates : res.items && res.items[0] && Array.isArray(res.items[0].prices_by_dates) ? res.items[0].prices_by_dates : [];
-    const cur = (byDate[0] && byDate[0].currency) || (res.prices && res.prices.currency) || ctx.currency;
-    return { usd: r.cost !== null ? r.cost : MARKET.COST.googleCalendar, calls: 1, cur: String(cur || '').toUpperCase() || null, rows: byDate.map((x) => ({ date: String(x.check_in_date || '').slice(0, 10), rate: x.price })) };
+    // DataForSEO puts the calendar inside the prices object (result[0].prices.prices_by_dates); older shapes kept too
+    const pr = res.prices && typeof res.prices === 'object' ? res.prices : {};
+    const byDate = Array.isArray(pr.prices_by_dates) ? pr.prices_by_dates : Array.isArray(res.prices_by_dates) ? res.prices_by_dates : res.items && res.items[0] && Array.isArray(res.items[0].prices_by_dates) ? res.items[0].prices_by_dates : [];
+    const rows = byDate.map((x) => ({ date: String((x && (x.check_in_date || x.date)) || '').slice(0, 10), rate: x && x.price }));
+    // no calendar: at least tonight's price from the hotel's own price box
+    if (!rows.some((x) => num(x.rate)) && num(pr.price)) rows.push({ date: String(pr.check_in || checkIn).slice(0, 10), rate: pr.price });
+    const cur = (byDate[0] && byDate[0].currency) || pr.currency || ctx.currency;
+    return { usd: r.cost !== null ? r.cost : MARKET.COST.googleCalendar, calls: 1, cur: String(cur || '').toUpperCase() || null, rows };
   }
 };
 
@@ -224,6 +229,9 @@ export async function findComps(sb, cfg, orgId, key, opts = {}) {
   return { group: { key, name: grp.name, lat: w.lat, lng: w.lng }, candidates: out.slice(0, 60), problems, usage: prices.usage, q: q || null };
 }
 
+/** true when a stored (or shared) entry holds at least one night's price */
+const hasPrices = (e) => !!(e && Array.isArray(e.p) && e.p.some((v) => v !== null && v > 0));
+
 /**
  * Saved Airbnb ids that the old parser rounded (MARKET.looksRounded) put right: one AirROI comparables search per set
  * (at most once a day, within the month's budget) finds the same listings with their real ids, and compSets is saved
@@ -285,7 +293,7 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
   const goneLately = (id) => prices.gone[id] && nowMs - Date.parse(prices.gone[id]) < GONE_MS;
   // never asked for: a listing Airbnb took offline this week, and an id still rounded (AirROI would only answer 404)
   let due = all.filter((l) => on(cfg, l.src) && !goneLately(l.id) && !MARKET.looksRounded(l.id) &&
-    (only ? only.includes(MARKET.idKey(l.id)) : MARKET.isDue(prices.l[l.id], sets.every, nowMs) && !failedLately(l.id)));
+    (only ? only.includes(MARKET.idKey(l.id)) : (MARKET.isDue(prices.l[l.id], sets.every, nowMs) || !hasPrices(prices.l[l.id])) && !failedLately(l.id)));
   let shared = 0;
   if (due.length) {
     // where each listing is priced from: the first group that watches it (its coordinates, currency and guests)
@@ -299,7 +307,7 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
     const cached = await readCache(sb, due.map((l) => MARKET.cacheKey(l, ctxFor(l))));
     due = due.filter((l) => {
       const row = cached[MARKET.cacheKey(l, ctxFor(l))];
-      if (!row || MARKET.isDue({ at: row.at }, sets.every, nowMs) || (only && nowMs - Date.parse(row.at) > SHARED_FRESH_MS)) return true;
+      if (!row || !hasPrices(row) || MARKET.isDue({ at: row.at }, sets.every, nowMs) || (only && nowMs - Date.parse(row.at) > SHARED_FRESH_MS)) return true;
       prices.l[l.id] = { at: row.at, src: l.src, cur: row.cur, from: row.from_day, p: row.p, shared: true };
       delete prices.fail[l.id];
       shared++;
@@ -320,12 +328,13 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
           const r = await PROVIDERS[l.src].prices(cfg, l, ctxFor(l), opts.g);
           usage = MARKET.addUsage(usage, month, r.usd - each, r.calls);
           const e = MARKET.toEntry(r.rows, today);
+          if (!e.p.length) throw new MarketError(204, (l.src === 'airbnb' ? 'AirROI' : 'Google Hotels') + ' had no prices for ' + String(l.name || l.id).slice(0, 60) + ' (tried again in a few hours).', l.src);
           delete prices.fail[l.id]; delete prices.gone[l.id];
           prices.l[l.id] = { at: new Date(nowMs).toISOString(), src: l.src, cur: r.cur, from: e.from, p: e.p };
           fresh.push({ key: MARKET.cacheKey(l, ctxFor(l)), src: l.src, cur: r.cur, from_day: e.from, p: e.p, at: prices.l[l.id].at });
           out.fetched++;
         } catch (e) {
-          usage = MARKET.addUsage(usage, month, e.status && e.status >= 400 && e.status < 500 ? -each : 0, 1);
+          usage = MARKET.addUsage(usage, month, e.status && e.status >= 400 && e.status < 500 ? -each : 0, e.status === 204 ? 0 : 1);
           prices.fail[l.id] = new Date(nowMs).toISOString();
           out.failed++;
           if (e.status === 404 && l.src === 'airbnb') {
