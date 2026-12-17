@@ -36,7 +36,10 @@ const DEFAULT_CAP_USD = 30;   // a month, per workspace
 const MAX_CAP_USD = 500;
 /* USD a call (2026-12-17: airroi.com/api/pricing, dataforseo.com/pricing/business-data/google-hotels-api, live mode;
    a calendar of prices by date costs double) */
-const COST = { airbnbRates: 0.10, airbnbComps: 0.10, googleSearch: 0.004, googleCalendar: 0.008 };
+const COST = { airbnbRates: 0.10, airbnbComps: 0.10, airbnbListing: 0.10, googleSearch: 0.004, googleCalendar: 0.008 };
+/** Search radius in km the finder offers (AirROI's smallest is 1 mile; nearer ones are kept by distance). */
+const RADII = [0.2, 0.5, 1, 2, 3, 5];
+const MIN_RADIUS_KM = 0.2, MAX_RADIUS_KM = 15;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
@@ -97,8 +100,65 @@ function cleanListing(x) {
     rating: rating === null ? null : Math.max(0, Math.min(5, rating)), reviews: Math.max(0, Math.round(num(x.reviews) || 0)),
     occ: occ === null ? null : Math.max(0, Math.min(100, Math.round(occ)))
   };
+  const host = clip(x.host, 25);
+  if (/^\d{1,25}$/.test(host)) out.host = host;
+  const hostName = clip(x.hostName, 60);
+  if (hostName) out.hostName = hostName;
   if (x.off === true) out.off = true;
   return out;
+}
+
+/** The subscriber's own listings to leave out: {ids, hosts, not} (ids/hosts marked "mine", ids marked "not mine"). */
+function cleanMine(v) {
+  const o = isObj(v) ? v : {};
+  const list = (a, re, n) => [...new Set((Array.isArray(a) ? a : []).filter((x) => typeof x === 'string' && re.test(x)))].slice(0, n);
+  return { ids: list(o.ids, ID, 300), hosts: list(o.hosts, /^\d{1,25}$/, 60), not: list(o.not, ID, 300) };
+}
+
+const norm = (v) => ' ' + String(v || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\u0080-\uffff]+/g, ' ').trim() + ' ';
+/** Words that name the subscriber's own business: the brand name and the website's name ("www.staykozi.my" -> "staykozi"). */
+function ownNames(brand) {
+  const b = isObj(brand) ? brand : {}, out = [];
+  const add = (v) => { const n = norm(v).trim(); if (n.length >= 3 && !out.includes(n)) out.push(n); };
+  add(b.name);
+  const dom = String(b.domain || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[./]/)[0];
+  if (dom) add(dom);
+  return out.slice(0, 6);
+}
+/**
+ * Which listings are the subscriber's own: {id: 'marked' | 'name' | 'host'}.
+ * marked = the owner said "mine"; name = the listing's or host's name has the brand name in it;
+ * host = the same Airbnb host as one of those. A listing marked "not mine" never counts.
+ */
+function ownOf(list, names, mine) {
+  const m = cleanMine(mine), out = {}, not = new Set(m.not), hosts = new Set(m.hosts), ids = new Set(m.ids);
+  const words = (names || []).map((n) => norm(n)).filter((n) => n.trim().length >= 3);
+  const hit = (v) => { const t = norm(v); return words.some((w) => t.includes(w)); };
+  (list || []).forEach((l) => {
+    if (!l || !l.id || not.has(l.id)) return;
+    if (ids.has(l.id)) out[l.id] = 'marked';
+    else if (hit(l.name) || (l.hostName && hit(l.hostName))) out[l.id] = 'name';
+    else return;
+    if (l.host) hosts.add(l.host);
+  });
+  (list || []).forEach((l) => { if (l && l.id && !out[l.id] && !not.has(l.id) && l.host && hosts.has(l.host)) out[l.id] = 'host'; });
+  return out;
+}
+/** Is a listing this far away inside a search radius? A little slack: map pins (Airbnb's especially) sit a bit off. */
+function withinKm(distanceKm, radiusKm) {
+  if (distanceKm === null || distanceKm === undefined || !Number.isFinite(distanceKm)) return true;
+  return distanceKm <= radiusKm + Math.min(0.5, Math.max(0.1, radiusKm * 0.25));
+}
+/** Does a listing's name match what was typed (every word, any order, accents ignored)? */
+function nameMatches(name, q) {
+  const t = norm(name), w = norm(q).trim().split(' ').filter(Boolean);
+  return w.every((x) => t.includes(x));
+}
+/** An Airbnb listing id from a pasted link (airbnb.com/rooms/123…, airbnb.com.my/…) or a bare number; else null. */
+function airbnbIdOf(q) {
+  const s = String(q || '').trim();
+  const m = s.match(/airbnb\.[a-z.]{2,12}\/rooms\/(?:plus\/)?(\d{5,20})/i) || s.match(/^(\d{5,20})$/);
+  return m ? m[1] : null;
 }
 
 /** compSets as saved, cleaned: {every, capUsd, sets}. */
@@ -113,6 +173,8 @@ function cleanSets(v) {
     (Array.isArray(s.listings) ? s.listings : []).forEach((x) => { const c = cleanListing(x); if (c && !seen[c.id] && listings.length < MAX_LISTINGS) { seen[c.id] = 1; listings.push(c); } });
     out.sets[k] = { name: clip(s.name, 160), lat: num(s.lat), lng: num(s.lng), listings, foundAt: typeof s.foundAt === 'string' ? s.foundAt : null, by: s.by || null };
   });
+  const mine = cleanMine(o.mine);
+  if (mine.ids.length || mine.hosts.length || mine.not.length) out.mine = mine;
   return out;
 }
 
@@ -198,4 +260,4 @@ function estimate(sets) {
   return { lines, usd: round2(lines[0].usd + lines[1].usd), cap: sets.capUsd };
 }
 
-module.exports = { cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };
+module.exports = { withinKm, RADII, MIN_RADIUS_KM, MAX_RADIUS_KM, cleanMine, ownNames, ownOf, nameMatches, airbnbIdOf, cacheKey, HORIZON, KEEP_DAYS, MAX_LISTINGS, EVERY, DEFAULT_EVERY, DEFAULT_CAP_USD, MAX_CAP_USD, COST, groupKey, groups, distanceKm, cleanListing, cleanSets, watched, isDue, priceOn, weekdayMedians, toEntry, prune, addUsage, estimate, addDays, diffDays };

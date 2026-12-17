@@ -42,8 +42,13 @@ async function run(browser, size, tag) {
       { id: 'ab:5002', src: 'airbnb', name: 'City Loft', beds: P.beds, distanceKm: 0.6, rating: 4.6, reviews: 80, occ: 61 },
       { id: 'ab:5003', src: 'airbnb', name: 'Skyline Stay', beds: P.beds, distanceKm: 1.1, rating: 4.9, reviews: 33, occ: 80 },
       { id: 'gh:ChBlackNest01', src: 'google', name: 'Vortex Suites by BlackNest', distanceKm: 0.1, rating: 4.1, reviews: 300 },
-      { id: 'gh:ChPnutVP6xx', src: 'google', name: 'Vortex Suites by PNUT', distanceKm: 0.1, rating: 4.3, reviews: 90 }
+      { id: 'gh:ChPnutVP6xx', src: 'google', name: 'Vortex Suites by PNUT', distanceKm: 0.1, rating: 4.3, reviews: 90 },
+      // the subscriber's own: one by brand name, one by the same Airbnb host
+      { id: 'ab:5004', src: 'airbnb', name: 'Kozi @ Vortex KLCC 2BR', beds: P.beds, distanceKm: 0.05, host: '9' },
+      { id: 'ab:5005', src: 'airbnb', name: 'Cosy Suite', beds: P.beds, distanceKm: 0.15, host: '9' }
     ];
+    O.data.workspaceBrand = Object.assign({}, O.data.workspaceBrand || {}, { name: 'Kozi' });
+    const far = { id: 'gh:ChFarAway001', src: 'google', name: 'Far Away Residences', distanceKm: 5.2, rating: 4, reviews: 10 };
     const prices = {};
     cands.forEach((c, i) => { prices[c.id] = { at: new Date().toISOString(), src: c.src, cur: O.curOf(P), from: today, p: Array.from({ length: 120 }, (_, d) => (d % 9 === 4 ? null : 180 + i * 25 + (d % 7 >= 5 ? 40 : 0))) }; });
     O.auth = Object.assign(O.auth || {}, {
@@ -51,7 +56,7 @@ async function run(browser, size, tag) {
       channex: (action, body) => {
         window.__calls.push(action);
         if (action === 'market-status') return Promise.resolve({ configured: true, airbnb: true, google: true, usage: { usd: 0.11 }, errors: [] });
-        if (action === 'market-find') return Promise.resolve({ group: { key, name: 'x', lat: 3.15, lng: 101.7 }, candidates: cands, problems: [] });
+        if (action === 'market-find') return Promise.resolve({ group: { key, name: 'x', lat: 3.15, lng: 101.7 }, candidates: body.q ? [far] : cands, problems: [] });
         if (action === 'market-refresh') { O.data.marketPrices = { at: new Date().toISOString(), l: prices }; O.emit('data', { type: 'market' }); return Promise.resolve({ fetched: 5, failed: 0 }); }
         return Promise.reject(new Error('unexpected ' + action));
       }
@@ -64,8 +69,31 @@ async function run(browser, size, tag) {
   await pg.click('[data-mk-find]');
   await pg.waitForSelector('.mk-find .mk-row');
   await pg.waitForTimeout(200);
-  const picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
-  check(picked === 5, tag + ': search found 5 nearby listings and preselected them (' + picked + ')');
+  let picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
+  check(picked === 5, tag + ': search found 5 nearby rivals and preselected them (' + picked + ')');
+  let txt = await pg.textContent('.mk-find .mk-body');
+  check(/2 of your own listings are left out/.test(txt) && !/Kozi @ Vortex KLCC 2BR|Cosy Suite/.test(txt), tag + ': own listings (brand name, same host) are left out');
+  await pg.click('[data-mk-showown]');
+  txt = await pg.textContent('.mk-find .mk-list');
+  check(/Kozi @ Vortex KLCC 2BR/.test(txt) && /Yours/.test(txt), tag + ': "Show them" lists them marked Yours');
+  await pg.click('[data-mk-showown]');
+  await pg.fill('.mk-find [data-mk-q]', 'black');
+  let rows = await pg.$$eval('.mk-find .mk-row', (xs) => xs.map((x) => x.innerText));
+  check(rows.length === 1 && /BlackNest/.test(rows[0]), tag + ': typing a name narrows the list (' + rows.length + ')');
+  await pg.fill('.mk-find [data-mk-q]', '');
+  await pg.selectOption('.mk-find [data-mk-radius]', '0.2');
+  picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
+  rows = await pg.$$eval('.mk-find .mk-row', (xs) => xs.length);
+  check(picked === 3 && rows === 3, tag + ': 0.2 km keeps the 3 rivals within about 300 m (' + picked + ' ticked, ' + rows + ' shown)');
+  await pg.fill('.mk-find [data-mk-q]', 'Far Away');
+  await pg.press('.mk-find [data-mk-q]', 'Enter');
+  await pg.waitForFunction(() => /Far Away Residences/.test(document.querySelector('.mk-find .mk-list') ? document.querySelector('.mk-find .mk-list').innerText : ''));
+  picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
+  check(picked === 4, tag + ': a name search adds and ticks the listing even 5 km away (' + picked + ')');
+  await shot('finder-name');
+  await pg.click('.mk-find [data-mk-mine="gh:ChFarAway001"]');
+  picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
+  check(picked === 3, tag + ': "Mine" unticks it and leaves it out (' + picked + ')');
   const est = await pg.textContent('.mk-find .mk-est');
   check(/US\$/.test(est), tag + ': the dialog shows the monthly cost');
   await shot('finder');
@@ -73,10 +101,13 @@ async function run(browser, size, tag) {
   await pg.waitForFunction(() => window.__calls.includes('market-refresh'));
   await pg.waitForTimeout(400);
   const saved = await pg.evaluate((k) => (O.data.compSets.sets[k] || {}).listings.length, info.key);
-  check(saved === 5, tag + ': five competitors saved for the unit group');
+  check(saved === 3, tag + ': three competitors saved for the unit group (' + saved + ')');
+  const mineSaved = await pg.evaluate(() => (O.data.compSets.mine || {}).ids || []);
+  check(mineSaved.includes('gh:ChFarAway001'), tag + ': the "Mine" mark is saved');
   const live = await pg.evaluate(() => document.querySelector('.pg-pricing').innerText);
   check(/Live prices from Airbnb \(AirROI\) \+ Google Hotels \(DataForSEO\)/.test(live), tag + ': the card names the live sources');
   check(/Vortex Suites by BlackNest/.test(live), tag + ': Google Hotels listings show by name');
+  check(!/Kozi @ Vortex KLCC 2BR|Far Away Residences/.test(live), tag + ': own listings are not in the competitor table');
   const hidden = await pg.$$eval('.pg-pricing .pr-tbl tbody tr', (rows) => rows.filter((r) => /Twin Tower View/.test(r.innerText)).map((r) => r.innerText)[0] || '');
   check(hidden && !/RM\s?\d/.test(hidden), tag + ": an Airbnb listing's own price is not shown");
   const kpi = await pg.evaluate(() => [...document.querySelectorAll('.kpi')].map((k) => k.innerText).join(' | '));

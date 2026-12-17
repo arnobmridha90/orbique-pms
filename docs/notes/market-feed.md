@@ -33,3 +33,16 @@ Example: 15 Airbnb + 15 Google listings, refreshed every 3 days (10 fetches a mo
 ## Tests
 - `tests/market.test.mjs` (CI)
 - `tests/market_e2e.mjs` (browser, run by hand)
+
+## Finder: own listings, names, small radius (2026-12-17)
+- **Own listings are left out** everywhere (finder and Pricing card): a listing whose name, or Airbnb host's name,
+  contains the workspace brand name (Brand & Setup name, and the website domain's name) counts as the subscriber's,
+  and so does every listing of the same Airbnb host (AirROI host_info). "Mine" / "Not mine" in the finder override
+  this; marks are saved in `compSets.mine {ids, hosts, not}` (MK.ownOf).
+- **Name search**: typing filters the found list for free. Find by name (or Enter) asks Google Hotels for that name
+  near the building (DataForSEO `keyword`, 2 × US$0.004); a pasted Airbnb link or id fetches that one listing from
+  AirROI `GET /listings` (US$0.10). AirROI has no search by listing name. Found-by-name listings are ticked and kept
+  whatever their distance.
+- **Radius** 0.2, 0.5, 1, 2, 3, 5 km (MK.RADII). AirROI's smallest radius is 1 mile, so small circles are kept by
+  distance: radius plus 25% slack (at least 0.1 km, at most 0.5 km) for map pins sitting off (MK.withinKm).
+  Shrinking the circle narrows the found list for free; Search again fetches.

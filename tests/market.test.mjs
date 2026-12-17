@@ -64,15 +64,26 @@ function fakeFetch(log, opts = {}) {
       const id = new URL(url).searchParams.get('listing_id');
       return json(200, { currency: 'MYR', results: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ date: MK.addDays(TODAY, i), rate: i === 2 ? null : 200 + Number(id) % 7 + i })) });
     }
+    if (url.startsWith('https://api.airroi.com/listings?')) {
+      const id = new URL(url).searchParams.get('listing_id');
+      if (id === '404404') return json(404, { message: 'not found' });
+      return json(200, { listing_info: { listing_id: Number(id), listing_name: 'BlackNest Vortex 2BR' }, host_info: { host_id: 77, host_name: 'BlackNest' }, location_info: { latitude: 3.1521, longitude: 101.7051 }, property_details: { bedrooms: 2, guests: 4 }, ratings: {}, performance_metrics: {} });
+    }
     if (url.startsWith('https://api.airroi.com/listings/comparables')) {
       return json(200, { listings: [
         { listing_info: { listing_id: 111, listing_name: 'Vortex 2BR Twin Towers' }, location_info: { latitude: 3.1520, longitude: 101.7050 }, property_details: { bedrooms: 2, guests: 4 }, ratings: { rating_overall: 4.8, num_reviews: 120 }, performance_metrics: { ttm_occupancy: 0.72 } },
+        { listing_info: { listing_id: 333, listing_name: 'Kozi @ Vortex KLCC Deluxe' }, host_info: { host_id: 55, host_name: 'Arnob' }, location_info: { latitude: 3.1521, longitude: 101.7051 }, property_details: { bedrooms: 2, guests: 4 }, ratings: {}, performance_metrics: {} },
+        { listing_info: { listing_id: 444, listing_name: 'Twin Towers view suite' }, host_info: { host_id: 55, host_name: 'Arnob' }, location_info: { latitude: 3.1560, longitude: 101.7090 }, property_details: { bedrooms: 2, guests: 4 }, ratings: {}, performance_metrics: {} },
         { listing_info: { listing_id: 222, listing_name: 'Far away loft' }, location_info: { latitude: 3.30, longitude: 101.90 }, property_details: { bedrooms: 2, guests: 4 }, ratings: {}, performance_metrics: {} }
       ] });
     }
     if (url.endsWith('/hotel_searches/live')) {
       const task = JSON.parse(init.body)[0];
       assert.equal(task.location_coordinate.split(',').length, 2);
+      log.push('keyword:' + (task.keyword || ''));
+      if (task.keyword) return json(200, { tasks: [{ status_code: 20000, cost: 0.004, result: [{ items: [
+        { type: 'hotel_search_item', hotel_identifier: 'ChPnut00001', title: 'PNUT Vortex KLCC', is_paid: false, location: { latitude: 3.20, longitude: 101.75 }, reviews: { value: 4.5, votes_count: 80 } }
+      ] }] }] });
       return json(200, { tasks: [{ status_code: 20000, cost: 0.004, result: [{ items: [
         { type: 'hotel_search_item', hotel_identifier: 'ChAbc123XYZ', title: 'Vortex Suites by BlackNest', is_paid: false, location: { latitude: 3.1522, longitude: 101.7052 }, reviews: { value: 4.1, votes_count: 300 } },
         { type: 'hotel_search_item', hotel_identifier: 'ChAdPaid999', title: 'An ad', is_paid: true, location: { latitude: 3.1522, longitude: 101.7052 } }
@@ -182,10 +193,13 @@ test('finding competitors: Airbnb comparables and Google Hotels nearby, nearest 
   const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: {} };
   const log = [];
   const r = await findComps(fakeSb(state), CFG, ORG, KEY, { now: NOW, radiusKm: 3, g: { fetch: fakeFetch(log) } });
-  assert.deepEqual(r.candidates.map((c) => c.id), ['ab:111', 'gh:ChAbc123XYZ']);
-  assert.equal(r.candidates[0].occ, 72);
+  // centre = the middle of the comparables (here listing 333's spot), so 333 comes first
+  assert.deepEqual(r.candidates.map((c) => c.id), ['ab:333', 'ab:111', 'gh:ChAbc123XYZ', 'ab:444']);
+  assert.equal(r.candidates[0].host, '55');
+  assert.equal(r.candidates[1].occ, 72);
   assert.ok(r.group.lat > 3.1 && r.group.lat < 3.3); // from the comparables: the building has no coordinates
-  assert.equal(log.filter((u) => u.endsWith('/hotel_searches/live')).length, 2); // hotels and vacation rentals
+  assert.equal(log.filter((u) => u.endsWith('/hotel_searches/live')).length, 2);
+  assert.deepEqual(log.filter((u) => u.startsWith('keyword:')), ['keyword:', 'keyword:']); // hotels and vacation rentals
   assert.equal(state.blobs.marketPrices.v.usage.usd, 0.11); // 0.10 + 2 x 0.004, rounded
 });
 
@@ -217,4 +231,66 @@ test('two subscribers watching the same rivals: the second takes the first one\'
 test('the shared cache key: Airbnb by listing, Google Hotels by listing, currency and guests', () => {
   assert.equal(MK.cacheKey({ id: 'ab:9', src: 'airbnb' }, { currency: 'SGD', guests: 6 }), 'ab:9');
   assert.equal(MK.cacheKey({ id: 'gh:Abc123', src: 'google' }, { currency: 'myr', guests: 9 }), 'gh:Abc123|MYR|6');
+});
+
+test('the subscriber\'s own listings: by brand name, then every listing of the same Airbnb host; marks win', () => {
+  const names = MK.ownNames({ name: 'Kozi', domain: 'www.staykozi.my' });
+  assert.deepEqual(names, ['kozi', 'staykozi']);
+  const L = [
+    { id: 'ab:1', name: 'Kozi @ Vortex 2BR', host: '9' }, { id: 'ab:2', name: 'Twin towers view', host: '9' },
+    { id: 'ab:3', name: 'Kozie loft', host: '5' }, { id: 'gh:Kozi000001', name: 'KOZI @ Vortex KLCC' },
+    { id: 'ab:4', name: 'Studio', hostName: 'Kozi Stays', host: '6' }, { id: 'ab:5', name: 'Rival', host: '6' }
+  ];
+  assert.deepEqual(MK.ownOf(L, names, {}), { 'ab:1': 'name', 'gh:Kozi000001': 'name', 'ab:4': 'name', 'ab:2': 'host', 'ab:5': 'host' });
+  // "Not mine" on one listing keeps it in; "Mine" on another (and its host) leaves it out
+  assert.deepEqual(MK.ownOf(L, names, { not: ['ab:5'], ids: ['ab:3'], hosts: ['5'] }), { 'ab:1': 'name', 'gh:Kozi000001': 'name', 'ab:4': 'name', 'ab:3': 'marked', 'ab:2': 'host' });
+  assert.deepEqual(MK.ownOf(L, [], {}), {});
+  // saved with the sets, cleaned
+  const sets = MK.cleanSets({ mine: { ids: ['ab:3', 'bad', 'ab:3'], hosts: ['5', 'x'], not: ['ab:5'] } });
+  assert.deepEqual(sets.mine, { ids: ['ab:3'], hosts: ['5'], not: ['ab:5'] });
+  assert.equal(MK.cleanSets({}).mine, undefined);
+  assert.equal(MK.cleanListing({ id: 'ab:1', name: 'x', host: '123', hostName: 'Kozi' }).host, '123');
+});
+
+test('names, links and small distances', () => {
+  assert.equal(MK.nameMatches('BlackNest @ Vortex KLCC', 'vortex black'), true);
+  assert.equal(MK.nameMatches('PNUT Suites', 'blacknest'), false);
+  assert.equal(MK.airbnbIdOf('https://www.airbnb.com.my/rooms/12345678?adults=2'), '12345678');
+  assert.equal(MK.airbnbIdOf('airbnb.com/rooms/plus/987654'), '987654');
+  assert.equal(MK.airbnbIdOf('  55555 '), '55555');
+  assert.equal(MK.airbnbIdOf('BlackNest'), null);
+  assert.deepEqual(MK.RADII, [0.2, 0.5, 1, 2, 3, 5]);
+  // 0.2 km keeps up to 0.3 km (0.1 slack); 3 km keeps up to 3.5 km
+  assert.equal(MK.withinKm(0.3, 0.2), true);
+  assert.equal(MK.withinKm(0.31, 0.2), false);
+  assert.equal(MK.withinKm(3.5, 3), true);
+  assert.equal(MK.withinKm(null, 0.2), true);
+});
+
+test('a 0.2 km search keeps only the listings in the building', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([]) } };
+  const r = await findComps(fakeSb(state), CFG, ORG, KEY, { now: NOW, radiusKm: 0.2, g: { fetch: fakeFetch([]) } });
+  // centre 3.152,101.705 (saved); 111 is 0 m away, 333 about 16 m, BlackNest about 31 m; 444 (about 0.63 km) is left out
+  assert.deepEqual(r.candidates.map((c) => c.id), ['ab:111', 'ab:333', 'gh:ChAbc123XYZ']);
+});
+
+test('searching by name asks Google Hotels for it; a pasted Airbnb link fetches that one listing', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([]) } };
+  let log = [];
+  const r = await findComps(fakeSb(state), CFG, ORG, KEY, { now: NOW, radiusKm: 0.2, q: 'PNUT', g: { fetch: fakeFetch(log) } });
+  assert.deepEqual(r.candidates.map((c) => c.id), ['gh:ChPnut00001']); // 6 km away, kept: it was asked for by name
+  assert.ok(!log.some((u) => u.includes('airroi'))); // the building's place is known, so no Airbnb call
+  assert.deepEqual(log.filter((u) => u.startsWith('keyword:')), ['keyword:PNUT', 'keyword:PNUT']);
+  assert.equal(state.blobs.marketPrices.v.usage.usd, 0.01); // 2 x 0.004 = 0.008, shown rounded to the cent
+
+  log = [];
+  const r2 = await findComps(fakeSb(state), CFG, ORG, KEY, { now: NOW, q: 'https://www.airbnb.com/rooms/98765432?check_in=x', g: { fetch: fakeFetch(log) } });
+  assert.deepEqual(r2.candidates.map((c) => c.id), ['ab:98765432']);
+  assert.equal(r2.candidates[0].host, '77');
+  assert.deepEqual(log, ['https://api.airroi.com/listings']);
+  await assert.rejects(findComps(fakeSb(state), CFG, ORG, KEY, { now: NOW, q: 'airbnb.com/rooms/404404', g: { fetch: fakeFetch([]) } }), /404/);
+
+  // a name search without Google Hotels keys says what to do instead
+  const abOnly = marketConfig({ AIRROI_API_KEY: 'k' });
+  await assert.rejects(findComps(fakeSb(state), abOnly, ORG, KEY, { now: NOW, q: 'PNUT', g: { fetch: fakeFetch([]) } }), /paste its link/);
 });

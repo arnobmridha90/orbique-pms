@@ -8953,5 +8953,22 @@ O.I18N.bn = {
 "Refresh prices": "দাম রিফ্রেশ করুন",
 "Find real competitors": "আসল প্রতিযোগী খুঁজুন",
 "Change competitors": "প্রতিযোগী বদলান",
-"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{group}-এর কাছের {total}টির মধ্যে {n}টি লিস্টিং গড়ে আছে। বাদ দিতে টিক তুলে দিন (অন্তত ৩টি থাকবে)।"
+"{n} of {total} listings near {group} are in the average. Untick a listing to leave it out (at least 3 stay in).": "{group}-এর কাছের {total}টির মধ্যে {n}টি লিস্টিং গড়ে আছে। বাদ দিতে টিক তুলে দিন (অন্তত ৩টি থাকবে)।",
+"The name has \"{brand}\" in it": "নামে \"{brand}\" আছে",
+"Same Airbnb host as your own listings": "আপনার নিজের লিস্টিংয়ের একই Airbnb হোস্ট",
+"You marked it as yours": "আপনি এটিকে নিজের হিসেবে চিহ্নিত করেছেন",
+"Name or Airbnb link": "নাম বা Airbnb লিংক",
+"Find by name": "নাম দিয়ে খুঁজুন",
+"{n} of your own listings are left out.": "আপনার নিজের {n}টি লিস্টিং বাদ দেওয়া হয়েছে।",
+"Hide them": "লুকান",
+"Yours": "আপনার",
+"This is a competitor, not one of yours": "এটি প্রতিযোগী, আপনার নয়",
+"This is one of your own listings: leave it out": "এটি আপনার নিজের লিস্টিং: বাদ দিন",
+"Not mine": "আমার নয়",
+"Mine": "আমার",
+"Nothing found here matches \"{q}\". Press Find by name to search Google Hotels for it, or paste the Airbnb listing's link.": "এখানে \"{q}\"-এর সাথে কিছু মেলেনি। Google Hotels-এ খুঁজতে নাম দিয়ে খুঁজুন চাপুন, বা Airbnb লিস্টিংয়ের লিংক পেস্ট করুন।",
+"Cost for the whole workspace: Airbnb {ab} × {runs} fetches × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; about {total} a month (budget {cap}). A nearby search costs about US$0.11, a name search about US$0.01, an Airbnb link US$0.10.": "পুরো ওয়ার্কস্পেসের খরচ: Airbnb {ab} × {runs} বার আনা × {each} = {abUsd}; Google Hotels {gh} × {runs} × {each2} = {ghUsd}; মাসে প্রায় {total} (বাজেট {cap})। কাছাকাছি খোঁজা প্রায় US$0.11, নাম দিয়ে খোঁজা প্রায় US$0.01, Airbnb লিংক US$0.10।",
+"Searching for \"{q}\"…": "\"{q}\" খোঁজা হচ্ছে…",
+"{n} found for \"{q}\" and ticked.": "\"{q}\"-এর জন্য {n}টি পাওয়া গেছে এবং টিক দেওয়া হয়েছে।",
+"{n} listings found within {km}.": "{km}-এর মধ্যে {n}টি লিস্টিং পাওয়া গেছে।"
 };
