@@ -8978,5 +8978,9 @@ O.I18N.bn = {
 "Same building average": "একই বিল্ডিংয়ের গড়",
 "Nearby average": "কাছাকাছির গড়",
 "Show this section": "এই অংশ দেখান",
-"Hide this section": "এই অংশ লুকান"
+"Hide this section": "এই অংশ লুকান",
+"Offline": "অফলাইন",
+"offline": "অফলাইন",
+"Airbnb has taken this listing offline: untick it": "Airbnb এই লিস্টিং অফলাইন করেছে: টিক তুলে দিন",
+"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb এই লিস্টিং অফলাইন করেছে, তাই এর দাম নেই এবং গড়ে ধরা হয় না। এক সপ্তাহ পরে আবার দেখা হবে; প্রতিযোগী বদলান থেকে সরাতে পারেন।"
 };

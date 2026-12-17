@@ -8978,5 +8978,9 @@ O.I18N.ms = {
 "Same building average": "Purata bangunan yang sama",
 "Nearby average": "Purata berdekatan",
 "Show this section": "Tunjukkan bahagian ini",
-"Hide this section": "Sembunyikan bahagian ini"
+"Hide this section": "Sembunyikan bahagian ini",
+"Offline": "Luar talian",
+"offline": "luar talian",
+"Airbnb has taken this listing offline: untick it": "Airbnb telah menurunkan senarai ini: nyahtanda",
+"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb telah menurunkan senarai ini, jadi ia tiada harga dan tidak dikira dalam purata. Ia disemak semula dalam seminggu; buangnya dalam Tukar pesaing."
 };

@@ -22,6 +22,8 @@ const FAST_MS = 4000;       // AirROI answers in well under a second
 const PARALLEL = 6;
 const MAX_ERRORS = 10;
 const RETRY_MS = 6 * 3600000;
+const GONE_MS = 7 * 86400000;  // a listing Airbnb took offline (AirROI 404) is not asked for again for a week
+const HEAL_MS = 86400000;      // saved ids rounded by the old parser are put right at most once a day per set
 const SHARED_FRESH_MS = 6 * 3600000; // "Refresh prices" takes another subscriber's fetch only when it is this recent // a listing whose fetch failed is tried again after this
 
 export class MarketError extends Error {
@@ -51,6 +53,14 @@ export function marketConfig(env = process.env) {
 
 const num = (v) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
 
+/* JSON with long ids kept exact: Airbnb's newer listing (and host) ids have 18-19 digits, more than a JavaScript
+   number holds, so JSON.parse would round them and AirROI would then answer 404 for the rounded id. Any "..._id"
+   number of 16 or more digits is read as a string. */
+export function parseJson(text) {
+  if (!text) return null;
+  return JSON.parse(String(text).replace(/("[A-Za-z_]*_id"\s*:\s*)(\d{16,})(?=\s*[,}\]])/g, '$1"$2"'));
+}
+
 async function call(g, src, url, init) {
   const f = (g && g.fetch) || fetch;
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), (g && g.timeoutMs) || CALL_MS);
@@ -59,7 +69,7 @@ async function call(g, src, url, init) {
     throw new MarketError(0, (src === 'airbnb' ? 'AirROI' : 'DataForSEO') + ' could not be reached' + (e && e.name === 'AbortError' ? ' in time.' : '.'), src);
   } finally { clearTimeout(t); }
   let body = null;
-  try { body = await res.json(); } catch (e) { body = null; }
+  try { body = typeof res.text === 'function' ? parseJson(await res.text()) : await res.json(); } catch (e) { body = null; }
   if (!res.ok) {
     const why = res.status === 401 || res.status === 403 ? 'the key was refused (check it in Vercel)' : res.status === 402 ? 'the account has no credit left' : res.status === 429 ? 'too many requests' : 'error ' + res.status;
     // the provider's own words (never the key) say why, e.g. a wrong password, an unverified account or an IP allow-list
@@ -73,9 +83,10 @@ async function call(g, src, url, init) {
 /* ---------- AirROI (Airbnb) ---------- */
 function airroiListing(x) {
   const li = (x && x.listing_info) || {}, lo = x.location_info || {}, pd = x.property_details || {}, ra = x.ratings || {}, pm = x.performance_metrics || {}, ho = x.host_info || {};
-  if (!num(li.listing_id)) return null;
+  const lid = li.listing_id === undefined || li.listing_id === null ? '' : String(li.listing_id);
+  if (!/^\d{1,20}$/.test(lid) || !num(lid)) return null;
   const occ = num(pm.ttm_occupancy), host = ho.host_profile_id || (num(ho.host_id) ? String(ho.host_id) : null);
-  return { id: 'ab:' + String(li.listing_id), src: 'airbnb', name: li.listing_name, beds: num(pd.bedrooms), guests: num(pd.guests), lat: num(lo.latitude), lng: num(lo.longitude), rating: num(ra.rating_overall), reviews: num(ra.num_reviews), occ: occ === null ? null : occ <= 1 ? occ * 100 : occ, host: host ? String(host) : null, hostName: ho.host_name || null };
+  return { id: 'ab:' + lid, src: 'airbnb', name: li.listing_name, beds: num(pd.bedrooms), guests: num(pd.guests), lat: num(lo.latitude), lng: num(lo.longitude), rating: num(ra.rating_overall), reviews: num(ra.num_reviews), occ: occ === null ? null : occ <= 1 ? occ * 100 : occ, host: host ? String(host) : null, hostName: ho.host_name || null };
 }
 const airroi = {
   /** One listing by its Airbnb id (a pasted link). */
@@ -214,21 +225,67 @@ export async function findComps(sb, cfg, orgId, key, opts = {}) {
 }
 
 /**
+ * Saved Airbnb ids that the old parser rounded (MARKET.looksRounded) put right: one AirROI comparables search per set
+ * (at most once a day, within the month's budget) finds the same listings with their real ids, and compSets is saved
+ * with them. Ids it does not find (a pasted link, a name search) stay until the owner searches again. -> ids fixed.
+ */
+async function healRounded(sb, cfg, orgId, sets, prices, nowMs, month, g) {
+  if (!cfg.airbnb) return 0;
+  const keys = Object.keys(sets.sets).filter((k) => sets.sets[k].listings.some((l) => MARKET.looksRounded(l.id)));
+  if (!keys.length) return 0;
+  prices.heal = prices.heal && typeof prices.heal === 'object' ? prices.heal : {};
+  const todo = keys.filter((k) => !(prices.heal[k] && nowMs - Date.parse(prices.heal[k]) < HEAL_MS));
+  if (!todo.length) return 0;
+  const grps = await unitGroups(sb, orgId), today = todayMY(nowMs);
+  let cands = [];
+  for (const k of todo) {
+    const used = prices.usage && prices.usage.month === month ? num(prices.usage.usd) || 0 : 0;
+    if (used + MARKET.COST.airbnbComps > sets.capUsd) break;
+    const s = sets.sets[k], grp = grps.find((x) => x.key === k);
+    prices.heal[k] = new Date(nowMs).toISOString();
+    if (!grp) continue;
+    const w = { lat: num(s.lat) !== null ? num(s.lat) : grp.lat, lng: num(s.lng) !== null ? num(s.lng) : grp.lng, address: grp.address, beds: grp.beds, baths: grp.baths, guests: grp.guests, radiusKm: s.radiusKm || 3, today };
+    if (w.lat === null && !w.address) continue;
+    try {
+      const r = await PROVIDERS.airbnb.find(cfg, w, g);
+      prices.usage = MARKET.addUsage(prices.usage, month, r.usd, r.calls);
+      cands = cands.concat(r.list);
+    } catch (e) {
+      prices.usage = MARKET.addUsage(prices.usage, month, 0, 1);
+      console.warn('[market] heal', k, e && e.message);
+    }
+  }
+  Object.keys(prices.heal).forEach((k) => { if (!keys.includes(k)) delete prices.heal[k]; });
+  if (!cands.length) return 0;
+  const raw = await blob(sb, orgId, 'compSets');
+  if (!raw || typeof raw !== 'object' || !raw.sets || typeof raw.sets !== 'object') return 0;
+  const r = MARKET.healIds(raw, cands);
+  if (r.n) must(await sb.from('blobs').upsert({ org_id: orgId, key: 'compSets', data: { v: r.sets } }, { onConflict: 'org_id,key' }), 'save competitor sets');
+  return r.n;
+}
+
+/**
  * Fetch the prices that are due. opts {now, deadline (ms), ids (only these listings, even if not due), g}.
  * -> {fetched, failed, skipped ('cap' | 'not-configured' | null), usage}
  */
 export async function refreshPrices(sb, cfg, orgId, opts = {}) {
   const out = { fetched: 0, failed: 0, skipped: null, usage: null };
   if (!cfg.configured) { out.skipped = 'not-configured'; return out; }
-  const sets = MARKET.cleanSets(await blob(sb, orgId, 'compSets'));
-  const all = MARKET.watched(sets);
   const nowMs = opts.now || Date.now(), today = todayMY(nowMs), month = today.slice(0, 7);
   let prices = (await blob(sb, orgId, 'marketPrices')) || {};
   prices.l = prices.l && typeof prices.l === 'object' ? prices.l : {};
-  const only = Array.isArray(opts.ids) ? opts.ids : null;
   prices.fail = prices.fail && typeof prices.fail === 'object' ? prices.fail : {};
+  prices.gone = prices.gone && typeof prices.gone === 'object' ? prices.gone : {};
+  let sets = MARKET.cleanSets(await blob(sb, orgId, 'compSets'));
+  const healed = await healRounded(sb, cfg, orgId, sets, prices, nowMs, month, opts.g);
+  if (healed) { sets = MARKET.cleanSets(await blob(sb, orgId, 'compSets')); out.healed = healed; }
+  const all = MARKET.watched(sets);
+  const only = Array.isArray(opts.ids) ? opts.ids.map(MARKET.idKey) : null;
   const failedLately = (id) => prices.fail[id] && nowMs - Date.parse(prices.fail[id]) < RETRY_MS;
-  let due = all.filter((l) => on(cfg, l.src) && (only ? only.includes(l.id) : MARKET.isDue(prices.l[l.id], sets.every, nowMs) && !failedLately(l.id)));
+  const goneLately = (id) => prices.gone[id] && nowMs - Date.parse(prices.gone[id]) < GONE_MS;
+  // never asked for: a listing Airbnb took offline this week, and an id still rounded (AirROI would only answer 404)
+  let due = all.filter((l) => on(cfg, l.src) && !goneLately(l.id) && !MARKET.looksRounded(l.id) &&
+    (only ? only.includes(MARKET.idKey(l.id)) : MARKET.isDue(prices.l[l.id], sets.every, nowMs) && !failedLately(l.id)));
   let shared = 0;
   if (due.length) {
     // where each listing is priced from: the first group that watches it (its coordinates, currency and guests)
@@ -263,17 +320,25 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
           const r = await PROVIDERS[l.src].prices(cfg, l, ctxFor(l), opts.g);
           usage = MARKET.addUsage(usage, month, r.usd - each, r.calls);
           const e = MARKET.toEntry(r.rows, today);
-          delete prices.fail[l.id];
+          delete prices.fail[l.id]; delete prices.gone[l.id];
           prices.l[l.id] = { at: new Date(nowMs).toISOString(), src: l.src, cur: r.cur, from: e.from, p: e.p };
           fresh.push({ key: MARKET.cacheKey(l, ctxFor(l)), src: l.src, cur: r.cur, from_day: e.from, p: e.p, at: prices.l[l.id].at });
           out.fetched++;
         } catch (e) {
           usage = MARKET.addUsage(usage, month, e.status && e.status >= 400 && e.status < 500 ? -each : 0, 1);
+          prices.fail[l.id] = new Date(nowMs).toISOString();
+          out.failed++;
+          if (e.status === 404 && l.src === 'airbnb') {
+            // Airbnb took the listing offline (or it no longer exists): marked Offline on the page, left out of the
+            // averages, its old prices dropped, and not asked for (or paid for) again for a week
+            prices.gone[l.id] = new Date(nowMs).toISOString();
+            delete prices.l[l.id];
+            out.gone = (out.gone || 0) + 1;
+            continue;
+          }
           errors.unshift({ at: new Date(nowMs).toISOString(), src: l.src, id: l.id, msg: String(e.message || e).slice(0, 200) });
           errors.length = Math.min(errors.length, MAX_ERRORS);
           // a failed listing waits RETRY_MS before it is tried again (a bad key or a removed listing does not spend)
-          prices.fail[l.id] = new Date(nowMs).toISOString();
-          out.failed++;
         }
       }
     }
@@ -285,8 +350,9 @@ export async function refreshPrices(sb, cfg, orgId, opts = {}) {
   const before = Object.keys(prices.l).length + Object.keys(prices.fail).length;
   prices = MARKET.prune(prices, all.map((l) => l.id), nowMs);
   Object.keys(prices.fail).forEach((id) => { if (!all.some((l) => l.id === id) || nowMs - Date.parse(prices.fail[id]) > RETRY_MS) delete prices.fail[id]; });
+  Object.keys(prices.gone).forEach((id) => { if (!all.some((l) => l.id === id) || nowMs - Date.parse(prices.gone[id]) > GONE_MS) delete prices.gone[id]; });
   if (due.length || shared) prices.at = new Date(nowMs).toISOString();
-  if (due.length || shared || Object.keys(prices.l).length + Object.keys(prices.fail).length !== before) await savePrices(sb, orgId, prices);
+  if (due.length || shared || healed || Object.keys(prices.l).length + Object.keys(prices.fail).length !== before) await savePrices(sb, orgId, prices);
   out.usage = prices.usage || null;
   out.shared = shared;
   return out;

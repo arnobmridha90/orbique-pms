@@ -142,6 +142,15 @@ async function run(browser, size, tag) {
     await pg.waitForTimeout(200);
     check(true, tag + ': building rule used: ' + (bword ? 'name has "' + bword + '"' : 'within 50 m (the unit has no building)'));
   }
+  // Airbnb takes a rival offline (AirROI 404): it shows Offline, has no price and leaves the average
+  const avgOf = () => pg.evaluate(() => [...document.querySelectorAll('.kpi')].map((k) => k.innerText).find((t) => /Competitor average/.test(t)) || '');
+  const before = await avgOf();
+  await pg.evaluate(() => { O.data.marketPrices = Object.assign({}, O.data.marketPrices, { gone: { 'gh:ChPnutVP6xx': new Date().toISOString() } }); O.emit('data', { type: 'market' }); });
+  await pg.waitForTimeout(250);
+  const goneRow = await pg.$$eval('.pg-pricing .pr-tbl tbody tr', (rows) => rows.filter((r) => /Vortex Suites by PNUT/.test(r.innerText)).map((r) => r.innerText)[0] || '');
+  check(/Offline/.test(goneRow) && /offline/.test(goneRow) && !/RM\s?\d/.test(goneRow), tag + ': an offline listing is marked Offline and has no price (' + goneRow.replace(/\s+/g, ' ').slice(0, 90) + ')');
+  const after = await avgOf();
+  check(before && after && before !== after, tag + ': the competitor average leaves the offline listing out');
   await pg.evaluate(() => { const c = document.querySelector('.pg-pricing .pr-tbl [data-comp]'); if (c) c.scrollIntoView(); });
   await shot('live');
   check(!errors.length, tag + ': no page errors' + (errors.length ? ' (' + errors.slice(0, 3).join('; ') + ')' : ''));

@@ -8978,5 +8978,9 @@ O.I18N.zh = {
 "Same building average": "同一栋楼平均",
 "Nearby average": "附近平均",
 "Show this section": "顯示此部分",
-"Hide this section": "隱藏此部分"
+"Hide this section": "隱藏此部分",
+"Offline": "已下线",
+"offline": "已下线",
+"Airbnb has taken this listing offline: untick it": "Airbnb 已下线此房源：请取消勾选",
+"Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb 已下线此房源，因此没有价格，也不计入平均值。一周后会再次检查；可在“更改竞争对手”中移除。"
 };

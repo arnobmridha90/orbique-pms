@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import MK from '../api/_lib/shared/market.cjs';
-import { refreshPrices, findComps, syncDue, marketConfig } from '../api/_lib/market.js';
+import { refreshPrices, findComps, syncDue, marketConfig, parseJson } from '../api/_lib/market.js';
 
 const ORG = '00000000-0000-0000-0000-000000000001';
 const NOW = Date.parse('2026-12-18T02:00:00Z'); // 10:00 in Malaysia
@@ -335,4 +335,74 @@ test('a Base64 pair with a non-email API login is decoded too', () => {
   const c = marketConfig({ DATAFORSEO_LOGIN: 'someone@example.com', DATAFORSEO_PASSWORD: b64 });
   assert.equal(c.dfsLogin, 'api_login_42');
   assert.equal(c.dfsPassword, 'Xy9pass77');
+});
+
+/* Airbnb's 18-19 digit listing ids: AirROI's raw JSON text, as the real service sends it */
+const BIG = '1254972019238759712';            // more digits than a JavaScript number holds exactly
+const ROUNDED = String(Number(BIG));          // what the old reader saved: '1254972019238759700'
+function bigFetch(log, opts = {}) {
+  return async (url) => {
+    log.push(url);
+    const text = (status, t) => ({ ok: status < 300, status, text: async () => t });
+    const id = url.includes('listing_id=') ? new URL(url).searchParams.get('listing_id') : null;
+    if (url.startsWith('https://api.airroi.com/listings/comparables')) {
+      return text(200, '{"listings":[{"listing_info":{"listing_id":' + BIG + ',"listing_name":"Vortex 2BR"},"host_info":{"host_id":5099000000000000123,"host_name":"X"},"location_info":{"latitude":3.1520,"longitude":101.7050},"property_details":{"bedrooms":2,"guests":4},"ratings":{},"performance_metrics":{}}]}');
+    }
+    if (url.startsWith('https://api.airroi.com/listings/live/rates')) {
+      if (id !== BIG && id !== '101') return text(404, '{"message":"The listing ID does not exist or the listing has been taken offline by the platform."}');
+      return text(200, JSON.stringify({ currency: 'MYR', results: [0, 1, 2].map((i) => ({ date: MK.addDays(TODAY, i), rate: 300 + i })) }));
+    }
+    return text(500, '{}');
+  };
+}
+
+test('long Airbnb ids are read exactly (JSON numbers past 2^53 kept as text)', async () => {
+  assert.equal(parseJson('{"listing_id":' + BIG + ',"rate":1.5,"x":[{"host_id": 5099000000000000123}]}').listing_id, BIG);
+  assert.equal(parseJson('{"x":[{"host_id": 5099000000000000123}]}').x[0].host_id, '5099000000000000123');
+  assert.equal(parseJson('{"listing_id":42238142,"price":12345678901234567}').listing_id, 42238142); // short ids and other numbers untouched
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: {} };
+  const r = await findComps(fakeSb(state), marketConfig({ AIRROI_API_KEY: 'k' }), ORG, KEY, { now: NOW, radiusKm: 3, g: { fetch: bigFetch([]) } });
+  assert.equal(r.candidates[0].id, 'ab:' + BIG);
+  assert.equal(r.candidates[0].host, '5099000000000000123');
+  assert.equal(MK.idKey('ab:' + BIG), 'ab:' + ROUNDED);
+  assert.ok(MK.looksRounded('ab:' + ROUNDED));
+  assert.ok(!MK.looksRounded('ab:' + BIG) && !MK.looksRounded('ab:42238142'));
+});
+
+test('a listing Airbnb took offline (AirROI 404) is marked, not charged, dropped from prices and not asked for for a week', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(101), AB(42238142)]), marketPrices: { v: { l: { 'ab:42238142': { at: new Date(NOW - 86400000 * 2).toISOString(), src: 'airbnb', cur: 'MYR', from: TODAY, p: [250] } } } } } };
+  const log = [];
+  const out = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, g: { fetch: bigFetch(log) } });
+  assert.equal(out.fetched, 1);
+  assert.equal(out.gone, 1);
+  const mp = state.blobs.marketPrices.v;
+  assert.ok(mp.gone['ab:42238142']);
+  assert.equal(mp.l['ab:42238142'], undefined); // old prices no longer count in the averages
+  assert.equal(mp.usage.usd, 0.1);              // worked: 1 fetched x $0.10 + the 404 refunded ($0.10 - $0.10) = $0.10
+  assert.equal((mp.errors || []).length, 0);    // shown as Offline, not as a problem
+  log.length = 0;                                // the owner presses Refresh prices 3 days later: still not asked for
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3 * 86400000, ids: ['ab:101', 'ab:42238142'], g: { fetch: bigFetch(log) } });
+  assert.ok(!log.some((u) => u.includes('42238142')));
+  log.length = 0;                                // after a week it is tried again
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 8 * 86400000, g: { fetch: bigFetch(log) } });
+  assert.ok(log.some((u) => u.includes('42238142')));
+});
+
+test('ids saved rounded by the old reader are put right by one comparables search, then priced with the real id', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([AB(101), AB(ROUNDED), AB('726534912058913700')], { mine: { ids: ['ab:' + ROUNDED], hosts: [], not: [] } }), marketPrices: { v: {} } } };
+  const log = [];
+  const out = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, ids: ['ab:101', 'ab:' + ROUNDED], g: { fetch: bigFetch(log) } });
+  assert.equal(out.healed, 2); // the listing and its "Mine" mark
+  const saved = state.blobs.compSets.v;
+  assert.deepEqual(saved.sets[KEY].listings.map((l) => l.id), ['ab:101', 'ab:' + BIG, 'ab:726534912058913700']);
+  assert.deepEqual(saved.mine.ids, ['ab:' + BIG]);
+  assert.equal(saved.sets[KEY].listings[1].name, 'Airbnb ' + ROUNDED); // the saved listing kept, only its id put right
+  // never asked for a rounded id: the healed one with its real id, the one comparables did not return not at all
+  assert.ok(log.some((u) => u.includes('rates') && u.includes(BIG)));
+  assert.ok(!log.some((u) => u.includes('rates') && (u.includes(ROUNDED) || u.includes('726534912058913700'))));
+  assert.ok(state.blobs.marketPrices.v.l['ab:' + BIG]);
+  // the comparables search is not repeated within a day for the id it could not find
+  log.length = 0;
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3600000, g: { fetch: bigFetch(log) } });
+  assert.ok(!log.some((u) => u.includes('comparables')));
 });

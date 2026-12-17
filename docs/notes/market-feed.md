@@ -53,3 +53,14 @@ Example: 15 Airbnb + 15 Google listings, refreshed every 3 days (10 fetches a mo
   picking one makes the suggestions, band and KPIs follow that comparison (st.ring, this device only).
 
 - DataForSEO keys: DATAFORSEO_LOGIN is the API login (account email), DATAFORSEO_PASSWORD the API password from API Access. If a subscriber pastes the dashboard's Base64 "login:password" string instead, the server decodes it. A refused key now shows the provider's HTTP status and reason.
+
+## Long Airbnb ids and offline listings (2026-12-17)
+
+- Airbnb's newer listing ids have 18-19 digits, more than a JavaScript number holds exactly (2^53). `JSON.parse`
+  rounded them (the saved id ended in zeros), so AirROI answered 404 for the wrong id. `parseJson` in
+  `api/_lib/market.js` now reads any `"..._id"` number of 16+ digits as text.
+- Ids already saved rounded (`MARKET.looksRounded`) are never sent to AirROI. Each refresh puts them right with one
+  comparables search per set (US$0.10, at most once a day, within the budget; `marketPrices.heal`), matching by
+  `MARKET.idKey`, and saves compSets (the "Mine" marks too). The finder does the same, free, on any search.
+- A rates call that answers 404 marks the listing in `marketPrices.gone` (refunded, its old prices dropped, left out of
+  the averages, shown as Offline) and it is not asked for again for 7 days, even by Refresh prices.
