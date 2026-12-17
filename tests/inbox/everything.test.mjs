@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { verifySvix, classify, htmlText, bodyText, codeIn, stripQuoted, matchBooking, slugOf, addresses, receiveEmail, inboundConfig, addressFor, agodaMessage, agodaActions, agodaUrl } from '../../api/_lib/email-in.js';
+import { verifySvix, classify, htmlText, bodyText, codeIn, stripQuoted, matchBooking, slugOf, addresses, receiveEmail, inboundConfig, addressFor, agodaMessage, agodaActions, agodaUrl, tripMessage } from '../../api/_lib/email-in.js';
 import * as AG from './agoda-emails.mjs';
 import { reviewRecord, starsOf, platformOf, guestReviewBody } from '../../api/_lib/reviews.js';
 import { postNotice, receiveChannex, sendReply, canInbox } from '../../api/_lib/inbox.js';
@@ -365,4 +365,62 @@ test('Airbnb double-blind: the host review of the guest is checked and shaped fo
   const shown = reviewRecord({ id: hidden.cx, ota: 'AirBNB', overall_score: 10, is_hidden: false, content: 'Great stay' }, { old: Object.assign({}, hidden, { guestReviewed: { date: '2026-11-09', by: 'S1' } }) });
   assert.equal(shown.hidden, false);
   assert.deepEqual(shown.guestReviewed, { date: '2026-11-09', by: 'S1' });
+});
+
+/* Trip.com guest messages reach the inbox as alert emails from message-alerts@trip.com, and guests' replies to the
+ * hotel's emails come from their <code>@guest.trip.com relay */
+const TRIP_ALERT = 'Kozi @ Vortex KLCC [https://ebooking.ctrip.com/home/oversea]\n\nYou have a message from WONG/SI PENG\n\nWONG/SI PENG says:\n\nCan i drop off my luggage in the morning? Can I drop off my luggage in the\nmorning?\n\n(Translated by Trip.com)\n\nReply\n\nYou can also respond by replying directly to this email.\n\nBest regards,\nTrip.com Group\n\nDetails\n\nGuest name:\n\nReservation No.\n\nSI PENG WONG\n\n1653719035562661\n\nCheck-in:\n\n3:00 PM, Dec 18\n\nLodgingsupport@trip.com\n';
+
+test('trip.com: an alert keeps only the guest\'s name and words', () => {
+  const r = tripMessage(TRIP_ALERT);
+  assert.equal(r.name, 'WONG/SI PENG');
+  assert.equal(r.text, 'Can i drop off my luggage in the morning? Can I drop off my luggage in the\nmorning?');
+  assert.equal(r.translated, true);
+  assert.equal(tripMessage('Guest 4068 says:\n\n+6591807793\n\nReply\n\nYou can also respond by replying directly to this email.').name, 'Guest 4068');
+  assert.equal(tripMessage('Your Trip eBooking verification code is 123456'), null);
+  assert.equal(tripMessage('x says:\n\n\nReply\n'), null);
+  assert.equal(tripMessage('a says:\n' + 'b'.repeat(200000)), null); // never throws, stays quick
+});
+
+test('classify: a Trip.com guest relay is a guest message; Trip.com alerts stay notices until read', () => {
+  const g = classify({ from: 'Ahmad <kozivortexklcc.30k3i81uz1y30rt@guest.trip.com>' });
+  assert.equal(g.kind, 'message'); assert.equal(g.platform, 'tripcom'); assert.equal(g.replyTo, 'kozivortexklcc.30k3i81uz1y30rt@guest.trip.com');
+  assert.equal(classify({ from: 'Trip.com <message-alerts@trip.com>' }).kind, 'notice');
+});
+
+const tripBooking = (email) => fakeSb({ handler: (t) => ({ data: t === 'records' ? [{ id: 'BK-T1', data: { reservationCode: '1653719035562661', status: 'confirmed', checkIn: '2026-12-18', guest: { name: 'SI PENG WONG', email } } }] : [], error: null }) });
+
+test('email in: a Trip.com message alert is the guest\'s message in the booking chat, answered through the relay', async () => {
+  const k = convStub();
+  const r = await receiveEmail(tripBooking('kozi.4rja3eqordn30rt@guest.trip.com'), ORG, { id: 't1', from: 'Trip.com <message-alerts@trip.com>', subject: 'You have a message from WONG/SI PENG', text: TRIP_ALERT, created_at: '2026-12-17T07:05:00Z' }, { conv: k });
+  assert.equal(r.kind, 'message'); assert.equal(r.status, 'stored'); assert.equal(r.bookingId, 'BK-T1');
+  assert.equal(k.log.filter((x) => x[0] === 'notice').length, 0);
+  const find = k.log.find((x) => x[0] === 'find');
+  assert.deepEqual(find.slice(1, 4), ['em', 'kozi.4rja3eqordn30rt@guest.trip.com', 'BK-T1']);
+  assert.equal(find[4].emRef, undefined); assert.equal(find[4].emSubject, undefined); // the alert's own thread is not the guest's
+  const app = k.log.find((x) => x[0] === 'append');
+  assert.equal(app[2].from, 'guest'); assert.equal(app[2].sender, 'WONG/SI PENG'); assert.equal(app[2].xid, 'em:t1'); assert.equal(app[3], 1);
+  assert.match(app[2].text, /^Can i drop off my luggage/); assert.doesNotMatch(app[2].text, /Translated by|Reply|Reservation/);
+});
+
+test('email in: a Trip.com alert\'s own relay Reply-To wins; no relay keeps the booking chat; nothing to go on stays a notice', async () => {
+  const k = convStub();
+  await receiveEmail(tripBooking('lodgingsupport@trip.com'), ORG, { id: 't2', from: 'message-alerts@trip.com', reply_to: ['g.abc@guest.trip.com'], subject: 'You have a message from WONG/SI PENG', text: TRIP_ALERT }, { conv: k });
+  assert.deepEqual(k.log.find((x) => x[0] === 'find').slice(1, 4), ['em', 'g.abc@guest.trip.com', 'BK-T1']);
+  const k2 = convStub();
+  await receiveEmail(tripBooking('lodgingsupport@trip.com'), ORG, { id: 't3', from: 'message-alerts@trip.com', subject: 'You have a message from WONG/SI PENG', text: TRIP_ALERT }, { conv: k2 });
+  assert.deepEqual(k2.log.find((x) => x[0] === 'find').slice(1, 4), ['nk', 'bk:BK-T1', 'BK-T1']);
+  assert.equal(k2.log.find((x) => x[0] === 'append')[2].from, 'guest');
+  const k3 = convStub();
+  const r3 = await receiveEmail(noBookings, ORG, { id: 't4', from: 'message-alerts@trip.com', subject: 'You have a message from guest 4068', text: TRIP_ALERT }, { conv: k3 });
+  assert.equal(r3.kind, 'notice'); assert.equal(k3.log.find((x) => x[0] === 'notice')[1].feed, 'tripcom');
+});
+
+test('email in: a guest\'s reply through the Trip.com relay is their message, without the quoted hotel email', async () => {
+  const k = convStub();
+  const text = 'Hi sorry for the late reply,\n\nArrival time: 8-9pm\n\nOn Fri, 27 Nov 2026 at 15:17, Kozi Vortex KLCC <\nkozivortexklcc.30k3i81uz1y30rt@service.trip.com> wrote:\n\n>\n> Security Notice: This email contains content provided directly by the hotel.\n> Hi Ahmad,';
+  const r = await receiveEmail(tripBooking('kozi.30k3i81uz1y30rt@guest.trip.com'), ORG, { id: 't5', from: 'kozi.30k3i81uz1y30rt@guest.trip.com', subject: 'Re: You have an email from the hotel#1433816484925348#$553128724$', text }, { conv: k });
+  assert.equal(r.kind, 'message'); assert.equal(r.bookingId, 'BK-T1');
+  const app = k.log.find((x) => x[0] === 'append');
+  assert.equal(app[2].text, 'Hi sorry for the late reply,\n\nArrival time: 8-9pm');
 });
