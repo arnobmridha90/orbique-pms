@@ -424,3 +424,18 @@ test('email in: a guest\'s reply through the Trip.com relay is their message, wi
   const app = k.log.find((x) => x[0] === 'append');
   assert.equal(app[2].text, 'Hi sorry for the late reply,\n\nArrival time: 8-9pm');
 });
+
+test('email webhook: delivery events tick the email the team sent, in the sender\'s workspace', async () => {
+  const sb = fakeSb({ handler: (t, ops) => ({ data: t === 'inbound_addresses' && (op(ops, 'in', 'address') || []).includes('hello@kozi.test') ? [{ address: 'hello@kozi.test', org_id: ORG }] : [], error: null }) });
+  const seen = [];
+  const patchMsg = async (s, orgId, a) => { seen.push([orgId, a]); return { id: 'C-1' }; };
+  assert.equal((await handleEvent(sb, { type: 'email.delivered', data: { email_id: 're-1', from: 'Kozi <hello@kozi.test>', to: ['g@guest.trip.com'] } }, { patchMsg })).status, 'updated');
+  assert.deepEqual(seen[0], [ORG, { xid: 'em:out:re-1', patch: { status: 'delivered' } }]);
+  await handleEvent(sb, { type: 'email.bounced', data: { email_id: 're-2', from: 'hello@kozi.test', bounce: { type: 'Permanent', message: 'Recipient address rejected' } } }, { patchMsg });
+  assert.deepEqual(seen[1][1], { xid: 'em:out:re-2', patch: { status: 'failed', error: 'The email bounced: Recipient address rejected' } });
+  await handleEvent(sb, { type: 'email.complained', data: { email_id: 're-3', from: 'hello@kozi.test' } }, { patchMsg });
+  assert.equal(seen[2][1].patch.error, 'The recipient marked it as spam.');
+  assert.equal((await handleEvent(sb, { type: 'email.delivered', data: { email_id: 're-4', from: 'someone@else.test' } }, { patchMsg })).status, 'ignored');
+  assert.equal((await handleEvent(sb, { type: 'email.delivery_delayed', data: { email_id: 're-5', from: 'hello@kozi.test' } }, { patchMsg })).status, 'ignored');
+  assert.equal(seen.length, 3);
+});

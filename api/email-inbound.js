@@ -2,7 +2,9 @@
  *
  * 1. Reads the exact bytes received (at most 256 KB) and checks Resend's signature (Svix headers, RESEND_WEBHOOK_SECRET).
  *    Not signed -> 401. Nothing configured -> 401 for everything.
- * 2. Only "email.received" is handled; other events answer 200 and are dropped.
+ * 2. "email.received" is handled as below. Delivery events for emails Orbique sent ("email.delivered", "email.bounced",
+ *    "email.failed", "email.complained") become the message's tick: Delivered, or Not delivered with the reason
+ *    (Resend sends them when the webhook is subscribed to them). Other events answer 200 and are dropped.
  * 3. Finds the workspace from the recipients (to, cc, bcc and the addresses the mail was received for). None -> 200,
  *    stored as ignored (an email to an address no workspace has).
  * 4. Each email is handled once (inbound_emails, by Resend's email id): the whole email is fetched from Resend and
@@ -12,15 +14,40 @@
 import { send, cors, rawBody } from './_lib/http.js';
 import { requireAdminClient } from './_lib/supabase.js';
 import { inboundConfig, verifySvix, orgForAddresses, fetchEmail, receiveEmail } from './_lib/email-in.js';
-import { findConv, appendMsg, postNotice, myt, inboxSettings, translated } from './_lib/inbox.js';
+import { findConv, appendMsg, postNotice, myt, inboxSettings, translated, patchMsg } from './_lib/inbox.js';
 
 export const MAX_BODY = 256 * 1024;
 const clip = (v, n) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v)).slice(0, n);
 
 export const CONV = { findConv, appendMsg, postNotice, myt, inboxSettings, translated };
 
+/* Resend's delivery events for an email the team sent -> the message's tick */
+const OUTCOME = { 'email.delivered': 'delivered', 'email.bounced': 'failed', 'email.failed': 'failed', 'email.complained': 'failed' };
+function whyNot(type, d) {
+  if (type === 'email.complained') return 'The recipient marked it as spam.';
+  const b = d && typeof d.bounce === 'object' && d.bounce ? d.bounce : null;
+  const f = d && typeof d.failed === 'object' && d.failed ? d.failed : null;
+  const msg = clip((b && (b.message || b.subType || b.type)) || (f && (f.reason || f.message)) || '', 240).replace(/\s+/g, ' ').trim();
+  return (type === 'email.bounced' ? 'The email bounced' : 'The email could not be sent') + (msg ? ': ' + msg : '.');
+}
+
+/** A delivery event for an email Orbique sent: tick the message (xid em:out:<Resend id>) in the sender's workspace. */
+export async function handleOutcome(sb, body, opts = {}) {
+  const status = OUTCOME[body.type];
+  const d = body.data || {};
+  const id = clip(d.email_id || d.id, 120);
+  if (!status || !id) return { status: 'ignored', why: 'not a delivery event' };
+  const from = await orgForAddresses(sb, [].concat(d.from || []));
+  if (!from) return { status: 'ignored', why: 'not sent from a workspace address' };
+  const patch = { status };
+  if (status === 'failed') patch.error = whyNot(body.type, d);
+  const r = await (opts.patchMsg || patchMsg)(sb, from.orgId, { xid: 'em:out:' + id, patch });
+  return { status: r ? 'updated' : 'unknown' };
+}
+
 /** Handle one verified webhook body. opts {cfg, fetch, now, conv} -> {status, ...} */
 export async function handleEvent(sb, body, opts = {}) {
+  if (body && OUTCOME[body.type] && body.data && typeof body.data === 'object') return handleOutcome(sb, body, opts);
   if (!body || body.type !== 'email.received' || !body.data || typeof body.data !== 'object') return { status: 'ignored', why: 'not an email' };
   const d = body.data;
   const id = clip(d.email_id || d.id, 120);
