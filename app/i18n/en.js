@@ -67,5 +67,18 @@ O.I18N_SRC = [
   "Choose or type the size of {x}.",
   "This booking is cancelled, so its unit, dates and price stay as they were. You can still correct the guest's details and the note.",
   "This stay is completed, so the unit and check-in date stay as they are. You can still change the check-out (a guest who stays on or left early), the price, the guest's details and the note.",
-  "The stay is open again, so check the door code still works for the guest."
+  "The stay is open again, so check the door code still works for the guest.",
+  "No stays in this period.",
+  "Revenue, deductions and net revenue per booking site, {a}. Change is net revenue against {b}.",
+  "Deductions",
+  "Deducted",
+  "Revenue is what the guest paid for the room and cleaning, excluding tourism tax. Deductions are the booking site's commission and fees. Net revenue is revenue minus deductions. Each stay counts by the nights inside the dates.",
+  "≈ marks an estimated fee: the site sent only the payout, so the fee is worked out from your fee settings.",
+  "BY PLATFORM",
+  "Net revenue, comparison",
+  "Fee estimated",
+  "~ estimated fee: the site sent only the payout.",
+  "Profit and loss, cash flow, by platform, by property and by person. Account owners only.",
+  "Net revenue ({x})",
+  "Net revenue, comparison ({x})"
 ];
