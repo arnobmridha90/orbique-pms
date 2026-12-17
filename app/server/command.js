@@ -40,7 +40,7 @@
     };
   }
   function context() {
-    var T = D.TODAY, from = d.add(T, -3), to = d.add(T, 365), L = [];
+    var T = D.TODAY, from = d.add(T, -90), to = d.add(T, 365), L = [];
     L.push('Today: ' + T + ' (' + d.dowName(T) + '), Malaysia time ' + String(D.NOW || '').slice(11, 16) + '. Prices in RM.');
     L.push('', 'Room types (id | name | max guests | units):');
     D.unitTypes.filter(function (t) { return !t.archived; }).forEach(function (t) {
@@ -78,7 +78,7 @@
   function touch(b) { b.updatedAt = D.NOW; b.updatedBy = O.state.viewer; }
   function audit(text) { if (!Array.isArray(D.auditLog)) D.auditLog = []; D.auditLog.unshift({ at: D.NOW, by: O.state.viewer, cat: 'assistant', text: text }); }
 
-  function doStep(s, rates, blocksAdded) {
+  function doStep(s, rates, blocksAdded, res) {
     var C = O.command, w = { units: D.properties, types: D.unitTypes, bookings: D.bookings };
     var b = s.booking ? C.findBooking(w, s.booking) : null;
     switch (s.action) {
@@ -105,6 +105,14 @@
         if (s.departure_time) b.checkOutTime = s.departure_time;
         touch(b);
         if (moved && O.automation && O.automation.run) O.automation.run('booking');
+        return;
+      }
+      case 'create_booking': {
+        var v = { src: s.source || 'direct', pid: res.unitId || 'type:' + res.typeId, ci: s.check_in, co: s.check_out, guests: res.guests,
+          time: s.arrival_time || '15:00', price: s.price || 0, agreed: s.total || 0, name: res.name, country: res.country, phone: res.phone, email: res.email,
+          notes: s.note !== undefined ? s.note : (s.part ? O.tpl('Long stay: booking {n} of {of}', { n: s.part.n, of: s.part.of }) : ''), part: s.part || null };
+        if (!v.price && s.total) v.price = Math.round(s.total / d.diff(s.check_in, s.check_out));
+        var nb = O.bookingTools.build(v); nb.createdVia = 'assistant'; touch(nb);
         return;
       }
       case 'cancel_booking': {
@@ -146,9 +154,9 @@
       var s = r.step;
       if (s.action === 'unblock_dates') {
         s.block_ids.forEach(function (id) { var i = D.blocks.findIndex(function (x) { return x.id === id; }); if (i >= 0) { removed.push(JSON.parse(JSON.stringify(D.blocks[i]))); D.blocks.splice(i, 1); } });
-      } else doStep(s, rates, added);
+      } else doStep(s, rates, added, r.resolved || {});
     });
-    var unitChange = plan.steps.some(function (r) { return /^(block_dates|unblock_dates|cancel_booking|edit_booking)$/.test(r.step.action); });
+    var unitChange = plan.steps.some(function (r) { return /^(block_dates|unblock_dates|cancel_booking|edit_booking|create_booking)$/.test(r.step.action); });
     if (unitChange && D.unitTypes.length) O.reassignUnits(); /* a freed unit may take a booking that had none */
     /* what changed, for Undo: each booking as it was and as it is now */
     var changed = [];
@@ -170,13 +178,19 @@
     var run = (D.assistantLog || []).filter(function (r) { return r.id === id; })[0];
     if (!run || run.undone) return { ok: false, message: O.tr('This change was already undone.') };
     var skipped = [];
+    var gone = [];
     (run.bookings || []).forEach(function (c) {
-      var b = D.booking(c.id); if (!b || !c.was) return;
+      var b = D.booking(c.id); if (!b) return;
       if (JSON.stringify(b) !== c.now) { skipped.push((b.guest && b.guest.name) || b.id); return; }
+      if (!c.was) { /* made by this run: take it away again, with the tasks made for it that nobody started */
+        var i = D.bookings.indexOf(b); if (i >= 0) D.bookings.splice(i, 1); gone.push(b.id); return;
+      }
       Object.keys(b).forEach(function (k) { if (!(k in c.was)) delete b[k]; });
       Object.keys(c.was).forEach(function (k) { b[k] = JSON.parse(JSON.stringify(c.was[k])); });
       if (O.bookingTools && O.bookingTools.placeSorted) O.bookingTools.placeSorted(b);
     });
+    if (gone.length && Array.isArray(D.tasks)) for (var ti = D.tasks.length - 1; ti >= 0; ti--) { var tk = D.tasks[ti]; if (tk && gone.indexOf(tk.bookingId) >= 0 && (!tk.status || tk.status === 'todo' || tk.status === 'open' || tk.status === 'scheduled')) D.tasks.splice(ti, 1); }
+    if (gone.length) { O.reindex(); if (D.unitTypes.length) O.reassignUnits(); }
     (run.blocksAdded || []).forEach(function (bid) { var i = D.blocks.findIndex(function (x) { return x.id === bid; }); if (i >= 0) D.blocks.splice(i, 1); });
     (run.blocksRemoved || []).forEach(function (x) { if (!D.blocks.some(function (y) { return y.id === x.id; })) D.blocks.push(x); });
     if (run.rates && run.rates.length) {
@@ -231,7 +245,7 @@
     log.innerHTML = st.turns.length ? st.turns.map(function (t) {
       return t.role === 'user' ? '<div class="as-me">' + esc(t.text) + '</div>' : '<div class="as-bot">' + (t.busy ? '<span class="muted">' + esc(O.tr('Working on it…')) + '</span>' : planHTML(t)) + '</div>';
     }).join('') : '<div class="as-hint small muted">' + esc(O.tr('Type what you want done, as you would ask a colleague. For example:')) + '<ul>' +
-      ['Swap the guests in 48-1 and 26-3A tomorrow', 'Move the Trip.com guest arriving Saturday to 47-7', 'Premier RM350 on 24 and 31 Dec', 'Block 43-6 from 5 to 8 Dec for painting', 'Who checks in tomorrow?']
+      ['Swap the guests in 48-1 and 26-3A tomorrow', 'Move the Trip.com guest arriving Saturday to 47-7', 'Premier RM350 on 24 and 31 Dec', 'Block 43-6 from 5 to 8 Dec for painting', 'Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night', 'Who checks in tomorrow?']
         .map(function (x) { return '<li><button type="button" class="as-ex" data-as-ex>' + esc(O.tr(x)) + '</button></li>'; }).join('') + '</ul>' +
       esc(O.tr('It never messages guests. Changes can be undone.')) + '</div>';
     O.$('.as-histwrap', el).innerHTML = historyHTML();

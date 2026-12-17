@@ -8817,6 +8817,8 @@ O.I18N.zh = {
 "Move the Trip.com guest arriving Saturday to 47-7": "把週六入住的 Trip.com 住客移到 47-7",
 "Premier RM350 on 24 and 31 Dec": "12 月 24 日和 31 日 Premier 每晚 RM350",
 "Block 43-6 from 5 to 8 Dec for painting": "封鎖 43-6，12 月 5 日至 8 日油漆",
+"Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night": "為 Ali 預訂 43-6，2 位客人，1 月 10 日至 13 日，每晚 RM260",
+"Long stay: booking {n} of {of}": "長住：第 {n} 筆預訂，共 {of} 筆",
 "Who checks in tomorrow?": "明天誰入住？",
 "It never messages guests. Changes can be undone.": "它絕不會發訊息給住客。變更可以撤銷。",
 "Only the account owner can use the assistant.": "只有帳戶擁有者可以使用助理。",

@@ -22,7 +22,10 @@
  */
 'use strict';
 
-const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'set_price', 'reset_price', 'set_restrictions', 'block_dates', 'unblock_dates'];
+const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'set_restrictions', 'block_dates', 'unblock_dates'];
+const MAX_BOOKING_NIGHTS = 60;   /* one direct booking, as in the New booking form; longer stays are split (split: 'monthly') */
+const MAX_SPLIT_NIGHTS = 366;
+const SOURCES = ['direct', 'website'];
 const MAX_STEPS = 20;
 const MAX_NIGHTS = 366;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,13 +47,18 @@ const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function normalize(raw) {
   if (!isObj(raw) || ACTIONS.indexOf(raw.action) < 0) return null;
   const s = { action: raw.action };
-  ['booking', 'booking_b', 'unit', 'unit_type'].forEach((k) => { const v = str(raw[k], 80); if (v) s[k] = v; });
+  ['booking', 'booking_b', 'unit', 'unit_type', 'copy_guest_from'].forEach((k) => { const v = str(raw[k], 80); if (v) s[k] = v; });
   ['from', 'to', 'check_in', 'check_out'].forEach((k) => { const v = iso(raw[k]); if (v) s[k] = v; });
   if (Array.isArray(raw.units)) { const u = raw.units.map((x) => str(x, 80)).filter(Boolean).slice(0, 30); if (u.length) s.units = u; }
   if (Array.isArray(raw.block_ids)) { const u = raw.block_ids.map((x) => str(x, 80)).filter(Boolean).slice(0, 60); if (u.length) s.block_ids = u; }
   if (Array.isArray(raw.weekdays)) { const w = raw.weekdays.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6); if (w.length && w.length < 7) s.weekdays = Array.from(new Set(w)).sort(); }
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() && isFinite(+v) ? +v : null);
   if (num(raw.price) !== null) s.price = Math.round(num(raw.price) * 100) / 100;
+  if (num(raw.total) !== null) s.total = Math.round(num(raw.total) * 100) / 100;
+  const cc = str(raw.country, 2).toUpperCase(); if (/^[A-Z]{2}$/.test(cc)) s.country = cc;
+  if (SOURCES.indexOf(raw.source) >= 0) s.source = raw.source;
+  if (raw.split === 'monthly') s.split = 'monthly';
+  if (isObj(raw.part) && Number.isInteger(raw.part.n) && Number.isInteger(raw.part.of) && raw.part.n >= 1 && raw.part.n <= raw.part.of && raw.part.of <= 24) s.part = { n: raw.part.n, of: raw.part.of, group: str(raw.part.group, 40) };
   if (num(raw.guests) !== null) s.guests = Math.round(num(raw.guests));
   if (num(raw.min_stay) !== null) s.min_stay = Math.round(num(raw.min_stay));
   if (typeof raw.stop_sell === 'boolean') s.stop_sell = raw.stop_sell;
@@ -91,6 +99,33 @@ function nightsIn(from, to, weekdays) {
   const out = []; let d = from;
   while (d <= to && out.length <= MAX_NIGHTS) { if (!weekdays || weekdays.indexOf(dow(d)) >= 0) out.push(d); d = addDays(d, 1); }
   return out;
+}
+
+/* a long stay as one booking per month: 9 Jan -> 8 Apr = 9 Jan-9 Feb, 9 Feb-9 Mar, 9 Mar-8 Apr. The day of the month
+   stays the check-in day (the 31st becomes the month's last day); the last part ends on the real check-out. */
+function addMonth(d, n, day) {
+  const y = +d.slice(0, 4), m = +d.slice(5, 7) - 1 + n, yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
+  const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+  return yy + '-' + String(mm + 1).padStart(2, '0') + '-' + String(Math.min(day, last)).padStart(2, '0');
+}
+function monthlyParts(ci, co) {
+  const out = []; const day = +ci.slice(8, 10); let a = ci;
+  for (let i = 1; a < co && out.length < 24; i++) { let b = addMonth(ci, i, day); if (b >= co || diff(b, co) < 7) b = co; out.push([a, b]); a = b; }
+  return out;
+}
+/* steps as the page carries them out: a create_booking with split 'monthly' becomes one create_booking per month,
+   each at the agreed monthly amount (total) or the nightly price */
+let groupSeq = 0;
+function expand(steps) {
+  const out = [];
+  (Array.isArray(steps) ? steps : []).forEach((s) => {
+    if (!s || s.action !== 'create_booking' || s.split !== 'monthly' || !s.check_in || !s.check_out || s.check_out <= s.check_in || diff(s.check_in, s.check_out) > MAX_SPLIT_NIGHTS) { out.push(s); return; }
+    const parts = monthlyParts(s.check_in, s.check_out);
+    if (parts.length < 2) { const one = Object.assign({}, s); delete one.split; out.push(one); return; }
+    const group = 'SG' + Date.now().toString(36).toUpperCase() + (++groupSeq);
+    parts.forEach((p, i) => { const x = Object.assign({}, s, { check_in: p[0], check_out: p[1], part: { n: i + 1, of: parts.length, group: group } }); delete x.split; out.push(x); });
+  });
+  return out.slice(0, MAX_STEPS);
 }
 
 /* ---------- one step ---------- */
@@ -180,6 +215,49 @@ function check(step, w) {
       if (r.ok) b.status = 'cancelled';
       break;
     }
+    case 'create_booking': {
+      r.risky = true; /* a new booking closes the nights on every booking site: one tap first */
+      const src = step.copy_guest_from ? findBooking(w, step.copy_guest_from) : null;
+      if (step.copy_guest_from && !src) no('Booking ' + step.copy_guest_from + ' (to copy the guest from) was not found.');
+      const g = src ? (src.guest || {}) : {};
+      const name = step.guest_name || g.name || '';
+      const ci = step.check_in, co = step.check_out;
+      let u = step.unit ? findUnit(w, step.unit) : null, t = step.unit_type ? findType(w, step.unit_type) : null;
+      if (step.unit && !u) no('Unit ' + step.unit + ' was not found.');
+      if (step.unit_type && !t && !u) no('Room type ' + step.unit_type + ' was not found.');
+      if (!step.unit && !step.unit_type) no('Say which unit or room type.');
+      if (u && u.archived) no(unitLabel(u) + ' is archived.');
+      if (u && !t) t = w.types.find((x) => x.id === u.unitTypeId) || null;
+      if (!name) no("Say the guest's name.");
+      if (!ci || !co) { no('Say the check-in and check-out dates.'); break; }
+      if (co <= ci) { no('Check-out must be after check-in.'); break; }
+      const nights = diff(ci, co);
+      if (ci < today) no('A new booking must start today or later.');
+      if (nights > MAX_BOOKING_NIGHTS) no('One booking can be at most ' + MAX_BOOKING_NIGHTS + ' nights: split a long stay into monthly bookings.');
+      if (!u && t && w.unitsOfType) { /* any free unit of the type, as the New booking form's "Any free ... unit" */
+        u = w.unitsOfType(t.id).filter((x) => !x.archived).find((x) => !clash(w, x.id, ci, co, [])) || null;
+        if (!u) no('No ' + t.name + ' unit is free for all of ' + fmtRange(ci, co) + '.');
+      } else if (u) { const c = clash(w, u.id, ci, co, []); if (c) no(unitLabel(u) + ' is taken: ' + c + '.'); }
+      const max = t && +t.maxGuests > 0 ? +t.maxGuests : 8;
+      const guests = step.guests !== undefined ? step.guests : (src && +src.guests > 0 ? +src.guests : 2);
+      if (guests < 1 || guests > max) no('Guests must be between 1 and ' + max + '.');
+      const email = step.email !== undefined ? step.email : (g.email || '');
+      const phone = step.phone !== undefined ? step.phone : (g.phone || '');
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) no('The email address does not look right.');
+      const hasTotal = step.total !== undefined, hasPrice = step.price !== undefined;
+      if (hasTotal && hasPrice) no('Give the nightly price or the total, not both.');
+      else if (hasTotal ? !(step.total > 0) : !(step.price > 0)) no('Say the price: a nightly price, or the total the guest pays for this booking.');
+      const money_ = hasTotal ? money(step.total) + ' in total (' + money(Math.round(step.total / nights * 100) / 100) + ' a night)' : hasPrice ? money(step.price) + ' a night (' + money(step.price * nights) + ' before cleaning and tax)' : '';
+      const part = step.part ? ' – part ' + step.part.n + ' of ' + step.part.of : '';
+      r.text = 'New ' + (step.source === 'website' ? 'website' : 'direct') + ' booking' + part + ': ' + (name || 'guest') + ', ' + (u ? unitLabel(u) : (t ? 'any ' + t.name : '')) + ', ' + fmtRange(ci, addDays(co, -1)) + ' (check-out ' + fmt(co) + ', ' + nights + (nights === 1 ? ' night' : ' nights') + '), ' + guests + (guests === 1 ? ' guest' : ' guests') + (money_ ? ', ' + money_ : '');
+      if (hasPrice && step.price > 0 && (step.price < 50 || step.price > 5000)) r.warn.push('Check the amount: ' + money(step.price) + ' a night.');
+      if (step.part && nights < 28) r.warn.push('This part is ' + nights + ' nights, shorter than a month, at the same amount.');
+      if (!phone && !email) r.warn.push('No phone or email: add one so the invoice can be sent.');
+      if (src) r.warn.push('Guest details copied from ' + gname(src) + "'s booking " + fmtRange(src.checkIn, src.checkOut) + '.');
+      if (r.ok && u) w.bookings.push({ id: '_new' + w.bookings.length, guest: { name: name }, propertyId: u.id, unitTypeId: u.unitTypeId, checkIn: ci, checkOut: co, status: 'confirmed', channel: 'direct' });
+      r.resolved = { unitId: step.unit && u ? u.id : null, typeId: !step.unit && t ? t.id : null, name: name, phone: phone, email: email, country: step.country || g.country || '', guests: guests, nights: nights };
+      break;
+    }
     case 'set_price': case 'reset_price': case 'set_restrictions': {
       const t = findType(w, step.unit_type);
       if (!t) { no('Room type ' + (step.unit_type || '(not named)') + ' was not found.'); break; }
@@ -249,11 +327,11 @@ function checkPlan(steps, w0) {
     bookings: (w0.bookings || []).map((b) => Object.assign({}, b)),
     blocks: (w0.blocks || []).map((b) => Object.assign({}, b))
   });
-  const list = (Array.isArray(steps) ? steps : []).slice(0, MAX_STEPS);
+  const list = expand(steps).slice(0, MAX_STEPS);
   const out = list.map((s) => check(s, w));
   const problems = [];
   out.forEach((r) => r.problems.forEach((p) => problems.push(p)));
   return { ok: out.length > 0 && problems.length === 0, steps: out, risky: out.some((r) => r.risky), problems: problems };
 }
 
-module.exports = { ACTIONS, MAX_STEPS, normalize, check, checkPlan, findUnit, findType, findBooking, nightsIn, otaLocked, addDays };
+module.exports = { ACTIONS, MAX_STEPS, MAX_BOOKING_NIGHTS, normalize, expand, monthlyParts, check, checkPlan, findUnit, findType, findBooking, nightsIn, otaLocked, addDays };

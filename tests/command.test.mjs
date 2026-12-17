@@ -163,3 +163,56 @@ test('commandConfig: Opus 5.5 unless ANTHROPIC_COMMAND_MODEL says otherwise', ()
   assert.equal(commandConfig({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_COMMAND_MODEL: 'claude-sonnet-5-5' }).model, 'claude-sonnet-5-5');
   assert.equal(commandConfig({}).configured, false);
 });
+
+/* ---------- new bookings (Arnob, 2026-12-17: "Book 43-1 for Camille ... RM 4800 per month. You can make 3 monthly bookings") ---------- */
+test('a long stay cut into months: 9 Jan -> 8 Apr is 31 + 28 + 30 nights', () => {
+  assert.deepEqual(C.monthlyParts('2027-01-09', '2027-04-08'), [['2027-01-09', '2027-02-09'], ['2027-02-09', '2027-03-09'], ['2027-03-09', '2027-04-08']]);
+  // the 31st becomes the month's last day; a short tail (under 7 nights) joins the month before
+  assert.deepEqual(C.monthlyParts('2027-01-31', '2027-03-31'), [['2027-01-31', '2027-02-28'], ['2027-02-28', '2027-03-31']]);
+  assert.deepEqual(C.monthlyParts('2027-01-09', '2027-02-12'), [['2027-01-09', '2027-02-12']]);
+});
+
+test('the Camille request: one step, split monthly, copied guest, three bookings at RM4,800 each that need a tap', () => {
+  const w = world();
+  w.bookings.push({ id: 'BK-CAM', guest: { name: 'Camille Bruchon', phone: '+33600000000', email: '' }, propertyId: 'P-481', unitTypeId: 'UT-D', checkIn: '2026-12-02', checkOut: '2026-12-15', status: 'checked_out', channel: 'airbnb', channex: true, guests: 2 });
+  const step = C.normalize({ action: 'create_booking', unit: '47-7', check_in: '2027-01-09', check_out: '2027-04-08', copy_guest_from: 'BK-CAM', total: 4800, split: 'monthly' });
+  const r = C.checkPlan([step], w);
+  assert.equal(r.ok, true, r.problems.join('; '));
+  assert.equal(r.risky, true);
+  assert.equal(r.steps.length, 3);
+  assert.deepEqual(r.steps.map((x) => [x.step.check_in, x.step.check_out, x.step.total, x.step.part.n, x.step.part.of]),
+    [['2027-01-09', '2027-02-09', 4800, 1, 3], ['2027-02-09', '2027-03-09', 4800, 2, 3], ['2027-03-09', '2027-04-08', 4800, 3, 3]]);
+  assert.equal(r.steps[0].resolved.name, 'Camille Bruchon');
+  assert.equal(r.steps[0].resolved.phone, '+33600000000');
+  assert.equal(r.steps[0].resolved.unitId, 'P-477');
+  assert.match(r.steps[0].text, /New direct booking – part 1 of 3: Camille Bruchon, 47-7, 9 Jan – 8 Feb \(check-out 9 Feb, 31 nights\), 2 guests, RM4,800 in total/);
+  // the caller's data was not touched
+  assert.equal(w.bookings.length, 5);
+});
+
+test('a new booking is refused on a taken unit, without a name or price, past 60 nights, or in the past', () => {
+  const taken = C.checkPlan([{ action: 'create_booking', unit: '47-7', check_in: '2026-11-30', check_out: '2026-12-03', guest_name: 'Ali', price: 250 }], world());
+  assert.equal(taken.ok, false); assert.match(taken.problems[0], /47-7 is taken: Ahmad/);
+  const bare = C.checkPlan([{ action: 'create_booking', unit: '47-1', check_in: '2026-12-10', check_out: '2026-12-12' }], world());
+  assert.ok(bare.problems.some((p) => /guest's name/.test(p)) && bare.problems.some((p) => /Say the price/.test(p)));
+  assert.match(C.checkPlan([{ action: 'create_booking', unit: '47-1', check_in: '2027-01-01', check_out: '2027-03-15', guest_name: 'A', price: 200 }], world()).problems[0], /at most 60 nights/);
+  assert.match(C.checkPlan([{ action: 'create_booking', unit: '47-1', check_in: '2026-11-20', check_out: '2026-11-22', guest_name: 'A', price: 200 }], world()).problems[0], /today or later/);
+  // two bookings in one plan see each other
+  const two = C.checkPlan([{ action: 'create_booking', unit: '47-1', check_in: '2026-12-10', check_out: '2026-12-12', guest_name: 'A', price: 200 }, { action: 'create_booking', unit: '47-1', check_in: '2026-12-11', check_out: '2026-12-13', guest_name: 'B', price: 200 }], world());
+  assert.equal(two.ok, false); assert.match(two.problems[0], /47-1 is taken: A/);
+});
+
+test('a new booking by room type takes any free unit of it', () => {
+  const r = C.checkPlan([{ action: 'create_booking', unit_type: 'UT-D', check_in: '2026-11-29', check_out: '2026-11-30', guest_name: 'Lee', guests: 3, price: 255 }], world());
+  assert.equal(r.ok, true, r.problems.join('; '));
+  assert.equal(r.steps[0].resolved.typeId, 'UT-D');
+  assert.equal(r.steps[0].resolved.unitId, null);
+  const full = C.checkPlan([{ action: 'create_booking', unit_type: 'UT-D', check_in: '2026-11-28', check_out: '2026-11-30', guest_name: 'Lee', price: 255 }], world());
+  assert.equal(full.ok, false); assert.match(full.problems[0], /No Deluxe 2-Bedroom Suite unit is free/);
+});
+
+test('the model plan keeps create_booking fields', () => {
+  const p = readPlan({ reply: 'ok', steps: [{ action: 'create_booking', unit: 'P-477', check_in: '2027-01-09', check_out: '2027-04-08', copy_guest_from: 'BK-CAM', total: '4800', split: 'monthly', country: 'fr', source: 'website' }] });
+  assert.deepEqual(p.steps[0], { action: 'create_booking', unit: 'P-477', copy_guest_from: 'BK-CAM', check_in: '2027-01-09', check_out: '2027-04-08', total: 4800, country: 'FR', source: 'website', split: 'monthly' });
+  assert.ok(TOOL.input_schema.properties.steps.items.properties.split);
+});
