@@ -12,6 +12,7 @@
  *   6. booking alerts that are due (email, WhatsApp, phone app; api/_lib/alerts.js)
  *   7. timed guest messages that are due (api/_lib/journey.js), then booking-site chats not linked to their booking
  *      yet (api/_lib/inbox.js relinkChats), each only with the time that is left
+ *   8. every MARKET_EVERY_MIN minutes, competitor prices that are due (api/_lib/market.js), when there is time left
  * push (migration 0033: the database pokes it after each new bell notification):
  *   the bell's new notifications as phone notifications (api/_lib/notify-push.js); the tick sends any left over
  * nightly:
@@ -41,11 +42,15 @@ import { syncDue } from './_lib/google-reviews.js';
 import { processJourney } from './_lib/journey.js';
 import { watchHealth } from './_lib/healthcheck.js';
 import { processNotifyPush } from './_lib/notify-push.js';
+import { marketConfig, syncDue as marketDue } from './_lib/market.js';
 
 export const TICK_BUDGET_MS = 15000;
 /* Timed guest messages are checked every JOURNEY_EVERY_MIN minutes, not every tick: each check reads the workspace's
    bookings and units, and every minute was too much download for the database plan (2026-11-22). */
 export const JOURNEY_EVERY_MIN = 5;
+/* Competitor prices (api/_lib/market.js) are checked every MARKET_EVERY_MIN minutes: each listing is fetched once in
+   the workspace's refresh period (1, 3 or 7 days), so a check usually finds nothing due and reads two small blobs. */
+export const MARKET_EVERY_MIN = 30;
 const PRUNE_DAYS = 60;
 
 /* ---------- bookings inbound (api/_lib/channex-bookings.js) ---------- */
@@ -63,7 +68,8 @@ export const bookingHooks = {
   relink: (sb, opts) => relinkChats(sb, opts),
   health: (sb, opts) => watchHealth(sb, opts),
   notifyPush: (sb, opts) => processNotifyPush(sb, opts),
-  google: (sb, opts) => syncDue(sb, googleConfig(), Object.assign({ notice: postNotice }, opts))
+  google: (sb, opts) => syncDue(sb, googleConfig(), Object.assign({ notice: postNotice }, opts)),
+  market: (sb, opts) => marketDue(sb, marketConfig(), opts)
 };
 
 /** Run a hook; a failure is logged and reported, never stops the tick (ARI still goes out). */
@@ -96,6 +102,9 @@ export async function tick(sb, opts = {}) {
   if (left() > 3000) out.relink = await safely('link chats', () => bookingHooks.relink(sb, { config: cfg, deadline: Date.now() + Math.min(4000, left() - 1500) }));
   // Google Business Profile reviews (api/_lib/google-reviews.js): each connected workspace every 30 minutes
   if (left() > 6000 && bookingHooks.google) out.google = await safely('google reviews', () => bookingHooks.google(sb, { deadline: Date.now() + Math.min(5000, left() - 4000) }));
+  // competitor prices for the Pricing page (api/_lib/market.js): AirROI and Google Hotels, when their keys are set
+  const marketDueNow = opts.market === true || (opts.market !== false && Math.floor(start / 60000) % MARKET_EVERY_MIN === 7);
+  if (marketDueNow && left() > 14000 && bookingHooks.market) out.market = await safely('market prices', () => bookingHooks.market(sb, { deadline: Date.now() + Math.min(13000, left() - 1000) }));
   // the health check (api/_lib/healthcheck.js): at most once every 15 minutes per workspace; safe fixes, and a warning when something turns red
   if (left() > 9000 && bookingHooks.health) out.health = await safely('health check', () => bookingHooks.health(sb, {}));
   return out;

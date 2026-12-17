@@ -1,0 +1,281 @@
+/* Live competitor prices for the Pricing page (server only): AirROI (Airbnb) and Google Hotels via DataForSEO.
+ * Private module: Vercel does not expose files under api/_lib as endpoints. Shared rules: api/_lib/shared/market.cjs.
+ *
+ *   marketConfig(env)                    {configured, airbnb, google}: which keys are set in Vercel (never the keys)
+ *   PROVIDERS                            {airbnb, google}: each {find(cfg, where, g), prices(cfg, listing, ctx, g)}; a
+ *                                        provider can be replaced here without touching the page or the stored data
+ *   findComps(sb, cfg, orgId, key, opts) candidates near a unit group, from every configured source (nothing saved)
+ *   refreshPrices(sb, cfg, orgId, opts)  fetch the prices that are due (or the listings asked for), within the month's cap
+ *   syncDue(sb, cfg, opts)               the worker: every workspace with a competitor set, until the deadline
+ *   statusOf(sb, cfg, orgId)             {configured, airbnb, google, usage, at, errors} for the page
+ *
+ * Env (Vercel): AIRROI_API_KEY; DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD. Without them nothing is fetched and the page
+ * keeps its sample figures. g = {fetch} so tests can stand in for both services.
+ */
+import { must, records, blob, todayMY } from './channex-db.js';
+import MARKET from './shared/market.cjs';
+
+const AIRROI = 'https://api.airroi.com';
+const DFS = 'https://api.dataforseo.com/v3/business_data/google';
+const CALL_MS = 12000;      // DataForSEO live answers in about 11 s
+const FAST_MS = 4000;       // AirROI answers in well under a second
+const PARALLEL = 6;
+const MAX_ERRORS = 10;
+const RETRY_MS = 6 * 3600000;
+const SHARED_FRESH_MS = 6 * 3600000; // "Refresh prices" takes another subscriber's fetch only when it is this recent // a listing whose fetch failed is tried again after this
+
+export class MarketError extends Error {
+  constructor(status, message, src) { super(message); this.status = status; this.src = src || ''; }
+}
+
+export function marketConfig(env = process.env) {
+  const airroiKey = String(env.AIRROI_API_KEY || '').trim();
+  const dfsLogin = String(env.DATAFORSEO_LOGIN || '').trim(), dfsPassword = String(env.DATAFORSEO_PASSWORD || '').trim();
+  return { airroiKey, dfsLogin, dfsPassword, airbnb: !!airroiKey, google: !!(dfsLogin && dfsPassword), configured: !!airroiKey || !!(dfsLogin && dfsPassword) };
+}
+
+const num = (v) => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(n) ? n : null; };
+
+async function call(g, src, url, init) {
+  const f = (g && g.fetch) || fetch;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), (g && g.timeoutMs) || CALL_MS);
+  let res;
+  try { res = await f(url, Object.assign({}, init, { signal: ctl.signal })); } catch (e) {
+    throw new MarketError(0, (src === 'airbnb' ? 'AirROI' : 'DataForSEO') + ' could not be reached' + (e && e.name === 'AbortError' ? ' in time.' : '.'), src);
+  } finally { clearTimeout(t); }
+  let body = null;
+  try { body = await res.json(); } catch (e) { body = null; }
+  if (!res.ok) {
+    const why = res.status === 401 || res.status === 403 ? 'the key was refused (check it in Vercel)' : res.status === 402 ? 'the account has no credit left' : res.status === 429 ? 'too many requests' : 'error ' + res.status;
+    throw new MarketError(res.status, (src === 'airbnb' ? 'AirROI: ' : 'DataForSEO: ') + why, src);
+  }
+  return body;
+}
+
+/* ---------- AirROI (Airbnb) ---------- */
+const airroi = {
+  async find(cfg, w, g) {
+    const q = new URLSearchParams({ bedrooms: String(w.beds), baths: String(w.baths), guests: String(w.guests), room_type: 'entire_home', radius: String(Math.max(1, Math.min(10, Math.round((w.radiusKm || 3) / 1.609 * 10) / 10))), currency: 'native' });
+    if (w.lat !== null && w.lng !== null) { q.set('latitude', String(w.lat)); q.set('longitude', String(w.lng)); } else q.set('address', w.address);
+    const body = await call(g, 'airbnb', AIRROI + '/listings/comparables?' + q, { headers: { 'x-api-key': cfg.airroiKey, accept: 'application/json' } });
+    return { usd: MARKET.COST.airbnbComps, calls: 1, list: (body && Array.isArray(body.listings) ? body.listings : []).map((x) => {
+      const li = x.listing_info || {}, lo = x.location_info || {}, pd = x.property_details || {}, ra = x.ratings || {}, pm = x.performance_metrics || {};
+      if (!num(li.listing_id)) return null;
+      const occ = num(pm.ttm_occupancy);
+      return { id: 'ab:' + String(li.listing_id), src: 'airbnb', name: li.listing_name, beds: num(pd.bedrooms), guests: num(pd.guests), lat: num(lo.latitude), lng: num(lo.longitude), rating: num(ra.rating_overall), reviews: num(ra.num_reviews), occ: occ === null ? null : occ <= 1 ? occ * 100 : occ };
+    }).filter(Boolean) };
+  },
+  async prices(cfg, l, ctx, g) {
+    const body = await call(g, 'airbnb', AIRROI + '/listings/live/rates?' + new URLSearchParams({ listing_id: l.id.slice(3), currency: 'native' }), { headers: { 'x-api-key': cfg.airroiKey, accept: 'application/json' } });
+    return { usd: MARKET.COST.airbnbRates, calls: 1, cur: String((body && body.currency) || '').toUpperCase() || null, rows: (body && Array.isArray(body.results) ? body.results : []).map((r) => ({ date: r.date, rate: r.rate })) };
+  }
+};
+
+/* ---------- Google Hotels through DataForSEO (live mode) ---------- */
+function dfsInit(cfg, task) {
+  return { method: 'POST', headers: { authorization: 'Basic ' + Buffer.from(cfg.dfsLogin + ':' + cfg.dfsPassword).toString('base64'), 'content-type': 'application/json' }, body: JSON.stringify([task]) };
+}
+function dfsResult(body) {
+  const t = body && Array.isArray(body.tasks) ? body.tasks[0] : null;
+  if (!t) throw new MarketError(502, 'DataForSEO sent an empty answer.', 'google');
+  if (t.status_code && t.status_code !== 20000) throw new MarketError(t.status_code === 40200 ? 402 : 502, 'DataForSEO: ' + String(t.status_message || 'error ' + t.status_code).slice(0, 160), 'google');
+  return { cost: num(t.cost), result: Array.isArray(t.result) ? t.result[0] || null : null };
+}
+const google = {
+  async find(cfg, w, g) {
+    if (w.lat === null || w.lng === null) return { usd: 0, calls: 0, list: [] };
+    const checkIn = MARKET.addDays(w.today, 14), out = [], seen = {};
+    let usd = 0, calls = 0;
+    for (const rentals of [false, true]) {
+      const body = await call(g, 'google', DFS + '/hotel_searches/live', dfsInit(cfg, { location_coordinate: w.lat.toFixed(7) + ',' + w.lng.toFixed(7), language_code: 'en', check_in: checkIn, check_out: MARKET.addDays(checkIn, 1), currency: w.currency, adults: Math.min(6, w.guests), is_vacation_rentals: rentals, depth: 18 }));
+      const r = dfsResult(body);
+      usd += r.cost !== null ? r.cost : MARKET.COST.googleSearch; calls++;
+      ((r.result && r.result.items) || []).forEach((x) => {
+        if (!x || x.is_paid || !x.hotel_identifier || seen[x.hotel_identifier]) return;
+        seen[x.hotel_identifier] = 1;
+        out.push({ id: 'gh:' + x.hotel_identifier, src: 'google', name: x.title, beds: null, guests: null, lat: num(x.location && x.location.latitude), lng: num(x.location && x.location.longitude), rating: num(x.reviews && x.reviews.value), reviews: num(x.reviews && x.reviews.votes_count), occ: null });
+      });
+    }
+    return { usd, calls, list: out };
+  },
+  async prices(cfg, l, ctx, g) {
+    const checkIn = MARKET.addDays(ctx.today, 1);
+    const body = await call(g, 'google', DFS + '/hotel_info/live/advanced', dfsInit(cfg, { hotel_identifier: l.id.slice(3), language_code: 'en', location_coordinate: ctx.lat !== null && ctx.lng !== null ? ctx.lat.toFixed(7) + ',' + ctx.lng.toFixed(7) : undefined, location_name: ctx.lat !== null && ctx.lng !== null ? undefined : 'Malaysia', check_in: checkIn, check_out: MARKET.addDays(checkIn, 1), currency: ctx.currency, adults: Math.min(6, ctx.guests || 2), load_prices_by_dates: true, prices_start_date: checkIn, prices_date_range: 'six_months' }));
+    const r = dfsResult(body), res = r.result || {};
+    const byDate = Array.isArray(res.prices_by_dates) ? res.prices_by_dates : res.items && res.items[0] && Array.isArray(res.items[0].prices_by_dates) ? res.items[0].prices_by_dates : [];
+    const cur = (byDate[0] && byDate[0].currency) || (res.prices && res.prices.currency) || ctx.currency;
+    return { usd: r.cost !== null ? r.cost : MARKET.COST.googleCalendar, calls: 1, cur: String(cur || '').toUpperCase() || null, rows: byDate.map((x) => ({ date: String(x.check_in_date || '').slice(0, 10), rate: x.price })) };
+  }
+};
+
+export const PROVIDERS = { airbnb: airroi, google };
+const on = (cfg, src) => (src === 'airbnb' ? cfg.airbnb : cfg.google);
+
+/* ---------- workspace data ---------- */
+async function unitGroups(sb, orgId) {
+  const [units, buildings] = await Promise.all([records(sb, orgId, 'properties'), records(sb, orgId, 'buildings')]);
+  return MARKET.groups(units, buildings);
+}
+
+async function savePrices(sb, orgId, v) {
+  must(await sb.from('blobs').upsert({ org_id: orgId, key: 'marketPrices', data: { v } }, { onConflict: 'org_id,key' }), 'save market prices');
+}
+
+/* ---------- the shared cache (supabase 0035 market_cache): one fetch serves every subscriber watching a listing ---------- */
+async function readCache(sb, keys) {
+  const out = {};
+  if (!keys.length) return out;
+  try {
+    for (let i = 0; i < keys.length; i += 100) {
+      const r = await sb.from('market_cache').select('key, src, cur, from_day, p, at').in('key', keys.slice(i, i + 100));
+      if (r.error) throw r.error;
+      (r.data || []).forEach((row) => { if (row && Array.isArray(row.p) && row.at) out[row.key] = Object.assign({}, row, { from_day: String(row.from_day).slice(0, 10) }); });
+    }
+  } catch (e) { console.error('[market] cache read:', e && e.message ? e.message : String(e)); }
+  return out;
+}
+async function writeCache(sb, rows) {
+  if (!rows.length) return;
+  try { const r = await sb.from('market_cache').upsert(rows, { onConflict: 'key' }); if (r && r.error) throw r.error; } catch (e) { console.error('[market] cache write:', e && e.message ? e.message : String(e)); }
+}
+/** Shared prices older than KEEP_DAYS go (AirROI: data kept at most 30 days). */
+async function pruneCache(sb, nowMs) {
+  try { const r = await sb.from('market_cache').delete().lt('at', new Date(nowMs - MARKET.KEEP_DAYS * 86400000).toISOString()); if (r && r.error) throw r.error; } catch (e) { console.error('[market] cache prune:', e && e.message ? e.message : String(e)); }
+}
+
+/** Candidates for one group, nearest first, from every configured source. Charges this month's usage. */
+export async function findComps(sb, cfg, orgId, key, opts = {}) {
+  if (!cfg.configured) throw new MarketError(503, 'The market feed is not set up yet: add AIRROI_API_KEY and/or DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD in Vercel.');
+  const grp = (await unitGroups(sb, orgId)).find((x) => x.key === key);
+  if (!grp) throw new MarketError(404, 'These units are no longer there. Refresh the page.');
+  const sets = MARKET.cleanSets(await blob(sb, orgId, 'compSets'));
+  const prices = (await blob(sb, orgId, 'marketPrices')) || {};
+  const nowMs = opts.now || Date.now(), today = todayMY(nowMs), month = today.slice(0, 7);
+  const used = prices.usage && prices.usage.month === month ? num(prices.usage.usd) || 0 : 0;
+  if (used + 0.2 > sets.capUsd) throw new MarketError(402, 'This month\'s market data budget (US$' + sets.capUsd + ') is used up. Raise it in Pricing → Competitor set → Settings.');
+  const saved = sets.sets[key] || {};
+  const w = { lat: num(saved.lat) !== null ? num(saved.lat) : grp.lat, lng: num(saved.lng) !== null ? num(saved.lng) : grp.lng, address: grp.address, beds: grp.beds, baths: grp.baths, guests: grp.guests, currency: grp.currency, radiusKm: Math.max(0.5, Math.min(15, num(opts.radiusKm) || 3)), today };
+  if (w.lat === null && !w.address) throw new MarketError(400, 'Add the building\'s address (Buildings) so nearby listings can be found.');
+  let usd = 0, calls = 0, list = [];
+  const problems = [];
+  if (cfg.airbnb) {
+    try { const r = await PROVIDERS.airbnb.find(cfg, w, opts.g); usd += r.usd; calls += r.calls; list = list.concat(r.list); } catch (e) { problems.push(e.message); }
+  }
+  // no coordinates of our own: the middle of the Airbnb comparables (they sit around the address AirROI looked up)
+  if (w.lat === null && list.length) {
+    const ll = list.filter((x) => x.lat !== null && x.lng !== null);
+    if (ll.length) { const mid = (a) => { a.sort((x, y) => x - y); return a[(a.length - 1) >> 1]; }; w.lat = mid(ll.map((x) => x.lat)); w.lng = mid(ll.map((x) => x.lng)); }
+  }
+  if (cfg.google) {
+    try { const r = await PROVIDERS.google.find(cfg, w, opts.g); usd += r.usd; calls += r.calls; list = list.concat(r.list); } catch (e) { problems.push(e.message); }
+  }
+  prices.usage = MARKET.addUsage(prices.usage, month, usd, calls);
+  await savePrices(sb, orgId, prices);
+  const out = list.map((x) => { const c = MARKET.cleanListing(x); if (c) c.distanceKm = MARKET.distanceKm(w.lat, w.lng, c.lat, c.lng); return c; })
+    .filter((c) => c && (c.distanceKm === null || c.distanceKm <= w.radiusKm + 0.5));
+  out.sort((a, b) => (a.distanceKm === null ? 99 : a.distanceKm) - (b.distanceKm === null ? 99 : b.distanceKm));
+  if (!out.length && problems.length) throw new MarketError(502, problems.join(' '));
+  return { group: { key, name: grp.name, lat: w.lat, lng: w.lng }, candidates: out.slice(0, 60), problems, usage: prices.usage };
+}
+
+/**
+ * Fetch the prices that are due. opts {now, deadline (ms), ids (only these listings, even if not due), g}.
+ * -> {fetched, failed, skipped ('cap' | 'not-configured' | null), usage}
+ */
+export async function refreshPrices(sb, cfg, orgId, opts = {}) {
+  const out = { fetched: 0, failed: 0, skipped: null, usage: null };
+  if (!cfg.configured) { out.skipped = 'not-configured'; return out; }
+  const sets = MARKET.cleanSets(await blob(sb, orgId, 'compSets'));
+  const all = MARKET.watched(sets);
+  const nowMs = opts.now || Date.now(), today = todayMY(nowMs), month = today.slice(0, 7);
+  let prices = (await blob(sb, orgId, 'marketPrices')) || {};
+  prices.l = prices.l && typeof prices.l === 'object' ? prices.l : {};
+  const only = Array.isArray(opts.ids) ? opts.ids : null;
+  prices.fail = prices.fail && typeof prices.fail === 'object' ? prices.fail : {};
+  const failedLately = (id) => prices.fail[id] && nowMs - Date.parse(prices.fail[id]) < RETRY_MS;
+  let due = all.filter((l) => on(cfg, l.src) && (only ? only.includes(l.id) : MARKET.isDue(prices.l[l.id], sets.every, nowMs) && !failedLately(l.id)));
+  let shared = 0;
+  if (due.length) {
+    // where each listing is priced from: the first group that watches it (its coordinates, currency and guests)
+    const grps = await unitGroups(sb, orgId), ctxOf = {};
+    Object.keys(sets.sets).forEach((k) => {
+      const s = sets.sets[k], grp = grps.find((x) => x.key === k) || {};
+      s.listings.forEach((l) => { if (!ctxOf[l.id]) ctxOf[l.id] = { today, lat: num(s.lat) !== null ? num(s.lat) : num(grp.lat), lng: num(s.lng) !== null ? num(s.lng) : num(grp.lng), currency: grp.currency || 'MYR', guests: grp.guests || 2 }; });
+    });
+    /* another subscriber (or this one) fetched it recently enough: take its prices from the shared cache, at no cost */
+    const ctxFor = (l) => ctxOf[l.id] || { today, lat: null, lng: null, currency: 'MYR', guests: 2 };
+    const cached = await readCache(sb, due.map((l) => MARKET.cacheKey(l, ctxFor(l))));
+    due = due.filter((l) => {
+      const row = cached[MARKET.cacheKey(l, ctxFor(l))];
+      if (!row || MARKET.isDue({ at: row.at }, sets.every, nowMs) || (only && nowMs - Date.parse(row.at) > SHARED_FRESH_MS)) return true;
+      prices.l[l.id] = { at: row.at, src: l.src, cur: row.cur, from: row.from_day, p: row.p, shared: true };
+      delete prices.fail[l.id];
+      shared++;
+      return false;
+    });
+    let usage = prices.usage && prices.usage.month === month ? prices.usage : { month, usd: 0, calls: 0 };
+    const errors = Array.isArray(prices.errors) ? prices.errors.slice(0, MAX_ERRORS) : [];
+    let i = 0;
+    const fresh = [];
+    const deadline = opts.deadline || nowMs + 15000;
+    async function worker() {
+      while (i < due.length) {
+        if (Date.now() + (due[i].src === 'google' ? CALL_MS : FAST_MS) > deadline) return;
+        const l = due[i++], each = l.src === 'airbnb' ? MARKET.COST.airbnbRates : MARKET.COST.googleCalendar;
+        if (usage.usd + each > sets.capUsd) { out.skipped = 'cap'; return; }
+        usage = MARKET.addUsage(usage, month, each, 0); // reserve before the call, settled below
+        try {
+          const r = await PROVIDERS[l.src].prices(cfg, l, ctxFor(l), opts.g);
+          usage = MARKET.addUsage(usage, month, r.usd - each, r.calls);
+          const e = MARKET.toEntry(r.rows, today);
+          delete prices.fail[l.id];
+          prices.l[l.id] = { at: new Date(nowMs).toISOString(), src: l.src, cur: r.cur, from: e.from, p: e.p };
+          fresh.push({ key: MARKET.cacheKey(l, ctxFor(l)), src: l.src, cur: r.cur, from_day: e.from, p: e.p, at: prices.l[l.id].at });
+          out.fetched++;
+        } catch (e) {
+          usage = MARKET.addUsage(usage, month, e.status && e.status >= 400 && e.status < 500 ? -each : 0, 1);
+          errors.unshift({ at: new Date(nowMs).toISOString(), src: l.src, id: l.id, msg: String(e.message || e).slice(0, 200) });
+          errors.length = Math.min(errors.length, MAX_ERRORS);
+          // a failed listing waits RETRY_MS before it is tried again (a bad key or a removed listing does not spend)
+          prices.fail[l.id] = new Date(nowMs).toISOString();
+          out.failed++;
+        }
+      }
+    }
+    if (due.length) await Promise.all(Array.from({ length: Math.min(PARALLEL, due.length) }, worker));
+    await writeCache(sb, fresh);
+    prices.usage = usage;
+    prices.errors = errors;
+  }
+  const before = Object.keys(prices.l).length + Object.keys(prices.fail).length;
+  prices = MARKET.prune(prices, all.map((l) => l.id), nowMs);
+  Object.keys(prices.fail).forEach((id) => { if (!all.some((l) => l.id === id) || nowMs - Date.parse(prices.fail[id]) > RETRY_MS) delete prices.fail[id]; });
+  if (due.length || shared) prices.at = new Date(nowMs).toISOString();
+  if (due.length || shared || Object.keys(prices.l).length + Object.keys(prices.fail).length !== before) await savePrices(sb, orgId, prices);
+  out.usage = prices.usage || null;
+  out.shared = shared;
+  return out;
+}
+
+/** The worker: workspaces with a competitor set, oldest fetch first, until the deadline. */
+export async function syncDue(sb, cfg, opts = {}) {
+  if (!cfg.configured) return { skipped: 'not-configured' };
+  const rows = must(await sb.from('blobs').select('org_id, updated_at').eq('key', 'compSets'), 'load competitor sets') || [];
+  const out = { workspaces: 0, fetched: 0, failed: 0, shared: 0 };
+  await pruneCache(sb, opts.now || Date.now());
+  const deadline = opts.deadline || Date.now() + 8000;
+  for (const r of rows) {
+    if (Date.now() + FAST_MS > deadline) break;
+    try {
+      const x = await refreshPrices(sb, cfg, r.org_id, { now: opts.now, deadline, g: opts.g });
+      out.workspaces++; out.fetched += x.fetched; out.failed += x.failed; out.shared += x.shared || 0;
+    } catch (e) { console.error('[market]', r.org_id + ':', e && e.message ? e.message : String(e)); }
+  }
+  return out;
+}
+
+export async function statusOf(sb, cfg, orgId) {
+  const p = (await blob(sb, orgId, 'marketPrices')) || {};
+  const month = todayMY().slice(0, 7);
+  return { configured: cfg.configured, airbnb: cfg.airbnb, google: cfg.google, at: p.at || null, usage: p.usage && p.usage.month === month ? p.usage : { month, usd: 0, calls: 0 }, errors: Array.isArray(p.errors) ? p.errors.slice(0, 5) : [] };
+}
