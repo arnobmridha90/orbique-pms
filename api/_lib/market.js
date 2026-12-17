@@ -47,7 +47,10 @@ async function call(g, src, url, init) {
   try { body = await res.json(); } catch (e) { body = null; }
   if (!res.ok) {
     const why = res.status === 401 || res.status === 403 ? 'the key was refused (check it in Vercel)' : res.status === 402 ? 'the account has no credit left' : res.status === 429 ? 'too many requests' : 'error ' + res.status;
-    throw new MarketError(res.status, (src === 'airbnb' ? 'AirROI: ' : 'DataForSEO: ') + why, src);
+    // the provider's own words (never the key) say why, e.g. a wrong password, an unverified account or an IP allow-list
+    const said = body && typeof body === 'object' ? String(body.status_message || body.message || body.error || '').replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+    console.warn('market', src, res.status, said);
+    throw new MarketError(res.status, (src === 'airbnb' ? 'AirROI: ' : 'DataForSEO: ') + why + ' [' + res.status + (said ? ': ' + said : '') + ']', src);
   }
   return body;
 }
