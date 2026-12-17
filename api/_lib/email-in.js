@@ -10,6 +10,7 @@
  *   classify(email)                          {platform, kind: 'message' | 'notice', replyTo, name}
  *   bodyText(email), stripQuoted(text)       the readable text of an email
  *   agodaMessage(email)                      an Agoda guest email: the guest's words, Agoda's translation, a special request's answer links
+ *   tripMessage(text)                        a Trip.com "You have a message from …" alert: the guest's name and words
  *   receiveEmail(sb, cfg, orgId, email, opts)  one email -> a guest message (answerable by email) or a notification
  *   sendEmail(cfg, msg, opts)                one reply by email (from the workspace's address, so answers come back);
  *                                            msg.attachments [{filename, path}]: files Resend fetches from https addresses
@@ -127,7 +128,9 @@ const PLATFORMS = [
   ['expedia', /(^|\.)(expedia|expediapartnercentral|hotels|vrbo|expediagroup)\.[a-z.]+$/]
 ];
 /* addresses the booking sites give each guest, so an email to it reaches the guest */
-const RELAY = /(^|\.)(guest\.booking\.com|reply\.expedia\.com|m\.expediapartnercentral\.com|agoda-messaging\.com|messaging\.agoda\.com)$/;
+const RELAY = /(^|\.)(guest\.booking\.com|reply\.expedia\.com|m\.expediapartnercentral\.com|agoda-messaging\.com|messaging\.agoda\.com|guest\.trip\.com|guest\.ctrip\.com)$/;
+/* Trip.com's per-guest relay (<hotel>.<code>@guest.trip.com): an email to it reaches the guest in the Trip.com app */
+export const TRIP_RELAY = /^[^\s@<>]+@guest\.c?trip\.com$/i;
 const NOREPLY = /^(no-?reply|do-?not-?reply|donotreply|noreply|notifications?|notify|alerts?|mailer-daemon|postmaster|news(letter)?|marketing|accounts?|security|payments?|payouts?|billing|automated|auto(mail)?|system|bounces?|forwarding-noreply|express|reservations?-noreply|customer\.service)([+._-]|$)/i;
 
 export function platformOfDomain(domain) {
@@ -332,6 +335,24 @@ function agodaRead(email) {
   return { text: got.text, translated: got.translated && !same(got.translated, got.text) ? got.translated : null, actions: html ? agodaActions(html) : [] };
 }
 
+/**
+ * A Trip.com guest-message alert (from message-alerts@trip.com: "You have a message from NAME" … "NAME says:" … "Reply") ->
+ * {name, text, translated (Trip.com added its translation after the guest's words, kept in text)} or null when it is not laid out that way.
+ * Works on the email's readable text (bodyText), so stored alerts can be read again the same way.
+ */
+const TRIP_MAX = 60000;
+export function tripMessage(text) {
+  const t = String(text || '').slice(0, TRIP_MAX).replace(/\r\n?/g, '\n');
+  const m = /(?:^|\n)[ \t]*([^\n]{1,120}?)[ \t]+says:[ \t]*\n([\s\S]{1,8000}?)\n[ \t]*(?:Reply[ \t]*\n|You can also respond by replying)/i.exec(t);
+  if (!m) return null;
+  let body = m[2];
+  const translated = /\(\s*Translated by Trip\.com\s*\)/i.test(body);
+  body = body.replace(/\(\s*Translated by Trip\.com\s*\)/gi, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (!body) return null;
+  const name = m[1].trim().replace(/^guest\s+(\d+)$/i, 'Guest $1').slice(0, 80);
+  return { name, text: body.slice(0, MAX_TEXT), translated };
+}
+
 /* marketing mailers (Trip.com and others) start the text part with "[https://…/open.gif?…]" image and tracking links,
    which can fill the whole message before the code or booking details; drop those and shorten very long links */
 const LONG_URL = 200;
@@ -467,6 +488,8 @@ export async function receiveEmail(sb, orgId, email, opts = {}) {
   const at = Date.parse(email.created_at || '') || now;
   const xid = 'em:' + String(email.id || email.message_id || '').slice(0, 120);
   const files = (Array.isArray(email.attachments) ? email.attachments : []).filter((a) => isObj(a) && a.content_disposition !== 'inline').map((a) => clip(a.filename, 120)).filter(Boolean).slice(0, 10);
+  const trip = c.platform === 'tripcom' && c.kind === 'notice' ? tripMessage(full) : null;
+  if (trip) return tripIn(sb, orgId, email, { c, b, subject, at, xid, trip, files }, opts);
   if (c.kind === 'notice') {
     const site = c.platform ? { airbnb: 'Airbnb', booking: 'Booking.com', agoda: 'Agoda', tripcom: 'Trip.com', expedia: 'Expedia' }[c.platform] : (c.name || c.from || 'Email');
     const r = await k.postNotice(sb, orgId, {
@@ -495,3 +518,28 @@ export async function receiveEmail(sb, orgId, email, opts = {}) {
   return { status: v ? 'stored' : 'duplicate', kind: 'message', conversationId: convId, bookingId: b ? b.id : null };
 }
 
+/* A Trip.com guest-message alert as the guest's own message in the booking's chat. Replies go by email to the guest's
+ * Trip.com relay (the alert's Reply-To when it is one, else the booking's guest email when that is one), which Trip.com
+ * passes on to the guest. With neither, the chat is the booking's and answers go the way they already would. No booking
+ * and no relay: the alert stays a notification. */
+async function tripIn(sb, orgId, email, { c, b, subject, at, xid, trip, files }, opts) {
+  const now = opts.now || Date.now();
+  const k = opts.conv;
+  const guestMail = b && isObj(b.guest) ? String(b.guest.email || '').trim().toLowerCase() : '';
+  const relay = TRIP_RELAY.test(c.replyTo) ? c.replyTo.toLowerCase() : TRIP_RELAY.test(guestMail) ? guestMail : '';
+  if (!b && !relay) {
+    const r = await k.postNotice(sb, orgId, { bookingId: null, feed: 'tripcom', via: 'email', xid, at, text: 'Trip.com: ' + subject, subject, body: clip(bodyText(email), MAX_TEXT) }, { now });
+    return Object.assign({ kind: 'notice', bookingId: null }, r);
+  }
+  const extra = { ota: 'Trip.com', contact: { name: trip.name || c.name || 'Trip.com guest', phone: null }, kind: 'email' };
+  const convId = relay ? await k.findConv(sb, orgId, 'em', relay, b && b.id, extra, now) : await k.findConv(sb, orgId, 'nk', 'bk:' + b.id, b.id, extra, now);
+  if (!convId) return { status: 'ignored', kind: 'message' };
+  const msg = { from: 'guest', type: 'text', text: trip.text, time: k.myt(at), via: 'email', xid, subject };
+  if (trip.name) msg.sender = trip.name;
+  if (files.length) msg.files = files;
+  const set = k.translated ? await k.inboxSettings(sb, orgId) : null;
+  const tr = set ? await k.translated(trip.text, set, opts) : {};
+  Object.assign(msg, tr);
+  const v = await k.appendMsg(sb, orgId, convId, msg, 1, tr.lang ? { lang: tr.lang } : null);
+  return { status: v ? 'stored' : 'duplicate', kind: 'message', conversationId: convId, bookingId: b ? b.id : null };
+}
