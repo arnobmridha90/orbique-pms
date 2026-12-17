@@ -157,7 +157,7 @@
     '.mk-find .mk-list{max-height:46vh;overflow:auto;border:1px solid var(--border);border-radius:10px;}',
     '.mk-find .mk-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-top:1px solid var(--border);font-size:13px;}',
     '.mk-find .mk-row:first-child{border-top:0;}',
-    '.mk-find .mk-row .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+    '.mk-find .mk-row .grow{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35;}', /* full names, wrapped */
     '.pg-pricing .pr-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 16px 4px;}',
     '.pg-pricing .pr-ring{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:1px solid var(--border);border-radius:9px;background:var(--surface);padding:8px 10px;cursor:pointer;min-width:0;font:inherit;color:var(--text);}',
     '.pg-pricing .pr-ring.on{border-color:var(--brand-strong);box-shadow:inset 0 0 0 1px var(--brand-strong);background:var(--brand-soft, var(--surface-2));}',
@@ -823,7 +823,7 @@
   function usd(n) { var r = Math.round(n * 1000) / 1000; return 'US$' + (r % 0.01 > 1e-9 && r < 1 ? r.toFixed(3) : r.toFixed(2)); }
   function openFinder(pid, done) {
     var P = D.propById[pid], key = groupOf(pid), sets = marketSets(), cur = sets.sets[key];
-    var chosen = {}, cands = [], radius = 3, every = sets.every, cap = sets.capUsd, q = '', showOwn = false;
+    var chosen = {}, cands = [], radius = cur && MK.RADII.indexOf(cur.radiusKm) >= 0 ? cur.radiusKm : 3, every = sets.every, cap = sets.capUsd, q = '', showOwn = false;
     var names = MK.ownNames(D.workspaceBrand), mine = MK.cleanMine(sets.mine), bName = buildingNameOf(pid);
     function ownNow() { return MK.ownOf(cands, names, mine); }
     function kmLabel(r) { return (r < 1 ? r.toFixed(1) : String(r)) + ' km'; }
@@ -851,7 +851,7 @@
         '<label>' + esc(O.tr('Monthly budget (US$)')) + '<input class="input" type="number" min="0" max="' + MK.MAX_CAP_USD + '" step="5" value="' + cap + '" data-mk-cap style="width:110px"></label></div>' +
         '<div class="mk-q"><input class="input" type="search" data-mk-q value="' + esc(q) + '" placeholder="' + esc(O.tr('Name or Airbnb link')) + '" aria-label="' + esc(O.tr('Search by name')) + '">' +
         '<button type="button" class="btn btn-ghost" data-mk-name' + (busy || !q.trim() ? ' disabled' : '') + '>' + O.icon('search') + '<span>' + esc(O.tr('Find by name')) + '</span></button></div>' +
-        (status ? '<p class="small ' + (status.bad ? 'neg' : 'muted') + '" style="margin:0 0 8px">' + esc(status.text) + '</p>' : '') +
+        (status ? '<p class="small ' + (status.bad ? 'neg' : 'muted') + '" style="margin:0 0 8px">' + esc(status.near ? O.tpl('{n} listings found within {km}.', { n: cands.filter(function (c) { return !c.byName && !own[c.id] && MK.withinKm(c.distanceKm, radius); }).length, km: kmLabel(radius) }) + status.extra : status.text) + '</p>' : '') +
         (nOwn ? '<p class="small muted" style="margin:0 0 8px">' + esc(O.tpl('{n} of your own listings are left out.', { n: nOwn })) + ' <button type="button" class="linkish" data-mk-showown>' + esc(O.tr(showOwn ? 'Hide them' : 'Show them')) + '</button></p>' : '') +
         (shown.length ? '<div class="mk-list">' + shown.map(function (c) {
           var mineWhy = own[c.id];
@@ -883,7 +883,9 @@
           cands.forEach(function (c) { if (own[c.id]) return; if (c.src === 'airbnb' && nA < 8 && (c.beds == null || c.beds === grp.beds)) { chosen[c.id] = c; nA++; } else if (c.src === 'google' && nG < 8) { chosen[c.id] = c; nG++; } });
         }
         if (asked) { q = ''; }
-        status = { text: (asked ? O.tpl('{n} found for "{q}" and ticked.', { n: r.candidates.filter(function (c) { return !own[c.id]; }).length, q: asked }) : O.tpl('{n} listings found within {km}.', { n: r.candidates.length, km: kmLabel(radius) })) + (r.problems && r.problems.length ? ' ' + r.problems.join(' ') : ''), bad: !!(r.problems && r.problems.length) };
+        var probs = r.problems && r.problems.length ? ' ' + r.problems.join(' ') : '';
+        /* a nearby search's count follows the radius chosen now (a smaller circle narrows the list without a new search) */
+        status = asked ? { text: O.tpl('{n} found for "{q}" and ticked.', { n: r.candidates.filter(function (c) { return !own[c.id]; }).length, q: asked }) + probs, bad: !!probs } : { near: true, extra: probs, bad: !!probs };
         render();
       }, function (e) { busy = false; status = { text: e.message || String(e), bad: true }; render(); });
     }
@@ -894,7 +896,7 @@
       var keepOff = {}; ((sets.sets[key] || {}).listings || []).forEach(function (l) { if (l.off) keepOff[l.id] = 1; });
       sets.every = every; sets.capUsd = cap; sets.mine = mine;
       if (!list.length) delete sets.sets[key];
-      else sets.sets[key] = { name: grp.name, lat: (sets.sets[key] || {}).lat, lng: (sets.sets[key] || {}).lng, listings: list.map(function (l) { var c = MK.cleanListing(l); if (keepOff[c.id]) c.off = true; return c; }), foundAt: D.NOW, by: (O.viewer() || {}).name || '' };
+      else sets.sets[key] = { name: grp.name, radiusKm: radius, lat: (sets.sets[key] || {}).lat, lng: (sets.sets[key] || {}).lng, listings: list.map(function (l) { var c = MK.cleanListing(l); if (keepOff[c.id]) c.off = true; return c; }), foundAt: D.NOW, by: (O.viewer() || {}).name || '' };
       saveSets(MK.cleanSets(sets));
       delete st.excl[pid];
       audit('Competitor set for ' + grp.name + ': ' + list.length + ' listings');
@@ -948,6 +950,7 @@
     render();
     O.auth.channex('market-status', {}).then(function (r) {
       if (!r.configured) status = { text: O.tr('The market feed is not set up yet: the account holder adds AIRROI_API_KEY and DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD in Vercel.'), bad: true };
+      else if (status && status.near) return; // a search already answered: keep its count
       else status = { text: O.tpl('Sources: {list}. Spent this month: {usd} of {cap}.', { list: [r.airbnb ? 'Airbnb (AirROI)' : '', r.google ? 'Google Hotels (DataForSEO)' : ''].filter(Boolean).join(', '), usd: usd(r.usage.usd || 0), cap: usd(cap) }) };
       if (!busy) render();
     }, function () {});

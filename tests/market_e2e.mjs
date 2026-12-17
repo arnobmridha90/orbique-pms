@@ -39,7 +39,7 @@ async function run(browser, size, tag) {
     window.__calls = [];
     const cands = [
       { id: 'ab:5001', src: 'airbnb', name: 'Twin Tower View 2BR', beds: P.beds, lat: 3.15, lng: 101.7, distanceKm: 0.2, rating: 4.8, reviews: 140, occ: 74 },
-      { id: 'ab:5002', src: 'airbnb', name: 'City Loft', beds: P.beds, distanceKm: 0.6, rating: 4.6, reviews: 80, occ: 61 },
+      { id: 'ab:5002', src: 'airbnb', name: 'City Loft with Twin Towers and KL Tower view, rooftop infinity pool, 5 min walk to KLCC Park', beds: P.beds, distanceKm: 0.6, rating: 4.6, reviews: 80, occ: 61 },
       { id: 'ab:5003', src: 'airbnb', name: 'Skyline Stay', beds: P.beds, distanceKm: 1.1, rating: 4.9, reviews: 33, occ: 80 },
       { id: 'gh:ChBlackNest01', src: 'google', name: 'Vortex Suites by BlackNest', distanceKm: 0.04, rating: 4.1, reviews: 300 },
       { id: 'gh:ChPnutVP6xx', src: 'google', name: 'Vortex Suites by PNUT', distanceKm: 0.05, rating: 4.3, reviews: 90 },
@@ -76,6 +76,8 @@ async function run(browser, size, tag) {
   await pg.waitForTimeout(200);
   let picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
   check(picked === 5, tag + ': search found 5 nearby rivals and preselected them (' + picked + ')');
+  const cut = await pg.$$eval('.mk-find .mk-row .grow', (xs) => xs.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
+  check(cut === 0, tag + ': listing names are shown in full (' + cut + ' cut off)');
   let txt = await pg.textContent('.mk-find .mk-body');
   check(/2 of your own listings are left out/.test(txt) && !/Kozi @ Vortex KLCC 2BR|Cosy Suite/.test(txt), tag + ': own listings (brand name, same host) are left out');
   await pg.click('[data-mk-showown]');
@@ -89,6 +91,8 @@ async function run(browser, size, tag) {
   await pg.selectOption('.mk-find [data-mk-radius]', '0.2');
   picked = await pg.$$eval('.mk-find [data-mk-pick]', (xs) => xs.filter((x) => x.checked).length);
   rows = await pg.$$eval('.mk-find .mk-row', (xs) => xs.length);
+  const label = await pg.textContent('.mk-find .mk-body');
+  check(/3 listings found within 0\.2 km/.test(label), tag + ': the count line follows the radius (0.2 km, 3 listings)');
   check(picked === 3 && rows === 3, tag + ': 0.2 km keeps the 3 rivals within about 300 m (' + picked + ' ticked, ' + rows + ' shown)');
   await pg.fill('.mk-find [data-mk-q]', 'Far Away');
   await pg.press('.mk-find [data-mk-q]', 'Enter');

@@ -195,7 +195,7 @@ function cleanSets(v) {
     const s = o.sets[k]; if (!isObj(s)) return;
     const seen = {}, listings = [];
     (Array.isArray(s.listings) ? s.listings : []).forEach((x) => { const c = cleanListing(x); if (c && !seen[c.id] && listings.length < MAX_LISTINGS) { seen[c.id] = 1; listings.push(c); } });
-    out.sets[k] = { name: clip(s.name, 160), lat: num(s.lat), lng: num(s.lng), listings, foundAt: typeof s.foundAt === 'string' ? s.foundAt : null, by: s.by || null };
+    out.sets[k] = { name: clip(s.name, 160), radiusKm: RADII.includes(num(s.radiusKm)) ? num(s.radiusKm) : null, lat: num(s.lat), lng: num(s.lng), listings, foundAt: typeof s.foundAt === 'string' ? s.foundAt : null, by: s.by || null };
   });
   const mine = cleanMine(o.mine);
   if (mine.ids.length || mine.hosts.length || mine.not.length) out.mine = mine;

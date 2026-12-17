@@ -312,3 +312,9 @@ test('same building or nearby: the unit\'s own building word in the name, or wit
   assert.equal(MK.cleanListing({ id: 'ab:1', name: 'x', ring: 'b' }).ring, 'b');
   assert.equal(MK.cleanListing({ id: 'ab:1', name: 'x', ring: 'zz' }).ring, undefined);
 });
+
+test('the chosen search radius is kept with the set', () => {
+  const sets = MK.cleanSets({ sets: { [KEY]: { name: 'x', radiusKm: 0.2, listings: [] }, 'b:BD2:1:2': { name: 'y', radiusKm: 7, listings: [] } } });
+  assert.equal(sets.sets[KEY].radiusKm, 0.2);
+  assert.equal(sets.sets['b:BD2:1:2'].radiusKm, null);
+});
