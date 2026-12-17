@@ -1372,7 +1372,7 @@
   function scopeSelect(sec, x) {
     var cur = Array.isArray(x.propertyIds) && x.propertyIds.length ? x.propertyIds[0] : '';
     return '<select class="select ga-scope" data-ga-scope="' + esc(sec + ':' + x.id) + '" aria-label="Show this in">' + '<option value="">All units</option>' +
-      D.properties.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>Only ' + esc(p.short || p.name) + '</option>'; }).join('') +
+      D.properties.filter(function (p) { return !p.archived || p.id === cur; }).map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>Only ' + esc(p.short || p.name) + '</option>'; }).join('') +
       (cur && !D.propById[cur] ? '<option value="' + esc(cur) + '" selected>Only a removed unit</option>' : '') + '</select>';
   }
   function infoTabHTML() {

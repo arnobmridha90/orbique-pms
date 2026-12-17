@@ -259,6 +259,8 @@
 
   /* ---------- the live market feed (O.market = api/_lib/shared/market.cjs) ---------- */
   var MK = O.market;
+  /* units on sale: archived ones (taken off sale) keep their history but leave Pricing */
+  function live() { return O.activeProperties(); }
   function serverMode() { return !!(O.auth && O.auth.enabled && O.auth.enabled() && O.auth.orgId && O.auth.orgId()); }
   /* finding competitors and refreshing prices spend money: the account owner and ops managers (the server checks too) */
   function canMarket() { var r = serverMode() && O.auth.role ? O.auth.role() : null; return r === 'owner' || r === 'ops'; }
@@ -364,9 +366,9 @@
     var occs = used.map(function (c) { return c.occ; }).filter(function (x) { return x != null; });
     var mOcc = occs.length ? avg(occs) / 100 : 0.65;
     var cy = city(P);
-    var group = D.properties.filter(function (q) { return city(q) === cy; });
+    var group = live().filter(function (q) { return city(q) === cy; });
     var groupName = O.tpl('{city} units', { city: cy });
-    if (group.length < 3) { group = D.properties.slice(); groupName = group.length === 1 ? O.tr('this unit') : O.tpl('all {n} units', { n: group.length }); }
+    if (group.length < 3) { group = live(); groupName = group.length === 1 ? O.tr('this unit') : O.tpl('all {n} units', { n: group.length }); }
     var hFrom = d.add(T, -90), hTo = d.add(T, -1);
     var hSold = sum(group.map(function (q) { return M.nightsSold(hFrom, hTo, { propertyId: q.id }); }));
     var hAvail = sum(group.map(function (q) { return M.availableNights(hFrom, hTo, q.id); }));
@@ -1081,7 +1083,7 @@
   }
 
   function portfolioCard(from, to, idx) {
-    var rows = D.properties.map(function (p) {
+    var rows = live().map(function (p) {
       var m = model(p.id, from, to, { idx: idx }), s = summary(m);
       return { p: p, s: s };
     });
@@ -1105,7 +1107,7 @@
       if (!canView()) { ctx.setActions(''); root.innerHTML = U.locked('Pricing', { reason: 'permission' }); return; }
       var edit = canChange(), editRules = canRules();
       /* empty workspace: nothing to price yet */
-      if (!D.properties.length) {
+      if (!live().length) {
         ctx.setActions('');
         var canAdd = O.allowed('properties') && O.can('properties.create');
         root.innerHTML = '<div class="pg-pricing"><div class="card"><div class="empty"><div class="e-icon">' + O.icon('pricing') + '</div><p style="margin:0 0 12px">Add a property to see suggested nightly prices for it.</p>' +
@@ -1114,7 +1116,7 @@
         return;
       }
       if (p0.propertyId && D.propById[p0.propertyId] && ctx.fresh) { st.pid = p0.propertyId; st.picked = {}; }
-      if (!D.propById[st.pid] || !O.inView(st.pid)) { st.pid = D.properties[0].id; st.picked = {}; }
+      if (!D.propById[st.pid] || !O.inView(st.pid) || D.propById[st.pid].archived) { var first = live().filter(function (q) { return O.inView(q.id); })[0] || live()[0]; st.pid = first.id; st.picked = {}; }
       /* the range is worked out from today on every render, so it moves with the clock */
       if (st.preset || !st.from) { var pr = U.preset(st.preset || 'next30'); st.from = pr.from; st.to = pr.to; st.preset = st.preset || 'next30'; }
       if (st.from < D.TODAY) st.from = D.TODAY;
@@ -1125,7 +1127,7 @@
       if (!(Number(D.propById[pid].base) > 0)) {
         /* a property saved without a base price: nothing to build suggestions from */
         ctx.setActions('');
-        root.innerHTML = '<div class="pg-pricing"><div class="toolbar"><select class="select pr-prop" data-prop-sel aria-label="Property">' + D.properties.map(function (q) { return '<option value="' + q.id + '"' + (q.id === pid ? ' selected' : '') + '>' + esc(q.name) + '</option>'; }).join('') + '</select></div>' +
+        root.innerHTML = '<div class="pg-pricing"><div class="toolbar"><select class="select pr-prop" data-prop-sel aria-label="Property">' + live().map(function (q) { return '<option value="' + q.id + '"' + (q.id === pid ? ' selected' : '') + '>' + esc(q.name) + '</option>'; }).join('') + '</select></div>' +
           '<div class="card"><div class="empty"><div class="e-icon">' + O.icon('pricing') + '</div><p style="margin:0 0 12px">Set a base price for ' + esc(D.propById[pid].name) + ' to get suggested prices.</p>' + (O.allowed('properties') ? '<button type="button" class="btn btn-primary" data-go-props>Open properties</button>' : '') + '</div></div></div>';
         O.$('[data-prop-sel]', root).onchange = function (e) { st.pid = e.target.value; st.picked = {}; ctx.rerender(); };
         var gp = O.$('[data-go-props]', root); if (gp) gp.onclick = function () { O.go('properties', { propertyId: pid }); };
@@ -1142,7 +1144,7 @@
       var P = m.P;
 
       root.innerHTML = '<div class="pg-pricing">' +
-        '<div class="toolbar"><select class="select pr-prop' + (O.allowed('planner') ? ' pr-prop-p' : '') + '" data-prop-sel aria-label="Property">' + D.properties.map(function (q) { return '<option value="' + q.id + '"' + (q.id === pid ? ' selected' : '') + '>' + esc(q.name) + '</option>'; }).join('') + '</select>' +
+        '<div class="toolbar"><select class="select pr-prop' + (O.allowed('planner') ? ' pr-prop-p' : '') + '" data-prop-sel aria-label="Property">' + live().map(function (q) { return '<option value="' + q.id + '"' + (q.id === pid ? ' selected' : '') + '>' + esc(q.name) + '</option>'; }).join('') + '</select>' +
         /* the Profit planner for this unit, beside the unit select in the page's own toolbar (the top bar keeps to its two
            buttons); right after the select in the markup, so the keyboard reaches it in the order it shows */
         (O.allowed('planner') ? '<button type="button" class="btn btn-ghost btn-sm pr-plan" data-pr-plan aria-label="Profit Planner" title="Work out the prices that cover your costs and reach your profit target">' + O.icon('planner') + '<span class="pr-plan-l">Profit Planner</span></button>' : '') +
@@ -1291,11 +1293,11 @@
         }
         if (t.matches('[data-rules-copy]')) {
           if (!editRules) { U.toast(WHY_RULES, 'bad'); return; }
-          var others = D.properties.length - 1;
+          var others = live().filter(function (q) { return q.id !== pid; }).length;
           if (!others) { U.toast('There are no other properties to copy the rules to'); return; }
           U.confirm('Copy the percentages and the auto-apply setting from ' + P.short + ' to the other ' + fmt.plural(others, 'property', 'properties') + '? Base, minimum and maximum prices stay as they are for each property.', 'Copy rules').then(function (ok) {
             if (!ok) return;
-            D.properties.forEach(function (q) { if (q.id === pid) return; var r = ownRules(q.id); ['compWeight', 'weekendPct', 'orphanPct', 'lastMinPct', 'lastMinDays', 'weeklyPct', 'monthlyPct', 'auto'].forEach(function (k) { r[k] = m.R[k]; }); });
+            live().forEach(function (q) { if (q.id === pid) return; var r = ownRules(q.id); ['compWeight', 'weekendPct', 'orphanPct', 'lastMinPct', 'lastMinDays', 'weeklyPct', 'monthlyPct', 'auto'].forEach(function (k) { r[k] = m.R[k]; }); });
             audit('Copied the pricing rules from ' + P.name + ' to the other ' + fmt.plural(others, 'property', 'properties'));
             U.toast('Rules copied to the other ' + fmt.plural(others, 'property', 'properties')); O.emit('data', { type: 'pricing-rules' });
           });

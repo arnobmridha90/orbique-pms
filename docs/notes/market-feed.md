@@ -64,3 +64,6 @@ Example: 15 Airbnb + 15 Google listings, refreshed every 3 days (10 fetches a mo
   `MARKET.idKey`, and saves compSets (the "Mine" marks too). The finder does the same, free, on any search.
 - A rates call that answers 404 marks the listing in `marketPrices.gone` (refunded, its old prices dropped, left out of
   the averages, shown as Offline) and it is not asked for again for 7 days, even by Refresh prices.
+- Google Hotels calendar: DataForSEO returns it at `result[0].prices.prices_by_dates` (each `{price, currency,
+  check_in_date}`). The first reader looked at `result[0].prices_by_dates`, so every Google listing was stored with no
+  prices. A fetch with no prices is now a failure (retried after 6 hours, never shared), and an entry stored empty is due again.

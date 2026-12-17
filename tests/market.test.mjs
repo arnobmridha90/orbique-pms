@@ -92,7 +92,7 @@ function fakeFetch(log, opts = {}) {
     if (url.endsWith('/hotel_info/live/advanced')) {
       const task = JSON.parse(init.body)[0];
       assert.equal(task.load_prices_by_dates, true);
-      return json(200, { tasks: [{ status_code: 20000, cost: 0.008, result: [{ prices_by_dates: [1, 2, 3].map((i) => ({ price: 250 + i, currency: 'MYR', check_in_date: MK.addDays(TODAY, i) + ' 00:00:00 +00:00' })) }] }] });
+      return json(200, { tasks: [{ status_code: 20000, cost: 0.008, result: [opts.googleEmpty ? { prices: { price: null, currency: 'MYR' } } : { prices: { price: 249, currency: 'MYR', prices_by_dates: [1, 2, 3].map((i) => ({ price: 250 + i, currency: 'MYR', check_in_date: MK.addDays(TODAY, i) + ' 12:00:00 +00:00' })) } }] }] });
     }
     return json(404, {});
   };
@@ -405,4 +405,23 @@ test('ids saved rounded by the old reader are put right by one comparables searc
   log.length = 0;
   await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3600000, g: { fetch: bigFetch(log) } });
   assert.ok(!log.some((u) => u.includes('comparables')));
+});
+
+test('Google Hotels with no dated prices: not stored as fetched, retried in a few hours; an empty old entry is due again', async () => {
+  const state = { records: { properties: UNITS, buildings: BUILDINGS }, blobs: { compSets: setsWith([GH('ChEmpty0001')]), marketPrices: { v: { l: { 'gh:ChOld00001': { at: new Date(NOW - 3600000).toISOString(), src: 'google', cur: 'MYR', from: TODAY, p: [] } } } } } };
+  const log = [];
+  const out = await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW, deadline: Date.now() + 30000, g: { fetch: fakeFetch(log, { googleEmpty: true }) } });
+  assert.equal(out.fetched, 0);
+  assert.equal(out.failed, 1);
+  const mp = state.blobs.marketPrices.v;
+  assert.equal(mp.l['gh:ChEmpty0001'], undefined);
+  assert.match(mp.errors[0].msg, /no prices/);
+  assert.equal(mp.usage.calls, 1); // worked: one paid call ($0.008), counted once
+  assert.equal(Object.keys(state.cache || {}).length, 0); // nothing empty shared with other subscribers
+  // an entry stored empty by the old reader is fetched again now, not in 3 days
+  state.blobs.compSets = setsWith([GH('ChOld00001')]);
+  log.length = 0;
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 60000, deadline: Date.now() + 30000, g: { fetch: fakeFetch(log) } });
+  assert.ok(log.some((u) => u.endsWith('/hotel_info/live/advanced')));
+  assert.equal(MK.priceOn(state.blobs.marketPrices.v.l['gh:ChOld00001'], MK.addDays(TODAY, 1)), 251);
 });
