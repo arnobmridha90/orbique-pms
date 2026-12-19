@@ -2,6 +2,9 @@
    codes, brand names, technical words, and words that only go into messages and documents for guests (which keep the
    operator's wording). They are shown as they are in every language. */
 O.I18N_IGNORE = [
+  /* CSS selectors (app/core.js, O.ui.fitTables) */
+  "thead th",
+  "tbody tr, tfoot tr",
   /* a CSS selector (app/pages/dashboard.js, drag to reorder) */
   "button, a, select, input, textarea, label",
   "Utilities",

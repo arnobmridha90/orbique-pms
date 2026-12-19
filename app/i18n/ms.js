@@ -2207,6 +2207,8 @@ O.I18N.ms = {
 "{from} to {to}": "{from} hingga {to}",
 "Cash flow by month": "Aliran tunai bulanan",
 "{month} is month to date (1 to {n})": "{month} setakat ini (1 hingga {n})",
+"includes nights booked ahead": "termasuk malam yang ditempah awal",
+"includes nights booked ahead, up to the end of the month": "termasuk malam yang ditempah awal, hingga hujung bulan",
 "Month": "Bulan",
 "Fees": "Yuran",
 "Profit": "Untung",

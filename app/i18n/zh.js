@@ -2207,6 +2207,8 @@ O.I18N.zh = {
 "{from} to {to}": "{from} 至 {to}",
 "Cash flow by month": "每月現金流量",
 "{month} is month to date (1 to {n})": "{month}為本月至今（1 至 {n} 日）",
+"includes nights booked ahead": "含已預訂的未來晚數",
+"includes nights booked ahead, up to the end of the month": "含已預訂的未來晚數，至月底",
 "Month": "月份",
 "Fees": "費用",
 "Profit": "利潤",
