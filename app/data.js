@@ -900,7 +900,9 @@
       if (pid && !list.length) return O.d.diff(from, to) + 1 - M.blockedNights(from, to, pid);
       var days = list.reduce(function (s, p) {
         if (!pid && p.archived && !O.data.bookings.some(function (b) { return b.propertyId === p.id && live(b); })) return s; /* archived and never sold: never counted */
-        var a = p.createdAt && String(p.createdAt).slice(0, 10) > from ? String(p.createdAt).slice(0, 10) : from;
+        var start = p.createdAt ? String(p.createdAt).slice(0, 10) : null;
+        if (start && start > from) O.data.bookings.forEach(function (b) { if (b.propertyId === p.id && live(b) && b.checkIn < start) start = b.checkIn; }); /* stays entered from before the unit was added count as open nights, so occupancy never tops 100% */
+        var a = start && start > from ? start : from;
         var z = p.archived && p.archivedAt && O.d.add(String(p.archivedAt).slice(0, 10), -1) < to ? O.d.add(String(p.archivedAt).slice(0, 10), -1) : to;
         return s + (a > z ? 0 : O.d.diff(a, z) + 1);
       }, 0);

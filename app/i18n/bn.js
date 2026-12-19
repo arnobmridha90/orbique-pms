@@ -2207,6 +2207,8 @@ O.I18N.bn = {
 "{from} to {to}": "{from} থেকে {to}",
 "Cash flow by month": "মাস অনুযায়ী নগদ প্রবাহ",
 "{month} is month to date (1 to {n})": "{month} মাসের এ পর্যন্ত (1 থেকে {n})",
+"includes nights booked ahead": "আগাম বুক করা রাতসহ",
+"includes nights booked ahead, up to the end of the month": "মাসের শেষ পর্যন্ত আগাম বুক করা রাতসহ",
 "Month": "মাস",
 "Fees": "ফি",
 "Profit": "লাভ",

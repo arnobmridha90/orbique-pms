@@ -539,6 +539,17 @@
     return '<span class="delta ' + (flat ? 'flat' : good ? 'good' : 'bad') + '">' + (c > 0 ? '▲ ' : c < 0 ? '▼ ' : '') + O.fmt.changeText(c, opts.dp).replace(/^[+−]/, '') + (opts.suffix ? ' ' + O.esc(opts.suffix) : '') + '</span>';
   };
   /* U.empty(message, icon, actionHTML) — actionHTML is an optional button the page wires up */
+  /* tables marked .fit: on a phone each row becomes a small block of "label  value" lines (core.css), so no column runs off the screen.
+     This copies each column heading onto its cells as data-label. Call it after the table is in the page. */
+  U.fitTables = function (root) {
+    (root || document).querySelectorAll('table.fit').forEach(function (t) {
+      var heads = Array.prototype.map.call(t.querySelectorAll('thead th'), function (th) { var c = th.cloneNode(true); c.querySelectorAll('.ar').forEach(function (x) { x.remove(); }); var x = (c.getAttribute('title') || c.textContent || '').trim(); return O.tr ? O.tr(x) : x; }); /* translated here: the page-wide translator does not read data-label */
+      t.querySelectorAll('tbody tr, tfoot tr').forEach(function (tr) {
+        var i = 0;
+        Array.prototype.forEach.call(tr.children, function (td) { if (!td.hasAttribute('data-label') && heads[i]) td.setAttribute('data-label', heads[i]); i += td.colSpan || 1; });
+      });
+    });
+  };
   U.empty = function (msg, icon, action) { return '<div class="empty"><div class="e-icon">' + (icon || '∅') + '</div>' + O.esc(msg) + (action ? '<div>' + action + '</div>' : '') + '</div>'; };
   /* guest contact details for people without bookings.contacts: +60 ••• ••10, s•••@mail.com */
   O.maskPhone = function (ph) { ph = String(ph || ''); if (!ph) return ''; var digits = ph.replace(/\D/g, ''); return (ph.charAt(0) === '+' ? '+' + digits.slice(0, 2) + ' ' : '') + '••• ••' + digits.slice(-2); };
@@ -900,8 +911,9 @@
   }
   function placeTip(tip, el, x, y) {
     tip.style.display = 'block';
+    tip.style.maxWidth = Math.max(160, el.clientWidth) + 'px'; /* never wider than the chart, so it stays on a phone screen */
     var w = tip.offsetWidth, W = el.clientWidth;
-    var left = x + 14; if (left + w > W) left = x - w - 14; if (left < 0) left = 0;
+    var left = x + 14; if (left + w > W) left = x - w - 14; if (left < 0) left = Math.max(0, Math.min(x - w / 2, W - w));
     tip.style.left = left + 'px'; tip.style.top = Math.max(0, y - 10) + 'px';
   }
   /* line chart. o = {labels, series:[{name, values, tone, dash, width}], height, yFormat, xFormat(label,i), xTicks, band:{lo,hi,name}, area, yMin, yMaxHint, directLabels, tipTitle(i), markers} */

@@ -52,7 +52,7 @@
     '.pg-financials .fin-cap .cc-dot{width:10px;height:10px;border-radius:3px;background:var(--accent);flex-shrink:0;margin-top:4px;}',
     '.pg-financials .fin-empty{text-align:center;padding:8px 16px 26px;}',
     '.pg-financials .pl td.neg{color:var(--text-2);}',
-    '.pg-financials .pl .prev{color:var(--muted);}',
+    '.pg-financials .pl .prev{color:var(--muted);} .pg-financials .pl .pl-dm{display:none;}',
     '.pg-financials .chart-legend{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;}',
     '.pg-financials .mon td, .pg-financials .mon th{padding:6px 7px;font-size:12px;}',
     '.pg-financials .mon th:last-child, .pg-financials .mon td:last-child{padding-right:16px;}',
@@ -76,6 +76,7 @@
     '.pg-financials .tt .k{font-size:11px;font-weight:700;color:var(--muted);} .pg-financials .tt .v{font-family:var(--font-head);font-weight:800;font-size:18px;margin-top:2px;font-variant-numeric:tabular-nums;}',
     '.pg-financials .ppl tr.click:hover td{background:var(--surface-2);}',
     '.pg-financials td.num{white-space:nowrap;} .pg-financials .ppl td.small{min-width:180px;}',
+    '@media (max-width:560px){.pg-financials .mon tr.cur{background:var(--brand-soft-2);} .pg-financials .mon tr.cur td{background:none;} .pg-financials .share{min-width:0;flex:0 1 160px;} .pg-financials .pl td, .pg-financials .pl th{padding:6px 5px;font-size:12px;} .pg-financials .pl th:first-child, .pg-financials .pl td:first-child{padding-left:12px;} .pg-financials .pl th:last-child, .pg-financials .pl td:last-child{padding-right:12px;} .pg-financials .pl tr.sub td:first-child{padding-left:20px;} .pg-financials .pl th{white-space:normal;} .pg-financials .pl .hm{display:none;} .pg-financials .pl .pl-dm{display:block;margin-top:2px;} .pg-financials .pl .delta{font-size:11px;padding:1px 4px;}}',
     '@media (max-width:1180px){.pg-financials .fin-main{grid-template-columns:minmax(0,1fr);}}',
     '@media (max-width:760px){ .pg-financials .btn, .pg-financials .chip, .pg-financials .select, .pg-financials .input, .pg-financials .dr-btn, .pg-financials .seg button{min-height:40px;} .pg-financials .search{height:40px;} .pg-financials .switch::before{content:"";position:absolute;inset:-10px -4px;} .pg-financials .ppl tr.click td{padding-top:11px;padding-bottom:11px;}}',
     '@media (max-width:560px){.pg-financials .pft .hm, .pg-financials .pft .mbar{display:none;} .pg-financials .pft td, .pg-financials .pft th{padding-left:5px;padding-right:5px;font-size:12px;} .pg-financials .pft td:first-child, .pg-financials .pft th:first-child{padding-left:12px;} .pg-financials .pft td:last-child, .pg-financials .pft th:last-child{padding-right:12px;} .pg-financials .pft .pn{min-width:0;} .pg-financials .pn small{display:none;} .pg-financials .pn{white-space:normal;min-width:140px;} .pg-financials .tt{grid-template-columns:minmax(0,1fr) minmax(0,1fr);} .pg-financials .fin-bar .dr, .pg-financials .fin-bar .dr-btn{max-width:100%;} .pg-financials .fin-bar .dr-btn{overflow:hidden;}}'
@@ -129,15 +130,16 @@
     o.cash = o.net - o.capTotal;                      /* what is left after capital purchases */
     return o;
   }
-  function months() {
-    var out = [], m = firstMonth();
-    while (m <= D.TODAY) {
-      var to = d.monthEnd(m) < D.TODAY ? d.monthEnd(m) : D.TODAY, p = pnl(m, to);
-      out.push({ from: m, to: to, label: d.monthName(m) + (m.slice(0, 4) !== D.TODAY.slice(0, 4) ? ' ' + m.slice(0, 4) : '') + (to !== d.monthEnd(m) ? ' (1–' + d.day(to) + ')' : ''), short: d.monthName(m) + (m.slice(0, 4) !== D.TODAY.slice(0, 4) ? ' ’' + m.slice(2, 4) : ''), p: p, partial: to !== d.monthEnd(m) });
+  function months(r) { /* up to today; when the chosen dates run past today, up to the end of their last month, whole months, so the table agrees with the cards */
+    var out = [], m = firstMonth(), ahead = !!(r && r.to > D.TODAY), last = ahead ? d.monthEnd(r.to) : D.TODAY;
+    while (m <= last) {
+      var to = ahead || d.monthEnd(m) < D.TODAY ? d.monthEnd(m) : D.TODAY, p = pnl(m, to), fut = to > D.TODAY;
+      out.push({ from: m, to: to, label: d.monthName(m) + (m.slice(0, 4) !== D.TODAY.slice(0, 4) ? ' ' + m.slice(0, 4) : '') + (to !== d.monthEnd(m) ? ' (1–' + d.day(to) + ')' : '') + (fut ? ' (' + O.t('includes nights booked ahead') + ')' : ''), short: d.monthName(m) + (m.slice(0, 4) !== D.TODAY.slice(0, 4) ? ' ’' + m.slice(2, 4) : ''), p: p, partial: to !== d.monthEnd(m), ahead: fut });
       m = d.addMonths(m, 1);
     }
     return out;
   }
+  function mark(m) { return m.partial ? '*' : m.ahead ? '†' : ''; }
   function money(n) { return fmt.money(Math.round(n)); }
   function occAll(r) { /* several currencies: the view currency's units only */
     if (!O.multiCur()) return M.occupancy(r.from, r.to);
@@ -175,12 +177,14 @@
   function pnlCard(a, b, r, c) {
     var rows = pnlRows(a, b);
     return '<div class="card"><div class="card-head"><div><h3>Profit and loss</h3><div class="sub">' + esc(O.tpl('{a} vs {b}', { a: U.rangeLabel(r.from, r.to), b: U.rangeLabel(c.from, c.to) })) + '</div></div></div>' +
-      '<div class="table-wrap"><table class="table pl"><thead><tr><th>Line</th><th class="num">This period</th><th class="num">Comparison</th><th class="num">Change</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="table pl"><thead><tr><th>Line</th><th class="num">This period</th><th class="num">Comparison</th><th class="num hm">Change</th></tr></thead><tbody>' +
       rows.map(function (x) {
         if (x[3].indexOf('sec') === 0) return '<tr class="' + x[3] + '"><td colspan="4">' + esc(x[0]) + '</td></tr>';
-        if (x[3] === 'pct') return '<tr><td>' + esc(x[0]) + '</td><td class="num b">' + pctTxt(x[1]) + '</td><td class="num prev">' + pctTxt(x[2]) + '</td><td class="num">' + (x[1] != null && x[2] != null ? '<span class="delta ' + (x[1] >= x[2] ? 'good' : 'bad') + '">' + (x[1] >= x[2] ? '▲ ' : '▼ ') + Math.abs((x[1] - x[2]) * 100).toFixed(1) + ' pts</span>' : '–') + '</td></tr>';
+        var dh = x[3] === 'pct' ? (x[1] != null && x[2] != null ? '<span class="delta ' + (x[1] >= x[2] ? 'good' : 'bad') + '">' + (x[1] >= x[2] ? '▲ ' : '▼ ') + Math.abs((x[1] - x[2]) * 100).toFixed(1) + ' pts</span>' : '–') : deltaCell(Math.abs(x[1]), Math.abs(x[2]), !!x[4]);
+        var dm = '<div class="pl-dm">' + dh + '</div>'; /* on a phone the change sits under the comparison, so the table needs three columns, not four */
+        if (x[3] === 'pct') return '<tr><td>' + esc(x[0]) + '</td><td class="num b">' + pctTxt(x[1]) + '</td><td class="num prev">' + pctTxt(x[2]) + dm + '</td><td class="num hm">' + dh + '</td></tr>';
         var cur = x[1], prev = x[2];
-        return '<tr class="' + x[3] + '"><td>' + esc(x[0]) + '</td><td class="num' + (cur < 0 ? ' neg' : '') + '">' + (cur < 0 ? neg(-cur) : money(cur)) + '</td><td class="num prev">' + (prev < 0 ? neg(-prev) : money(prev)) + '</td><td class="num">' + deltaCell(Math.abs(cur), Math.abs(prev), !!x[4]) + '</td></tr>';
+        return '<tr class="' + x[3] + '"><td>' + esc(x[0]) + '</td><td class="num' + (cur < 0 ? ' neg' : '') + '">' + (cur < 0 ? neg(-cur) : money(cur)) + '</td><td class="num prev">' + (prev < 0 ? neg(-prev) : money(prev)) + dm + '</td><td class="num hm">' + dh + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div class="card-foot"><div class="fin-cap"><span class="cc-dot" aria-hidden="true"></span><span>' + CAP_HELP + '</span></div><div style="margin-top:6px">Revenue counts the nights stayed in the period (accommodation and cleaning, excluding tourism tax). Expenses count by the date paid; rejected claims are left out.</div></div></div>';
   }
@@ -192,13 +196,13 @@
   function signed(n) { return n < 0 ? neg(-n) : money(n); }
   function chartCard(ms, r) {
     var z = ms[ms.length - 1];
-    return '<div class="card"><div class="card-head"><div><h3>Cash flow by month</h3><div class="sub">' + esc(monthSpan(ms)) + (z.partial ? ' · * ' + esc(O.tpl('{month} is month to date (1 to {n})', { month: d.monthName(z.from), n: d.day(z.to) })) : '') + '</div></div></div><div class="card-body">' +
+    return '<div class="card"><div class="card-head"><div><h3>Cash flow by month</h3><div class="sub">' + esc(monthSpan(ms)) + (z.partial ? ' · * ' + esc(O.tpl('{month} is month to date (1 to {n})', { month: d.monthName(z.from), n: d.day(z.to) })) : '') + (ms.some(function (m) { return m.ahead; }) ? ' · † ' + esc(O.t('includes nights booked ahead, up to the end of the month')) : '') + '</div></div></div><div class="card-body">' +
       '<div class="chart-legend">' + O.chart.legend([{ name: 'Revenue', tone: 'brand', square: true }, { name: 'Platform fees', tone: 'prev2', square: true }, { name: 'Operating expenses', tone: 'prev1', square: true }, { name: 'Capital spending', tone: 'accent', square: true }]) + '</div>' +
       '<div class="fin-chart"></div></div>' +
-      '<div class="table-wrap"><table class="table mon"><thead><tr><th>Month</th><th class="num">Revenue</th><th class="num">Fees</th><th class="num">Operating</th><th class="num" title="Operating profit">Profit</th><th class="num">Capital</th><th class="num">Net cash</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="table mon fit"><thead><tr><th>Month</th><th class="num">Revenue</th><th class="num">Fees</th><th class="num" title="Operating expenses">Operating</th><th class="num" title="Operating profit">Profit</th><th class="num" title="Capital spending">Capital</th><th class="num">Net cash</th></tr></thead><tbody>' +
       ms.map(function (m) {
         var on = m.from <= r.to && m.to >= r.from;
-        return '<tr class="' + (on ? 'cur' : '') + '"><td class="nowrap"' + (m.partial ? ' title="' + esc(m.label) + '"' : '') + '>' + esc(m.short + (m.partial ? '*' : '')) + '</td><td class="num">' + money(m.p.revenue) + '</td><td class="num">' + neg(m.p.feeTotal) + '</td><td class="num">' + neg(m.p.expTotal) + '</td><td class="num b' + (m.p.net < 0 ? ' m-neg' : '') + '">' + signed(m.p.net) + '</td><td class="num">' + neg(m.p.capTotal) + '</td><td class="num b' + (m.p.cash < 0 ? ' m-neg' : '') + '">' + signed(m.p.cash) + '</td></tr>';
+        return '<tr class="' + (on ? 'cur' : '') + '"><td class="nowrap"' + (m.partial || m.ahead ? ' title="' + esc(m.label) + '"' : '') + '>' + esc(m.short + mark(m)) + '</td><td class="num">' + money(m.p.revenue) + '</td><td class="num">' + neg(m.p.feeTotal) + '</td><td class="num">' + neg(m.p.expTotal) + '</td><td class="num b' + (m.p.net < 0 ? ' m-neg' : '') + '">' + signed(m.p.net) + '</td><td class="num">' + neg(m.p.capTotal) + '</td><td class="num b' + (m.p.cash < 0 ? ' m-neg' : '') + '">' + signed(m.p.cash) + '</td></tr>';
       }).join('') + '</tbody></table></div>' +
       '<div class="card-foot">Profit is operating profit. Net cash is operating profit minus capital spending: capital purchases lower the cash for the month but not the profit.</div></div>';
   }
@@ -230,7 +234,7 @@
     var maxM = Math.max.apply(null, pr.rows.map(function (x) { return x.margin || 0; }).concat([0.01]));
     function th(key, label, num) { var on = st.psort === key; return '<th class="sortable' + (num ? ' num' : '') + (on ? ' sorted' : '') + '" data-sort="' + key + '" aria-sort="' + (on ? (st.pdir > 0 ? 'ascending' : 'descending') : 'none') + '">' + label + (on ? '<span class="ar">' + (st.pdir > 0 ? '▲' : '▼') + '</span>' : '') + '</th>'; }
     return '<div class="card"><div class="card-head"><div><h3>By property</h3><div class="sub">' + esc(U.rangeLabel(r.from, r.to)) + ' · select a column to sort</div></div></div>' +
-      '<div class="table-wrap"><table class="table bp"><thead><tr>' + th('name', 'Property') + th('nights', 'Nights', 1) + th('occ', 'Occupancy', 1) + th('revenue', 'Revenue', 1) + th('fees', 'Platform fees', 1) + th('exp', 'Operating expenses', 1) + th('net', 'Operating profit', 1) + th('margin', 'Margin', 1) + th('cap', 'Capital', 1) + '</tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="table bp fit sorts"><thead><tr>' + th('name', 'Property') + th('nights', 'Nights', 1) + th('occ', 'Occupancy', 1) + th('revenue', 'Revenue', 1) + th('fees', 'Platform fees', 1) + th('exp', 'Operating expenses', 1) + th('net', 'Operating profit', 1) + th('margin', 'Margin', 1) + th('cap', 'Capital', 1) + '</tr></thead><tbody>' +
       all.map(function (x) {
         return '<tr><td><div class="pn">' + (x.id ? '<span class="prop-dot" style="background:' + U.propColor(x.id) + '"></span>' : '<span class="prop-dot" style="background:var(--border-strong)"></span>') + '<span>' + esc(x.name) + '<small>' + esc(x.area) + '</small></span></div></td>' +
           '<td class="num">' + (x.id ? fmt.num(x.nights) : '–') + '</td><td class="num">' + (x.occ == null ? '–' : fmt.pct(x.occ)) + '</td><td class="num">' + (x.id ? money(x.revenue) : '–') + '</td><td class="num">' + (x.id ? neg(x.fees) : '–') + '</td><td class="num">' + neg(x.exp) + '</td>' +
@@ -297,7 +301,7 @@
   function peopleCard(r) {
     var rows = peopleRows(r);
     return '<div class="card"><div class="card-head"><div><h3>Spending by person</h3><div class="sub">Everyone who spent money in ' + esc(U.rangeLabel(r.from, r.to)) + ', including the account owner. Totals include capital purchases. Select a person to see their expenses.</div></div></div>' +
-      '<div class="table-wrap"><table class="table ppl"><thead><tr><th>Person</th><th class="num">Total</th><th class="num">Expenses</th><th>Share</th><th>Top types</th><th class="num">Paid personally</th><th>Claims open now</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="table ppl fit"><thead><tr><th>Person</th><th class="num">Total</th><th class="num">Expenses</th><th>Share</th><th>Top types</th><th class="num">Paid personally</th><th>Claims open now</th></tr></thead><tbody>' +
       rows.map(function (x) {
         return '<tr class="click" data-person="' + x.s.id + '" tabindex="0"><td><div class="pn">' + U.avatar(x.s.name, 'sm') + '<span>' + esc(x.s.name) + '<small>' + esc(x.s.roleLabel) + '</small></span></div></td>' +
           '<td class="num b">' + money(x.total) + (x.cap ? '<div class="small muted" style="font-weight:500">' + esc(O.tpl('{amount} capital', { amount: money(x.cap) })) + '</div>' : '') + '</td><td class="num">' + x.n + '</td>' +
@@ -327,7 +331,7 @@
     out.push([], ['BY PROPERTY'], ['Property', 'Nights', 'Occupancy', 'Revenue (' + C + ')', 'Platform fees (' + C + ')', 'Operating expenses (' + C + ')', 'Operating profit (' + C + ')', 'Margin', 'Capital spending (' + C + ')']);
     var pr = propRows(r); pr.rows.concat([pr.general]).forEach(function (x) { out.push([x.name, x.nights, x.occ == null ? '' : fmt.pct(x.occ), x.revenue.toFixed(2), x.fees.toFixed(2), x.exp.toFixed(2), x.net.toFixed(2), pctTxt(x.margin), x.cap.toFixed(2)]); });
     out.push([], ['CASH FLOW BY MONTH'], ['Month', 'Revenue (' + C + ')', 'Platform fees (' + C + ')', 'Operating expenses (' + C + ')', 'Operating profit (' + C + ')', 'Capital spending (' + C + ')', 'Net cash (' + C + ')']);
-    months().forEach(function (m) { out.push([m.label, m.p.revenue.toFixed(2), m.p.feeTotal.toFixed(2), m.p.expTotal.toFixed(2), m.p.net.toFixed(2), m.p.capTotal.toFixed(2), m.p.cash.toFixed(2)]); });
+    months(r).forEach(function (m) { out.push([m.label, m.p.revenue.toFixed(2), m.p.feeTotal.toFixed(2), m.p.expTotal.toFixed(2), m.p.net.toFixed(2), m.p.capTotal.toFixed(2), m.p.cash.toFixed(2)]); });
     out.push([], ['SPENDING BY PERSON (operating and capital)'], ['Person', 'Role', 'Total (' + C + ')', 'Of which capital (' + C + ')', 'Expenses', 'Share', 'Top types', 'Paid personally (' + C + ')', 'Claims to approve now', 'Approved, to pay back (' + C + ')']);
     peopleRows(r).forEach(function (x) { out.push([x.s.name, x.s.roleLabel, x.total.toFixed(2), x.cap.toFixed(2), x.n, fmt.pct(x.share), x.top.join('; '), x.claimed.toFixed(2), x.pend.length, sum(x.appr).toFixed(2)]); });
     O.downloadCSV('Financials-' + r.from + '-to-' + r.to + '.csv', out);
@@ -387,7 +391,7 @@
         O.$('.pg-financials', root).addEventListener('click', function (e) { var g = e.target.closest('[data-go]'); if (g) O.go(g.dataset.go); });
         return;
       }
-      var r = range(), c = cmpRange(r), a = pnl(r.from, r.to), b = pnl(c.from, c.to), ms = months();
+      var r = range(), c = cmpRange(r), a = pnl(r.from, r.to), b = pnl(c.from, c.to), ms = months(r);
       var span = monthSpan(ms);
       function perDay(k) { return ms.map(function (m) { return m.p[k] / (d.diff(m.from, m.to) + 1); }); }
       var vs = '<span class="lg">' + esc(O.tpl('vs {x}', { x: U.rangeLabel(c.from, c.to) })) + '</span><span class="sm">' + esc(O.tpl('vs {x}', { x: c.from === c.to ? d.fmt(c.from) : d.fmtRange(c.from, c.to) })) + '</span>';
@@ -405,13 +409,14 @@
         '<div class="fin-main"><div class="fin-col">' + chartCard(ms, r) + (D.properties.some(function (p) { return O.inCur(p) && O.tourismTaxApplies(p); }) ? taxCard(a, r) : '') + '</div><div class="fin-col">' + pnlCard(a, b, r, c) + '</div></div>' +
         platCard(r, c) + peopleCard(r) + propCard(r) + '</div>';
 
+      U.fitTables(root);
       O.curSwitchWire(root);
       U.mount(root, 'range', U.dateRange({
         preset: st.preset, from: st.from, to: st.to, presets: PRESETS,
         onChange: function (x) { st.preset = x.preset; st.from = x.from; st.to = x.to; ctx.rerender(); }
       }));
       O.chart.bars(O.$('.fin-chart', root), {
-        labels: ms.map(function (m) { return m.short + (m.partial ? '*' : ''); }), height: 230,
+        labels: ms.map(function (m) { return m.short + mark(m); }), height: 230,
         series: [{ name: 'Revenue', tone: 'brand', values: ms.map(function (m) { return Math.round(m.p.revenue); }) },
           { name: 'Platform fees', tone: 'prev2', values: ms.map(function (m) { return Math.round(m.p.feeTotal); }) },
           { name: 'Operating expenses', tone: 'prev1', values: ms.map(function (m) { return Math.round(m.p.expTotal); }) },
