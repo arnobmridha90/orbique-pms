@@ -102,7 +102,7 @@
       if (txt.length > 140) txt = txt.slice(0, 139) + '…';
       var unit = b && D.propById[b.propertyId] ? D.propById[b.propertyId].short : '';
       O.alertLog.add({ key: 'msg:' + id + ':' + (m.xid || m.id || x.i), type: 'message', k: n > 1 ? '{n} new messages from {guest}' : 'New message from {guest}', v: { guest: name, n: n },
-        s: (unit ? unit + ' · ' : '') + txt, go: c.bookingId ? ['inbox', { bookingId: c.bookingId }] : ['inbox'], toast: true });
+        s: (unit ? unit + ' · ' : '') + txt, go: c.bookingId ? ['inbox', { bookingId: c.bookingId }] : ['inbox', { convId: c.id }], toast: true });
     });
   }
   O.on('remote-rows', function (rows) {
@@ -622,7 +622,21 @@
   function updName(c) { return (c.contact && c.contact.name) || c.em || 'Email'; }
 
   function prop(id) { return D.propById[id] || { id: id, name: 'Removed property', short: 'Removed property', wifi: ['', ''], parking: '' }; }
-  function bk(c) { return D.booking(c.bookingId); }
+  /* a guest chat no booking matched yet: a booking-site enquiry before the guest books, or a number that matches no stay.
+     It is listed with the other guest chats and can be answered (on the site's chat, or WhatsApp); bk(c) gives it a
+     stand-in with loose: true and no unit or dates, so the chat view works without a booking. */
+  function isLoose(c) { return !!c && !c.bookingId && !c.kind && Array.isArray(c.messages) && c.messages.length > 0; }
+  function looseName(c) {
+    var n = String((c.contact && c.contact.name) || '').trim();
+    if (!n || /^Guest from (the booking site|Airbnb|Booking\.com|Expedia)$/.test(n)) return c.ota ? O.tpl('Guest on {site}', { site: c.ota }) : c.cx ? O.tr('Booking-site guest') : n || O.tr('Guest');
+    return n;
+  }
+  function looseBk(c) {
+    var ch = /airbnb/i.test(c.ota || '') ? 'airbnb' : /booking/i.test(c.ota || '') ? 'booking' : /expedia/i.test(c.ota || '') ? 'expedia' : null;
+    return { id: '', loose: true, guest: { name: looseName(c), phone: (c.contact && c.contact.phone) || '' }, propertyId: '', status: 'enquiry', checkIn: '', checkOut: '', channel: ch, nights: 0, guests: 0 };
+  }
+  function bk(c) { return c.bookingId ? D.booking(c.bookingId) : isLoose(c) ? looseBk(c) : null; }
+  function realBk(c) { var b = bk(c); return b && !b.loose ? b : null; }
   /* Staff Access */
   function canSend() { return O.can('inbox.send'); }
   function canNote() { return O.can('inbox.notes'); }
@@ -639,8 +653,8 @@
   /* door codes already sent in a chat stay hidden from people without door-code access */
   function codeSafe(c, text) {
     var raw = String(text || ''), b = bk(c);
-    if (!canCodes() && b) [b.doorCode, O.guestmsg.doorCodeOf(b, D.propById[b.propertyId])].forEach(function (dc) { if (dc != null && String(dc).length >= 3) raw = raw.split(String(dc)).join('••••'); });
-    if (!canCodes() && b && O.greet) O.greet.secretsFor(b).forEach(function (v) { raw = raw.split(v).join('••••'); }); /* private greeting fields (pages/greetings.js) */
+    if (!canCodes() && b && !b.loose) [b.doorCode, O.guestmsg.doorCodeOf(b, D.propById[b.propertyId])].forEach(function (dc) { if (dc != null && String(dc).length >= 3) raw = raw.split(String(dc)).join('••••'); });
+    if (!canCodes() && b && !b.loose && O.greet) O.greet.secretsFor(b).forEach(function (v) { raw = raw.split(v).join('••••'); }); /* private greeting fields (pages/greetings.js) */
     return raw;
   }
   function phoneOf(b) { return b && b.guest ? (canContacts() ? b.guest.phone || '' : maskPhone(b.guest.phone)) : ''; }
@@ -682,6 +696,7 @@
   function shortTime(t) { return fmt.time(t).replace(':00 ', ' '); }
   function listPhrase(b) {
     if (!b) return '';
+    if (b.loose) return 'No booking yet';
     if (b.status === 'cancelled') return 'Cancelled';
     if (b.checkIn === D.TODAY) return 'Arrives today ' + shortTime(b.checkInTime);
     if (b.checkIn === d.add(D.TODAY, 1)) return 'Arrives tomorrow';
@@ -692,6 +707,7 @@
   }
   function stayPhrase(b) {
     if (!b) return '';
+    if (b.loose) return 'Not linked to a booking yet';
     if (b.status === 'cancelled') return 'Cancelled';
     if (b.checkIn === D.TODAY) return 'Arrives today ' + fmt.time(b.checkInTime);
     if (b.checkIn === d.add(D.TODAY, 1)) return 'Arrives tomorrow ' + fmt.time(b.checkInTime);
@@ -736,9 +752,13 @@
   }
 
   /* quick replies: which apply to a property, and filling the variables from the booking */
+  function msgHint(b) { return b.loose ? O.tr('Message the guest') : 'Message ' + guestFirst(b.guest.name); }
+  /* a chat with no booking gets only the quick replies that need nothing from a stay (no Wi-Fi, door code, unit or times) */
+  function qrFor(b) { var list = repliesFor(b.propertyId); return b.loose ? list.filter(function (q) { return !/\{(?!guest_first\})[a-z_]+\}/.test(q.text || ''); }) : list; }
   function repliesFor(pid) { return D.quickReplies.filter(function (q) { return !q.propertyIds || !q.propertyIds.length || q.propertyIds.indexOf(pid) >= 0; }).sort(function (a, b) { return (b.propertyIds.length ? 1 : 0) - (a.propertyIds.length ? 1 : 0); }); }
   function fill(text, b) {
     if (!b) return text;
+    if (b.loose) return text.replace(/\{guest_first\}/g, guestFirst(b.guest.name)); /* no stay yet: nothing else to fill in */
     /* sent now: the door code (and for a unit type the unit number and Wi-Fi) only from 24 hours before check-in (O.guestmsg); the door code also waits for the ID check */
     var p = prop(b.propertyId), held = !b.idVerified || b.codeStatus === 'held', gp = O.guestPlace(b), t = O.unitType(b.unitTypeId) || O.typeOf(D.propById[b.propertyId]);
     var ci = O.guestmsg.ciTimeOf(b, D.propById[b.propertyId], t && O.building(t.buildingId)), link = O.guestLink && b.guestToken ? O.guestLink(b) : ''; /* never creates a token while previewing */
@@ -797,7 +817,7 @@
         if (!filterOk(c, b)) return false;
       }
       if (q) {
-        var hay0 = (b ? b.guest.name + ' ' + prop(b.propertyId).name + ' ' + b.id : '') + ' ' + c.messages.map(function (m) { return m.text || ''; }).join(' ');
+        var hay0 = (b ? b.guest.name + (b.loose ? '' : ' ' + prop(b.propertyId).name + ' ' + b.id) : '') + ' ' + c.messages.map(function (m) { return m.text || ''; }).join(' ');
         if (hay0.toLowerCase().indexOf(q) < 0) return false;
       }
       return true;
@@ -841,10 +861,10 @@
     return no ? '<span class="cv-unit" title="' + esc(p.short || p.name || '') + '" data-no-i18n>' + esc(no) + '</span>' : '';
   }
   function rowHTML(c) {
-    var b = bk(c), p = b ? prop(b.propertyId) : null, m = lastMsg(c), unread = c.unread > 0;
+    var b = bk(c), p = b && !b.loose ? prop(b.propertyId) : null, m = lastMsg(c), unread = c.unread > 0;
     var soon = b && (arrivingToday(b) || b.checkIn === d.add(D.TODAY, 1));
     return '<div class="cv-row" data-row="' + c.id + '"><button type="button" class="cv' + (c.id === st.sel ? ' on' : '') + (unread ? ' unread' : '') + '" data-conv="' + c.id + '" aria-label="' + esc(unread ? O.tpl('{name}, {n} unread', { name: b ? b.guest.name : O.tr('Guest'), n: c.unread }) : b ? b.guest.name : O.tr('Guest')) + '">' +
-      '<span class="cv-av">' + U.avatar(b ? b.guest.name : '?') + (b ? U.platIcon(b.channel) : '') + '</span>' +
+      '<span class="cv-av">' + U.avatar(b ? b.guest.name : '?') + (b && (b.channel || !b.loose) ? U.platIcon(b.channel) : '') + '</span>' +
       '<span class="cv-main"><span class="cv-l1"><span class="cv-name">' + esc(b ? b.guest.name : 'Guest') + '</span>' + unitBadge(p) + '<span class="cv-time" title="' + esc(m ? fullWhen(m.time) : '') + '">' + esc(m ? listTime(m.time) : '') + '</span></span>' +
       '<span class="cv-l2"><span class="cv-st">' + (p && !(p.unitNo && String(p.unitNo).trim()) ? esc(p.short) + ' · ' : '') + '<span class="' + (soon ? 'soon' : '') + '">' + esc(listPhrase(b)) + '</span></span>' + (b && b.sameDay ? '<span class="sd">Same-day</span>' : '') + '</span>' +
       '<span class="cv-l3"><span class="cv-prev">' + previewHTML(c) + '</span>' + marksHTML(c) + (c.pinned ? '<span class="cv-pin" title="Pinned" aria-label="Pinned">' + PIN_SVG + '</span>' : '') + (unread ? '<span class="cv-badge">' + c.unread + '</span>' : '') + '</span></span></button>' + rowMoreHTML(c, b ? b.guest.name : 'the guest') + '</div>';
@@ -918,7 +938,7 @@
   }
   /* All properties or one; units without chats are listed too, archived ones only when they still have chats */
   function propSelectHTML() {
-    var n = {}; convs().forEach(function (c) { var b = bk(c); n[b.propertyId] = (n[b.propertyId] || 0) + 1; });
+    var n = {}; convs().forEach(function (c) { var b = bk(c); if (!b.loose) n[b.propertyId] = (n[b.propertyId] || 0) + 1; });
     var opts = D.properties.filter(function (p) { return !p.archived || n[p.id] || p.id === st.prop; });
     return '<label class="sr-only" for="ib-prop">Property</label><select id="ib-prop" class="select ib-propsel' + (st.prop ? ' on' : '') + '" data-f="prop" title="Show chats for one property">' +
       '<option value="">All properties</option>' + opts.map(function (p) { return '<option value="' + p.id + '"' + (p.id === st.prop ? ' selected' : '') + '>' + esc(p.short) + (n[p.id] ? ' (' + n[p.id] + ')' : '') + '</option>'; }).join('') + '</select>';
@@ -997,8 +1017,25 @@
   }
 
   /* ------------------------------------------------------------------ chat */
+  /* the head of a chat with no booking: who, where it came from, and a way to link it to the stay */
+  function looseHeadHTML(c, b) {
+    var tel = canContacts() ? String(b.guest.phone || '').replace(/[^+\d]/g, '') : '';
+    var from = c.cx ? (c.ota ? O.tpl('Message on {site}', { site: c.ota }) : O.tr('Message on a booking site')) : c.wa ? 'WhatsApp' : '';
+    var who = U.avatar(b.guest.name, 'lg') +
+      '<span class="ib-who-t"><span class="ib-who-n"><span class="ib-nm">' + esc(b.guest.name) + '</span></span>' +
+      '<span class="ib-who-s">' + (b.channel ? U.platIcon(b.channel) : '') + '<span>' + esc((from ? from + ' · ' : '') + O.tr('No booking yet')) + '</span></span></span>';
+    var menu = (canEdit() ? '<button type="button" data-act="loose">' + O.icon('bookings') + 'Link to a booking</button>' : '') + chatMenuHTML(c) +
+      (canQR() ? '<button type="button" data-act="manage">' + O.icon('sparkle') + 'Manage quick replies</button>' : '');
+    return '<header class="ib-head">' +
+      '<button type="button" class="ib-ic ib-back" data-act="back" aria-label="Back to chats">' + O.icon('left') + '</button>' +
+      '<div class="ib-who static">' + who + '</div><div class="ib-hacts">' +
+      (tel ? '<a class="ib-ic" href="tel:' + esc(tel) + '" title="' + esc(O.tpl('Call {name}', { name: b.guest.phone })) + '" aria-label="' + esc(O.tpl('Call {name}', { name: b.guest.name })) + '">' + O.icon('whatsapp') + '</a>' : '') +
+      (menu ? '<div class="ib-more"><button type="button" class="ib-ic" data-act="more" aria-haspopup="true" aria-label="More options">' + O.icon('more') + '</button><div class="ib-menu" role="menu">' + menu + '</div></div>' : '') +
+      '</div></header>';
+  }
   function headHTML(c) {
-    var b = bk(c), p = prop(b.propertyId), canBk = O.allowed('bookings');
+    var b = bk(c); if (b.loose) return looseHeadHTML(c, b);
+    var p = prop(b.propertyId), canBk = O.allowed('bookings');
     var who = U.avatar(b.guest.name, 'lg') +
       '<span class="ib-who-t"><span class="ib-who-n"><span class="ib-nm">' + esc(b.guest.name) + '</span>' + unitBadge(p) + U.status(b.status) + '</span>' +
       '<span class="ib-who-s">' + U.platIcon(b.channel) + '<span>' + esc(p.name) + ' · ' + esc(d.fmtRange(b.checkIn, b.checkOut)) + ' · ' + fmt.plural(b.nights, 'night') + ' · ' + fmt.plural(b.guests, 'guest') + '</span></span></span>';
@@ -1056,9 +1093,9 @@
     return '<div class="ready">' + list.map(function (r) { return '<span class="rd ' + r.state + '">' + esc(r.label) + '</span>'; }).join('') + '</div>';
   }
   function stayHTML(c) {
-    var b = bk(c), live = b.status !== 'cancelled' && b.checkOut > D.TODAY;
+    var b = bk(c), live = !b.loose && b.status !== 'cancelled' && b.checkOut > D.TODAY;
     return '<div class="ib-stay"><span class="when">' + O.icon('clock') + esc(stayPhrase(b)) + '</span>' +
-      (live ? readyHTML(b) : '<span class="muted">' + esc(b.id) + ' · ' + esc(U.platName(b.channel)) + '</span>') +
+      (b.loose ? (canEdit() ? '<button type="button" class="btn btn-ghost btn-sm" data-act="loose">Link to a booking</button>' : '') : live ? readyHTML(b) : '<span class="muted">' + esc(b.id) + ' · ' + esc(U.platName(b.channel)) + '</span>') +
       (canEdit() ? '<label class="asg"><span>Handled by</span><select class="select" data-f="assign" aria-label="Assign conversation">' + D.staff.map(function (s) { return '<option value="' + s.id + '"' + (s.id === c.assigneeId ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label>'
         : '<span class="asg"><span>Handled by</span><span class="who-plain">' + esc((staff(c.assigneeId) || { name: 'Nobody yet' }).name) + '</span></span>') + '</div>';
   }
@@ -1181,7 +1218,7 @@
     return out.join('');
   }
   /* "Send greeting": the building's greeting message (pages/greetings.js). Anyone who can open the inbox may send it. */
-  function greetings(c) { var b = bk(c); return b && O.greet ? O.greet.listFor(b) : []; }
+  function greetings(c) { var b = realBk(c); return b && O.greet ? O.greet.listFor(b) : []; }
   function greetBtnHTML(c) {
     var n = greetings(c).length; if (!n) return '';
     return '<button type="button" class="qr greet" data-act="greet" title="Send the building\'s greeting message, filled in for this guest">' + O.icon('greetings') + 'Send greeting</button>';
@@ -1189,7 +1226,7 @@
   /* no greeting yet for this chat's building: a writer gets a way to the Greeting Messages page from here */
   function greetSetupHTML(c) {
     if (greetings(c).length || !O.can('inbox.greetings') || !O.allowed('greetings')) return '';
-    var bd = O.greet && O.greet.buildingOf(bk(c)); if (!bd) return '';
+    var b = realBk(c), bd = b && O.greet && O.greet.buildingOf(b); if (!bd) return '';
     return '<button type="button" class="qr manage" data-act="greetsetup" title="Write the greeting message for ' + esc(bd.name || 'this building') + '">' + O.icon('greetings') + 'Set up greeting</button>';
   }
   /* the row above the composer: quick replies for people who may message guests, else only the greeting */
@@ -1203,7 +1240,7 @@
     return '<button type="button" class="qr greet" data-act="suggest"' + (busy ? ' disabled' : '') + ' title="Draft an answer to the guest\'s latest message from the booking, house rules and prices. You check it before sending.">' + O.icon('sparkle') + (busy ? 'Writing a reply…' : 'Suggest reply') + '</button>';
   }
   function qrBarHTML(c) {
-    var b = bk(c), list = repliesFor(b.propertyId);
+    var b = bk(c), list = qrFor(b);
     return '<div class="qr-bar" role="group" aria-label="Quick replies">' + aiBtnHTML(c) + greetBtnHTML(c) + greetSetupHTML(c) + '<span class="lbl">' + O.icon('sparkle') + 'Quick replies</span>' +
       list.map(function (q) {
         var unit = q.propertyIds.length ? '<span class="unit" title="Tagged to ' + esc(q.propertyIds.map(function (x) { return prop(x).short; }).join(', ')) + '">' + O.icon('home') + esc(prop(b.propertyId).short) + (q.propertyIds.length > 1 ? ' +' + (q.propertyIds.length - 1) : '') + '</span>' : '';
@@ -1248,7 +1285,7 @@
         : liveOn() ? routeHTML(c) : O.icon('whatsapp') + '<span class="ellipsis">To ' + esc(phoneOf(b)) + ' on WhatsApp</span>') + (canSend() && !liveOn() ? '<span class="k">Type / for quick replies</span>' : '') + '</span></div>' +
       '<div class="cmp-bar">' + (rec ? recHTML() :
         '<button type="button" class="round plain" data-act="attach" aria-label="Attach a photo, video, file or audio" aria-haspopup="true" title="Attach">' + O.icon('clip') + '</button>' +
-        '<div class="cmp-box"><label class="sr-only" for="ib-input">' + (note ? 'Internal note' : 'Message') + '</label><textarea id="ib-input" rows="1" data-f="msg" title="Enter sends, Shift + Enter adds a new line" placeholder="' + (note ? 'Write an internal note' : 'Message ' + esc(guestFirst(b.guest.name))) + '">' + esc(draft) + '</textarea></div>' +
+        '<div class="cmp-box"><label class="sr-only" for="ib-input">' + (note ? 'Internal note' : 'Message') + '</label><textarea id="ib-input" rows="1" data-f="msg" title="Enter sends, Shift + Enter adds a new line" placeholder="' + (note ? 'Write an internal note' : esc(msgHint(b))) + '">' + esc(draft) + '</textarea></div>' +
         (hasStuff ? '<button type="button" class="round go" data-act="send" aria-label="Send">' + O.icon('send') + '</button>'
           : '<button type="button" class="round go" data-act="record" aria-label="Record a voice note" title="Record a voice note">' + O.icon('mic') + '</button>')) + '</div>' +
       '<input type="file" hidden data-in="photo" accept="image/*" multiple>' +
@@ -1264,6 +1301,7 @@
     var site = b && VIA[b.channel] && /^(booking|airbnb|expedia)$/.test(b.channel) ? VIA[b.channel] : null;
     if (site && !(b.channex && b.channex.bookingId)) return 'This ' + site + ' booking was entered by hand, so it is not linked to the ' + site + ' chat. Message the guest from ' + site + ' itself' + (phone ? ', or connect WhatsApp under Inbox settings.' : '.');
     if (phone && !(cfg.whatsapp && cfg.whatsapp.configured && cfg.whatsapp.number)) return 'WhatsApp is not connected yet, so the guest\'s phone number cannot be used. Connect it under Inbox settings.';
+    if (b && b.loose) return c.cx ? 'Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.' : 'No way to reach this guest yet: link the chat to their booking.';
     return 'No way to reach this guest yet: add a phone number to the booking.';
   }
   function routeHTML(c) {
@@ -1329,7 +1367,7 @@
   function manageQuickReplies(currentPid, onChange) {
     if (!canQR()) { U.toast('Editing quick replies is not part of your access', 'bad'); return; }
     var ui = { unit: '', editing: null, confirm: null, err: '' };
-    var sample = (st.sel && conv(st.sel) && bk(conv(st.sel))) || D.bookings.filter(function (x) { return x.checkIn === D.TODAY; })[0];
+    var sample = (st.sel && conv(st.sel) && realBk(conv(st.sel))) || D.bookings.filter(function (x) { return x.checkIn === D.TODAY; })[0];
     var body = O.html('<div class="ib-qrm"></div>');
     function tagsHTML(q) {
       return q.propertyIds.length ? q.propertyIds.map(function (pid) { return '<span class="pill brand">' + esc(prop(pid).short) + '</span>'; }).join('') : '<span class="pill neutral">All units</span>';
@@ -1432,6 +1470,12 @@
           st.sel = c0.id; st.view = 'chat'; st.filter = 'all'; st.q = ''; st.tab = 'guests'; st.box = boxOf(c0); /* an archived or deleted chat opens where it is */
           if (st.prop && b0 && b0.propertyId !== st.prop) { st.prop = ''; O.store.set('inbox:prop', ''); } /* the chat asked for must be in the list */
         } else if (b0 && !canSend()) U.toast('There is no chat with ' + b0.guest.name + ' yet, and messaging guests is not part of your access', 'bad');
+        ctx.params = {};
+      } else if (ctx.fresh && pr.convId) {
+        /* a bell alert for a chat with no booking yet (a booking-site enquiry) */
+        var c1 = conv(pr.convId);
+        if (c1) { st.sel = c1.id; st.view = 'chat'; st.filter = 'all'; st.q = ''; st.tab = isUpd(c1) ? 'updates' : 'guests'; st.box = boxOf(c1); if (st.prop && !isUpd(c1) && !inProp(c1)) { st.prop = ''; O.store.set('inbox:prop', ''); } }
+        else { st.view = 'list'; U.toast('That chat is no longer in the inbox. It may have been linked to a booking or deleted.'); }
         ctx.params = {};
       } else if (ctx.fresh) { st.view = 'list'; }
       pruneEmpty(st.sel);
@@ -1576,7 +1620,7 @@
         });
         if (text) push(c, Object.assign({}, base, { type: 'text', text: text, time: nowISO(), status: from === 'staff' ? 'sent' : undefined }));
         st.pending[c.id] = []; st.drafts[c.id] = '';
-        if (ta) { ta.value = ''; ta.placeholder = st.mode === 'note' ? 'Write an internal note' : 'Message ' + guestFirst(bk(c).guest.name); autosize(ta); }
+        if (ta) { ta.value = ''; ta.placeholder = st.mode === 'note' ? 'Write an internal note' : msgHint(bk(c)); autosize(ta); }
         delete st.unreadMark[c.id];
         paintTray(); paintThread(true); paintRows();
         if (from === 'staff' && !st.told) { st.told = true; U.toast('Sent to ' + bk(c).guest.name + ' on WhatsApp. Sending is not connected in this version.'); }
@@ -1728,12 +1772,12 @@
         }, function (e) { U.toast(e.message || 'The file could not be opened.', 'bad'); }).then(function () { delete live.busy['m' + key]; paintThread(false); });
       }
       /* chats that match no booking: link each to the right stay */
-      function looseModal() {
-        var list = loose(); if (!list.length) return;
+      function looseModal(only) {
+        var list = loose().filter(function (c) { return !only || c.id === only; }); if (!list.length) return;
         var today = D.TODAY, pool = D.bookings.filter(function (b) { return b.guest && b.status !== 'cancelled' && b.checkOut >= d.add(today, -30); });
         function score(c, b) { var n = String((c.contact && c.contact.name) || '').toLowerCase(), g = String(b.guest.name || '').toLowerCase(); return n && g && (g.indexOf(n.split(' ')[0]) >= 0 || n.indexOf(g.split(' ')[0]) >= 0) ? 0 : 1; }
         var body = O.html('<div class="ib-loose-list">' + list.map(function (c) {
-          var name = (c.contact && c.contact.name) || 'Unknown guest', vias = c.messages.map(function (m) { return m.via; }).filter(Boolean), via = VIA[vias[vias.length - 1]] || 'WhatsApp';
+          var name = looseName(c), vias = c.messages.map(function (m) { return m.via; }).filter(Boolean), via = VIA[vias[vias.length - 1]] || 'WhatsApp';
           var phone = c.contact && c.contact.phone && canContacts() ? ' · ' + c.contact.phone : '';
           var opts = pool.slice().sort(function (a, b) { return score(c, a) - score(c, b) || (a.checkIn < b.checkIn ? -1 : a.checkIn > b.checkIn ? 1 : 0); });
           var msgs = c.messages.filter(function (m) { return m.from === 'guest' || m.from === 'system'; }).slice(-3).map(function (m) { return (m.tr && m.tr.text) || m.text || ''; }).join('\n');
@@ -2097,7 +2141,7 @@
       /* ---------- slash quick replies ---------- */
       function slashMatches(c, q) {
         q = q.toLowerCase();
-        return repliesFor(bk(c).propertyId).filter(function (r) { return !q || r.title.toLowerCase().indexOf(q) >= 0 || r.text.toLowerCase().indexOf(q) >= 0; }).slice(0, 6);
+        return qrFor(bk(c)).filter(function (r) { return !q || r.title.toLowerCase().indexOf(q) >= 0 || r.text.toLowerCase().indexOf(q) >= 0; }).slice(0, 6);
       }
       function paintSlash() {
         var c = conv(st.sel), ta = O.$('#ib-input', chat), comp = O.$('.ib-compose', chat); if (!c || !ta || !comp || isUpd(c)) return;
@@ -2530,16 +2574,17 @@
         var act = x.dataset.act;
         if (act === 'newchat') newChat();
         if (act === 'livesettings') { settingsModal(); return; }
-        if (act === 'loose') { looseModal(); return; }
+        if (act === 'loose') { var lmo = O.$('.ib-menu.open', page); if (lmo) lmo.classList.remove('open'); looseModal(x.closest('.ib-chat') && st.sel ? st.sel : null); return; }
         if (act === 'allprops') { setProp(''); return; }
         if (act === 'listmenu') { var lmn = O.$('.ib-lhead .ib-menu', listEl); if (lmn) { if (!lmn.classList.contains('open')) lmn.innerHTML = listMenuHTML(); lmn.classList.toggle('open'); } return; }
         if (act === 'allread') { var lm2 = O.$('.ib-menu.open', page); if (lm2) lm2.classList.remove('open'); markAllRead(); return; }
         if (act === 'lists') { var lm3 = O.$('.ib-menu.open', page); if (lm3) lm3.classList.remove('open'); manageLists(); return; }
         if (act === 'clearq') { st.q = ''; var qx = O.$('[data-f=q]', listEl); if (qx) qx.value = ''; paintRows(); return; }
-        if (act === 'manage') { var mm = O.$('.ib-menu.open', page); if (mm) mm.classList.remove('open'); manageQuickReplies(c && bk(c) ? bk(c).propertyId : null, function () { O.emit('data', { type: 'quickreplies' }); }); }
+        if (act === 'manage') { var mm = O.$('.ib-menu.open', page); if (mm) mm.classList.remove('open'); manageQuickReplies(c && realBk(c) ? realBk(c).propertyId : null, function () { O.emit('data', { type: 'quickreplies' }); }); }
         if (!c) return;
         var b = bk(c);
         if (act === 'back') { st.view = 'list'; ib.classList.remove('show-chat'); delete st.unreadMark[c.id]; if (st.rec) cancelRecording(false, 'Recording discarded'); return; }
+        if (b && b.loose && /^(booking|lock|invoice|greetsetup)$/.test(act)) return;
         if (act === 'booking') { if (O.allowed('bookings')) O.booking.open(b.id); return; }
         if (act === 'lock') { if (canCodes()) O.lock.change({ bookingId: b.id, propertyId: b.propertyId }); return; }
         if (act === 'more') { closePop(); O.$('.ib-menu', chat).classList.toggle('open'); return; }

@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { fakeSb, op } from './inbox/fake-sb.mjs';
-import { KINDS, pushText, wants, toneFor, message, processNotifyPush, QUIET_CHANNEL, GROUP_TONE } from '../api/_lib/notify-push.js';
+import { KINDS, pushText, wants, toneFor, message, processNotifyPush, QUIET_CHANNEL, GROUP_TONE, pushData } from '../api/_lib/notify-push.js';
 import { pushConfig, resetTokenCache } from '../api/_lib/alerts.js';
 import { notifyPrefs } from '../api/alerts.js';
 
@@ -111,4 +111,11 @@ test('nothing to send: one cheap query', async () => {
   const sb = fakeSb({ handler: () => ({ data: [], error: null }) });
   assert.deepEqual(await processNotifyPush(sb, {}), { rows: 0, sent: 0, skipped: 0, failed: 0 });
   assert.equal(sb.calls.length, 1);
+});
+
+test('a guest message with no booking yet opens its chat from the phone notification', () => {
+  const d = pushData({ id: 7, kind: 'gst_msg', ref: { conv: 'C-ABC' } });
+  assert.equal(d.convId, 'C-ABC');
+  assert.equal(d.bookingId, null);
+  assert.equal(pushData({ id: 8, kind: 'gst_msg', ref: { conv: 'C-ABC', booking: 'BK-1' } }).bookingId, 'BK-1');
 });

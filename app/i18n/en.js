@@ -82,5 +82,16 @@ O.I18N_SRC = [
   "Net revenue ({x})",
   "Net revenue, comparison ({x})",
   "Show this section",
-  "Hide this section"
+  "Hide this section",
+  "Guest on {site}",
+  "Booking-site guest",
+  "No booking yet",
+  "Not linked to a booking yet",
+  "Message the guest",
+  "Message on {site}",
+  "Message on a booking site",
+  "Link to a booking",
+  "Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.",
+  "No way to reach this guest yet: link the chat to their booking.",
+  "That chat is no longer in the inbox. It may have been linked to a booking or deleted."
 ];

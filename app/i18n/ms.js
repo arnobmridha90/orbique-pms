@@ -8986,5 +8986,16 @@ O.I18N.ms = {
 "Airbnb has taken this listing offline: untick it": "Airbnb telah menurunkan senarai ini: nyahtanda",
 "Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb telah menurunkan senarai ini, jadi ia tiada harga dan tidak dikira dalam purata. Ia disemak semula dalam seminggu; buangnya dalam Tukar pesaing.",
 "Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb listings' own prices are not shown (AirROI's terms) but count in the averages; Google Hotels nights far above a listing's usual price are ignored. Airbnb and Google Hotels figures are estimates.": "Harga langsung daripada {sources}, kali terakhir diambil {when}. Malam tanpa harga (penuh atau tidak ditawarkan) dikira pada harga biasa hari itu. Harga setiap senarai Airbnb tidak ditunjukkan (terma AirROI) tetapi dikira dalam purata; malam Google Hotels yang jauh melebihi harga biasa senarai itu diabaikan. Angka Airbnb dan Google Hotels ialah anggaran.",
-"{used} of {n} listings have prices and are in this average": "{used} daripada {n} senarai ada harga dan dikira dalam purata ini"
+"{used} of {n} listings have prices and are in this average": "{used} daripada {n} senarai ada harga dan dikira dalam purata ini",
+"Guest on {site}": "Tetamu di {site}",
+"Booking-site guest": "Tetamu laman tempahan",
+"No booking yet": "Belum ada tempahan",
+"Not linked to a booking yet": "Belum dipautkan kepada tempahan",
+"Message the guest": "Hantar mesej kepada tetamu",
+"Message on {site}": "Mesej di {site}",
+"Message on a booking site": "Mesej di laman tempahan",
+"Link to a booking": "Pautkan kepada tempahan",
+"Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.": "Mesej laman tempahan belum dihidupkan, jadi tetamu ini tidak boleh dijawab dari sini. Jawab di laman tempahan.",
+"No way to reach this guest yet: link the chat to their booking.": "Belum ada cara untuk menghubungi tetamu ini: pautkan sembang kepada tempahan mereka.",
+"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "Sembang itu tiada lagi dalam peti masuk. Ia mungkin telah dipautkan kepada tempahan atau dipadam."
 };

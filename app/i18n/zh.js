@@ -8986,5 +8986,16 @@ O.I18N.zh = {
 "Airbnb has taken this listing offline: untick it": "Airbnb 已下线此房源：请取消勾选",
 "Airbnb has taken this listing offline, so it has no prices and is left out of the averages. It is checked again in a week; remove it in Change competitors.": "Airbnb 已下线此房源，因此没有价格，也不计入平均值。一周后会再次检查；可在“更改竞争对手”中移除。",
 "Live prices from {sources}, last fetched {when}. A night a listing shows no price for (sold out or not offered) counts at its usual price for that weekday. Airbnb listings' own prices are not shown (AirROI's terms) but count in the averages; Google Hotels nights far above a listing's usual price are ignored. Airbnb and Google Hotels figures are estimates.": "实时价格来自 {sources}，最近获取于 {when}。某晚没有价格（已满或未开放）时，按该星期几的通常价格计算。Airbnb 房源的单独价格不显示（AirROI 条款），但计入平均值；远高于该房源通常价格的 Google Hotels 夜晚会被忽略。Airbnb 和 Google Hotels 的数字为估算。",
-"{used} of {n} listings have prices and are in this average": "{n} 个房源中有 {used} 个有价格并计入此平均值"
+"{used} of {n} listings have prices and are in this average": "{n} 个房源中有 {used} 个有价格并计入此平均值",
+"Guest on {site}": "{site} 上的客人",
+"Booking-site guest": "訂房網站客人",
+"No booking yet": "尚無訂單",
+"Not linked to a booking yet": "尚未連結到訂單",
+"Message the guest": "傳訊息給客人",
+"Message on {site}": "{site} 上的訊息",
+"Message on a booking site": "訂房網站上的訊息",
+"Link to a booking": "連結到訂單",
+"Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.": "訂房網站訊息尚未開啟，因此無法在這裡回覆這位客人。請在訂房網站上回覆。",
+"No way to reach this guest yet: link the chat to their booking.": "還無法聯絡這位客人：請把這個對話連結到他們的訂單。",
+"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "這個對話已不在收件匣中，可能已連結到訂單或已刪除。"
 };
