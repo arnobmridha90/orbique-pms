@@ -150,7 +150,7 @@
   }
   function go(r) {
     var f = r.ref || {}, k = r.kind;
-    if (k === 'gst_msg') return f.booking ? ['inbox', { bookingId: f.booking }] : ['inbox'];
+    if (k === 'gst_msg') return f.booking ? ['inbox', { bookingId: f.booking }] : f.conv ? ['inbox', { convId: f.conv }] : ['inbox'];
     if (k === 'team_msg') return ['team', { chatId: f.chat }];
     if (f.task || /^task_|^damage_|^gst_request|^ready_late|^bk_noclean/.test(k)) return ['tasks', f.task ? { taskId: f.task } : {}];
     if (f.assistant) return { assistant: f.assistant };

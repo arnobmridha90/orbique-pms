@@ -388,7 +388,7 @@
     function openBell(nd) {
       (function open(tries) {
         if (!O._started) { if (tries > 0) setTimeout(function () { open(tries - 1); }, 500); return; }
-        if (nd.nkind === 'gst_msg') { O.go('inbox', nd.bookingId ? { bookingId: nd.bookingId } : undefined); return; }
+        if (nd.nkind === 'gst_msg') { O.go('inbox', nd.bookingId ? { bookingId: nd.bookingId } : nd.convId ? { convId: nd.convId } : undefined); return; }
         if (nd.chatId && O.pages.team) { O.go('team', { chatId: nd.chatId }); return; }
         if (nd.taskId || /^task_|^damage_|^gst_request|^ready_late|^bk_noclean/.test(nd.nkind || '')) { O.go('tasks', nd.taskId ? { taskId: nd.taskId } : {}); return; }
         if (nd.bookingId) {

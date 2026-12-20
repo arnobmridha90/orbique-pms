@@ -157,7 +157,7 @@ export function pushText(row, ctx = {}) {
 /** Where tapping it goes in the app (app/native/bridge.js opens it). */
 export function pushData(row) {
   const f = isObj(row.ref) ? row.ref : {};
-  return { kind: 'bell', nkind: row.kind, nid: row.id, bookingId: f.booking || null, taskId: f.task || null, chatId: f.chat || null, page: f.page || null };
+  return { kind: 'bell', nkind: row.kind, nid: row.id, bookingId: f.booking || null, taskId: f.task || null, chatId: f.chat || null, convId: f.conv || null, page: f.page || null };
 }
 
 /** Should this phone get this row? device {user_id, booking_alerts, notify}; staffOf: Map(user_id -> staff_id). */
