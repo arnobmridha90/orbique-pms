@@ -37,5 +37,15 @@
   "premium-b/07-master-bedroom-wide": {"w":1280,"h":960,"widths":[640,1280]},
   "premium-b/08-master-bed-front": {"w":1280,"h":960,"widths":[640,1280]},
   "premium-b/09-dressing-desk": {"w":960,"h":1280,"widths":[640,1280]},
-  "premium-b/10-klcc-window-view": {"w":960,"h":1280,"widths":[640,1280]}
+  "premium-b/10-klcc-window-view": {"w":960,"h":1280,"widths":[640,1280]},
+  "superior/01-living-room": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/02-bed-twin-towers-night": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/03-twin-towers-night-view": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/04-bedroom-desk": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/05-second-bedroom": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/06-kitchen": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/07-coffee-tea": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/08-bathroom": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/09-second-bathroom": {"w":1800,"h":2400,"widths":[640,1280,2400]},
+  "superior/10-city-night-view": {"w":1800,"h":2400,"widths":[640,1280,2400]}
 }

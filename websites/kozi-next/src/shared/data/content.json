@@ -63,7 +63,138 @@
       "sleeps": 4,
       "extraBed": true,
       "bookType": "standard",
-      "photos": [],
+      "photos": [
+        {
+          "id": "superior-01-living-room",
+          "kind": "builtin",
+          "key": "superior/01-living-room",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Living room with a sofa and armchairs in the Superior Suite"
+        },
+        {
+          "id": "superior-02-bed-twin-towers-night",
+          "kind": "builtin",
+          "key": "superior/02-bed-twin-towers-night",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Bed facing the Petronas Twin Towers lit up at night, in the Superior Suite"
+        },
+        {
+          "id": "superior-03-twin-towers-night-view",
+          "kind": "builtin",
+          "key": "superior/03-twin-towers-night-view",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "The Petronas Twin Towers and the city at night from the Superior Suite"
+        },
+        {
+          "id": "superior-04-bedroom-desk",
+          "kind": "builtin",
+          "key": "superior/04-bedroom-desk",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Bedroom with a desk and a wardrobe"
+        },
+        {
+          "id": "superior-05-second-bedroom",
+          "kind": "builtin",
+          "key": "superior/05-second-bedroom",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Second bedroom with two beds side by side"
+        },
+        {
+          "id": "superior-06-kitchen",
+          "kind": "builtin",
+          "key": "superior/06-kitchen",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Kitchen with a fridge and washing machine"
+        },
+        {
+          "id": "superior-07-coffee-tea",
+          "kind": "builtin",
+          "key": "superior/07-coffee-tea",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Kettle, coffee and tea in the kitchen"
+        },
+        {
+          "id": "superior-08-bathroom",
+          "kind": "builtin",
+          "key": "superior/08-bathroom",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Bathroom with a walk-in shower"
+        },
+        {
+          "id": "superior-09-second-bathroom",
+          "kind": "builtin",
+          "key": "superior/09-second-bathroom",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Second bathroom with a walk-in shower"
+        },
+        {
+          "id": "superior-10-city-night-view",
+          "kind": "builtin",
+          "key": "superior/10-city-night-view",
+          "widths": [
+            640,
+            1280,
+            2400
+          ],
+          "w": 1800,
+          "h": 2400,
+          "alt": "Kuala Lumpur at night from Level 41"
+        }
+      ],
       "visible": true
     },
     {
