@@ -304,4 +304,42 @@ export const GUIDE_PAGES: Guide[] = [
       { name: 'CelcomDigi Discover: guide to Thaipusam at Batu Caves', url: 'https://discover.celcomdigi.com/blog/guide-to-thaipusam-2026-at-batu-caves' },
     ],
   },
+  {
+    slug: 'chinese-new-year-kuala-lumpur-2027', tag: 'Festival',
+    title: 'Chinese New Year 2027 in Kuala Lumpur: dates, lanterns and what stays open',
+    h1: 'Chinese New Year <em>in KL.</em>',
+    desc: 'Chinese New Year 2027 falls on Saturday 6 February, the Year of the Goat. Public holiday dates in Kuala Lumpur, where to see the lanterns at Thean Hou Temple and Petaling Street, what closes, and greetings to know.',
+    lede: 'Chinese New Year is the biggest festival of the year for Malaysia\'s Chinese community, and Kuala Lumpur turns red and gold for weeks before it. In 2027 the first day falls on Saturday 6 February.',
+    photo: { key: 'premium-a/10-kl-tower-view-night', alt: 'KL Tower lit at dusk, seen from a Kozi suite' },
+    checked: 'December 2026',
+    html: `<h2>The 2027 dates</h2>
+<p>The first day of Chinese New Year 2027 is <b>Saturday 6 February</b>, which begins the Year of the Goat. The first and second days, 6 and 7 February, are public holidays in Kuala Lumpur. Because the second day falls on a Sunday, calendars expect Monday 8 February to be a replacement holiday, but check the official announcement before you plan around it.</p>
+<p>New Year's Eve, Friday 5 February, is the night of the family reunion dinner. The celebrations then run for 15 days, ending with Chap Goh Mei on the fifteenth night.</p>
+<h2>Where to see the lanterns</h2>
+<ul>
+<li><b>Thean Hou Temple:</b> a six-tiered Chinese temple on a hill south of the centre. In the weeks before and during the festival it is hung with thousands of red lanterns, and it is busiest and prettiest in the evening. Dress modestly and go early to avoid the biggest crowds.</li>
+<li><b>Petaling Street and Chinatown:</b> shops sell lanterns, decorations, mandarin oranges and festive snacks in the run-up. It is lively in the evenings and on weekends before the holiday.</li>
+<li><b>Across the city:</b> Kuala Lumpur City Hall (DBKL) hangs red and gold lanterns over major roads in the city centre, and the big malls, including those near KLCC and in Bukit Bintang, put up large displays with lion dance shows on some days.</li>
+</ul>
+<div class="g-note"><b>Lion dances are loud and lucky.</b> Drums and cymbals carry a long way. If you hear them in a mall or on a street, follow the sound: performances are short and free to watch.</div>
+<h2>What closes</h2>
+<p>Many family-run shops, Chinese restaurants and hawker stalls close for the first few days of the new year, and some for longer, while owners go home to their families. Malls, hotels, chain restaurants and most attractions stay open, often with shorter hours on the first day. The city centre is quieter than usual, and roads are clearer, as many residents travel out of Kuala Lumpur to their hometowns.</p>
+<div class="g-note"><b>Travel before and after the holiday is busy.</b> Highways, buses and flights out of KL are packed in the days before New Year's Eve and when people return. If you are arriving or leaving then, book early and allow extra time.</div>
+<h2>Greetings and customs</h2>
+<ul>
+<li>The common greeting is <b>"Gong Xi Fa Cai"</b> (wishing you prosperity), heard everywhere in Malaysia.</li>
+<li>Red packets of money, called <b>ang pow</b>, are given to children and unmarried relatives. Visitors aren't expected to give them.</li>
+<li>Mandarin oranges are a symbol of good luck and are often given in pairs.</li>
+<li>Many Malaysians hold open houses during the festival, where friends of all backgrounds are welcome. If you are invited, bring a small gift such as oranges.</li>
+</ul>
+<h2>Make it a long weekend</h2>
+<p>With the holiday falling across a weekend, Chinese New Year 2027 is a good time for a short city break in Kuala Lumpur: lanterns in the evening, quieter streets by day. Our guides to <a href="/guides/getting-around-kuala-lumpur/">getting around KL</a> and <a href="/guides/halal-food-near-klcc/">halal food near KLCC</a> help with the rest of the trip.</p>`,
+    sources: [
+      { name: 'Time and Date: holidays and observances in Malaysia, 2027', url: 'https://timeanddate.com/holidays/malaysia/2027' },
+      { name: 'Office Holidays: Chinese New Year in Malaysia, 2027', url: 'https://www.officeholidays.com/holidays/malaysia/chinese-new-year' },
+      { name: 'SAYS: public holidays and long weekends in 2027', url: 'https://says.com/my/lifestyle/here-are-all-the-public-holidays-and-long-weekends-in-2027' },
+      { name: 'The Star: what to do at Thean Hou Temple during Chinese New Year', url: 'https://www.thestar.com.my/lifestyle/travel/2020/01/23/what-to-do-at-thean-hou-temple-in-kl-during-chinese-new-year' },
+      { name: 'The Star: painting the town red with CNY decorations (2023)', url: 'https://www.thestar.com.my/news/nation/2023/01/05/painting-the-town-red-with-cny-decorations' },
+    ],
+  },
 ];
