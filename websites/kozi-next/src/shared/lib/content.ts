@@ -191,6 +191,13 @@ export const buildingPath = (b: Building) => `/${b.cityId}/${b.id}/`;
 export const suitePath = (b: Building, s: Suite) => `/${b.cityId}/${b.id}/${s.id}/`;
 /** The 3D city, the skyline and the landmark views are Kuala Lumpur's; other cities get plain pages with photos. */
 export const inKL = (b: Building) => b.cityId === 'kuala-lumpur';
+/** A wa.me number as people read it: 60168614319 becomes '+60 16-861 4319'. Other countries get '+' and the digits. */
+export function phoneText(wa: string) {
+  const r = wa.slice(2);
+  if (wa.startsWith('60') && r.length === 9) return `+60 ${r.slice(0, 2)}-${r.slice(2, 5)} ${r.slice(5)}`;
+  if (wa.startsWith('60') && r.length === 10) return `+60 ${r.slice(0, 2)}-${r.slice(2, 6)} ${r.slice(6)}`;
+  return `+${wa}`;
+}
 
 // ---------------------------------------------------------------- photos
 /** The file for one stored width. Builtin photos are served by this site, so their address is relative. */

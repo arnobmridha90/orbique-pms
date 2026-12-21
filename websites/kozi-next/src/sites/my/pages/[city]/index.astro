@@ -38,7 +38,7 @@ const destination = {
   containedInPlace: { '@type': 'Country', name: 'Malaysia' },
   ...(kl ? { includesAttraction: LANDMARKS.map((l) => ({ '@type': 'TouristAttraction', name: l.name })) } : {}),
 };
-const lodgings = city.buildings.map((b) => lodgingLd(b, site.suitesOf(b)));
+const lodgings = city.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.whatsapp));
 const title = kl ? 'Where to stay in Kuala Lumpur: two-bedroom suites near KLCC | Kozi' : `Where to stay in ${city.name} | Kozi`;
 const description = kl
   ? "Stay in Kuala Lumpur's Golden Triangle, between KLCC and Bukit Bintang: Kozi two-bedroom suites at Vortex KLCC, the landmarks from our windows, and what to know before you fly."

@@ -1,11 +1,15 @@
 ---
-// Contact: email first (no phone number until the WhatsApp line is confirmed), then the
-// questions guests ask most, answered from the same facts as the suite pages.
+// Contact: email first, then WhatsApp when Orbique's panel has a number (it comes from the content at build, never
+// from this repo), then the questions guests ask most, answered from the same facts as the suite pages.
 import Shell from '@my/components/Shell.astro';
 import Head from '@my/components/Head.astro';
 import { BRAND, GUIDES, POLICIES, PROPERTY } from '@shared/data/kozi';
 import { ICONS } from '@shared/data/icons';
 import { crumbsLd, orgLd } from '@shared/lib/seo';
+import { getContent, phoneText } from '@shared/lib/content';
+
+const site = await getContent(Astro);
+const wa = site.whatsapp;
 
 const crumbs = [{ name: 'Malaysia', path: '/' }, { name: 'Contact', path: '/contact/' }];
 const mdac = GUIDES.find((g) => g.slug.startsWith('mdac'))!;
@@ -28,9 +32,9 @@ const faqLd = {
   mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a.replace(/<[^>]+>/g, '') } })),
 };
 ---
-<Shell cam="aerial" dim title="Contact Kozi: email us about a stay in Kuala Lumpur"
-  description="Email Kozi at hello@staykozi.com about a stay at Kozi @ Vortex KLCC. Answers to the questions guests ask most."
-  jsonld={[crumbsLd(BRAND.my, crumbs), orgLd, faqLd]}>
+<Shell wa={wa} cam="aerial" dim title={`Contact Kozi: ${wa ? 'WhatsApp or email' : 'email'} us about a stay in Kuala Lumpur`}
+  description={`${wa ? `WhatsApp Kozi on ${phoneText(wa)} or email` : 'Email Kozi at'} hello@staykozi.com about a stay at Kozi @ Vortex KLCC. Answers to the questions guests ask most.`}
+  jsonld={[crumbsLd(BRAND.my, crumbs), wa ? { ...orgLd, telephone: phoneText(wa) } : orgLd, faqLd]}>
   <Head crumbs={crumbs} eyebrow="Contact" size="short">
     <Fragment slot="title">Say <em>hello.</em></Fragment>
     <Fragment slot="lede">Questions about a stay, a booking or the city? Email us and we'll reply.</Fragment>
@@ -48,6 +52,13 @@ const faqLd = {
       </div>
     </div>
     <ul class="cn-side" role="list">
+      {wa && (
+        <li data-reveal>
+          <a class="cn-card" href={`https://wa.me/${wa}`} rel="noopener" target="_blank">
+            <p class="cn-k">WhatsApp</p><p class="cn-h">{phoneText(wa)}</p><p class="cn-p">Message us about dates, a booking or anything during your stay.</p><span class="cn-go" aria-hidden="true">↗</span>
+          </a>
+        </li>
+      )}
       <li data-reveal style="--d:80">
         <a class="cn-card" href={BRAND.instagram} rel="noopener" target="_blank">
           <p class="cn-k">Instagram</p><p class="cn-h">@{handle}</p><p class="cn-p">Photos from our suites and the city.</p><span class="cn-go" aria-hidden="true">↗</span>
