@@ -53,7 +53,7 @@ const description = suite.seoDescription ?? (usual
 const [nameA, nameB] = / Suite$/.test(suite.name) ? [suite.name.replace(/ Suite$/, ''), 'Suite'] : [suite.name, ''];
 ---
 <Shell site={site} title={title} description={description} image={ogAbs} noindex={!own} cam={cam} hi={kl ? levels : undefined} dim={!kl}
-  jsonld={[crumbsLd(BRAND.my, crumbs), lodgingLd(b, site.suitesOf(b)), suiteLd(b, suite, ogAbs)]}>
+  jsonld={[crumbsLd(BRAND.my, crumbs), lodgingLd(b, site.suitesOf(b), site.whatsapp), suiteLd(b, suite, ogAbs)]}>
   <div class="in sp-top">
     <nav class="crumbs sp-crumbs" aria-label="Breadcrumb">
       <ol>{crumbs.map((c, i) => <li>{i < crumbs.length - 1 ? <a href={c.path}>{c.name}</a> : <span aria-current="page">{c.name}</span>}</li>)}</ol>

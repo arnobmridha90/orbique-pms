@@ -9,7 +9,7 @@ type Link = { name: string; href: string };
 export type Links = { suites: string; cities: Link[]; buildings: Link[]; tower: Link };
 
 export function links(site?: Site): Links {
-  if (!site) return { suites: '/stays/', cities: [{ name: 'Kuala Lumpur', href: '/kuala-lumpur/' }], buildings: [], tower: { name: PROPERTY.name, href: '/stays/' } };
+  if (!site) return { suites: '/stays/', cities: [{ name: 'Kuala Lumpur', href: '/kl/' }], buildings: [], tower: { name: PROPERTY.name, href: '/stays/' } };
   const bs = site.buildings;
   // the tower in the 3D city is Vortex: our building there, even with a new slug, while it is our only one in KL
   const kl = bs.filter(inKL);

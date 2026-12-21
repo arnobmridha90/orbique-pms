@@ -3,7 +3,7 @@
 export const BRAND = {
   name: 'Kozi',
   tagline: 'Exceptional spaces. Memorable stays.',
-  email: 'hello@staykozi.com', // the contact shown everywhere; the WhatsApp number guests book on comes from Orbique and shows only on /book/
+  email: 'hello@staykozi.com', // the contact shown everywhere; the WhatsApp number comes from Orbique (footer, contact, /book/), never this repo
   instagram: 'https://www.instagram.com/kozimalaysia/',
   facebook: 'https://www.facebook.com/profile.php?id=61595749560838',
   company: 'Orbique Global Sdn. Bhd.',
@@ -155,4 +155,6 @@ export const GUIDES = [
   { slug: 'see-the-petronas-twin-towers-lit-up', tag: 'Night', title: 'The towers after dark', line: 'Where to see and photograph the Petronas Twin Towers lit up.', photo: 'boutique/10-klcc-night-view' },
   { slug: 'getting-around-kuala-lumpur', tag: 'Getting around', title: 'Getting around KL', line: 'Grab, the monorail, the covered walkway and the city buses: what to use when.', photo: 'premium-a/10-kl-tower-view-night' },
   { slug: 'rainy-day-kuala-lumpur', tag: 'Rainy day', title: 'A rainy day in KL', line: 'When the storms come, and what to do near KLCC while they pass.', photo: 'boutique/06-tv-klcc-view' },
+  { slug: 'thaipusam-batu-caves-2027', tag: 'Festival', title: 'Thaipusam 2027 at Batu Caves', line: 'The date, how to get there and what to expect on the day.', photo: 'premium-a/10-kl-tower-view-night' },
+  { slug: 'chinese-new-year-kuala-lumpur-2027', tag: 'Festival', title: 'Chinese New Year 2027 in KL', line: 'The dates, the lanterns and what stays open.', photo: 'premium-a/10-kl-tower-view-night' },
 ];

@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "trailingSlash": true,
+  "redirects": [
+    { "source": "/kuala-lumpur/", "destination": "/kl/", "permanent": true },
+    { "source": "/kuala-lumpur/vortex-klcc/", "destination": "/kl/vortex/", "permanent": true },
+    { "source": "/kuala-lumpur/vortex-klcc/:suite/", "destination": "/kl/vortex/:suite/", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/_astro/(.*)",

@@ -67,7 +67,7 @@ const DAY = MOMENTS.flatMap((m, i) => {
 const title = 'Kozi @ Vortex KLCC: Exceptional Spaces. Memorable Stays';
 const description = 'Kozi suites at Vortex KLCC: two bedrooms, two bathrooms and a full kitchen in the Golden Triangle, between KLCC and Bukit Bintang. See live prices and book direct.';
 const web = { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Kozi Malaysia', url: `${BRAND.my}/`, publisher: { '@id': orgLd['@id'] } };
-const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b)));
+const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.whatsapp));
 ---
 <Shell site={site} title={title} description={description} intro cam="hero" pins="on" touch jsonld={[orgLd, web, ...lodgings]}
   alternates={COM_LIVE ? [{ lang: 'x-default', href: `${BRAND.com}/` }, { lang: 'en', href: `${BRAND.com}/` }, { lang: 'en-MY', href: `${BRAND.my}/` }] : []}>

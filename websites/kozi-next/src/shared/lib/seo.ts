@@ -1,7 +1,7 @@
 // Structured data shared by many pages. Brand facts come from data/kozi.ts and the buildings and suites from the
 // content (lib/content.ts), so every page says the same thing.
 import { BRAND, BRAND_HOME, BUILDING_EXTRAS, PROPERTY } from '@shared/data/kozi';
-import { buildingPath, suitePath, type Building, type Suite } from './content';
+import { buildingPath, phoneText, photoAbs, suitePath, type Building, type Suite } from './content';
 
 export type Crumb = { name: string; path?: string };
 
@@ -35,18 +35,32 @@ function time24(t: string) {
 export const lodgingId = (b: Building) => `${BRAND.my}${buildingPath(b)}#kozi`;
 export const suiteId = (b: Building, s: Suite) => `${BRAND.my}${suitePath(b, s)}#suite`;
 
-export function lodgingLd(b: Building, suites: Suite[]) {
-  const vortex = b.id === PROPERTY.id;
+/** Our Vortex KLCC building, whatever slug Orbique's panel gives it (the live one is 'vortex' in city 'kl'). */
+export const isVortex = (b: Building) => b.id === PROPERTY.id || (/vortex/i.test(`${b.building} ${b.name}`) && /kuala lumpur/i.test(b.city));
+
+/** wa: the WhatsApp number from the content (Orbique's panel), which search engines and AI answers read as the phone. */
+export function lodgingLd(b: Building, suites: Suite[], wa?: string | null) {
+  const vortex = isVortex(b);
+  const photo = b.photos[0] ?? suites.find((s) => s.photos.length)?.photos[0];
   return {
     '@context': 'https://schema.org', '@type': 'LodgingBusiness', '@id': lodgingId(b),
     name: b.name, url: `${BRAND.my}${buildingPath(b)}`, email: BRAND.email, slogan: BRAND.tagline,
+    ...(wa ? { telephone: phoneText(wa) } : {}),
+    ...(photo ? { image: photoAbs(photo, BRAND.my) } : {}),
     description: b.intro || `${b.name}, ${b.area || b.city}.`,
     address: vortex
       ? { '@type': 'PostalAddress', streetAddress: 'Vortex Suites KLCC, 12 Jalan Sultan Ismail', addressLocality: 'Kuala Lumpur', postalCode: '50250', addressCountry: 'MY' }
       : { '@type': 'PostalAddress', streetAddress: `${b.building}, ${b.address}`, addressLocality: b.city, addressCountry: 'MY' },
-    ...(vortex ? { geo: { '@type': 'GeoCoordinates', latitude: PROPERTY.geo.lat, longitude: PROPERTY.geo.lon } } : {}),
+    ...(vortex ? {
+      geo: { '@type': 'GeoCoordinates', latitude: PROPERTY.geo.lat, longitude: PROPERTY.geo.lon },
+      hasMap: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${PROPERTY.name}, ${PROPERTY.address}`)}`,
+    } : {}),
     checkinTime: time24(b.checkIn), checkoutTime: time24(b.checkOut), knowsLanguage: ['en', 'ms', 'id'],
-    amenityFeature: ['Kitchen', 'Washing machine', 'Wi-Fi', 'Air conditioning'].map((name) => ({ '@type': 'LocationFeatureSpecification', name, value: true })),
+    amenityFeature: [
+      ...['Kitchen', 'Washing machine', 'Wi-Fi', 'Air conditioning'].map((name) => ({ '@type': 'LocationFeatureSpecification', name, value: true })),
+      ...(vortex ? [{ '@type': 'LocationFeatureSpecification', name: 'Pool and gym in the building (for a fee)', value: true }] : []),
+    ],
+    petsAllowed: false,
     containsPlace: suites.map((s) => ({ '@id': suiteId(b, s) })),
     parentOrganization: { '@id': orgLd['@id'] },
     sameAs: [BRAND.instagram, BRAND.facebook],
@@ -54,7 +68,7 @@ export function lodgingLd(b: Building, suites: Suite[]) {
 }
 
 export function suiteLd(b: Building, s: Suite, image?: string) {
-  const beds = BUILDING_EXTRAS[b.id]?.beds && s.bedrooms === 2;
+  const beds = (BUILDING_EXTRAS[b.id] ?? (isVortex(b) ? BUILDING_EXTRAS[PROPERTY.id] : undefined))?.beds && s.bedrooms === 2;
   return {
     '@context': 'https://schema.org', '@type': 'Suite', '@id': suiteId(b, s), name: `${s.name}, ${b.name}`,
     url: `${BRAND.my}${suitePath(b, s)}`, description: [s.line, s.story].filter(Boolean).join(' '),

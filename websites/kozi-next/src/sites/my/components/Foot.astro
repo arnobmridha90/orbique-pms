@@ -1,11 +1,13 @@
 ---
 // The footer: the logo (it builds itself as it comes into view), the ways around the site, contact by email, and the
-// credits the photos and the 3D city's map data ask for.
+// credits the photos and the 3D city's map data ask for. The WhatsApp number comes from Orbique's panel (never this repo),
+// on the pages that load the content.
 import AnimLogo from './AnimLogo.astro';
 import { BRAND, CC_BY_SA, COM_LIVE, CREDITS, GUIDES, MAP_CREDIT } from '@shared/data/kozi';
 import type { Links } from '@my/lib/nav';
-interface Props { links: Links }
-const { links } = Astro.props;
+import { phoneText } from '@shared/lib/content';
+interface Props { links: Links; wa?: string | null }
+const { links, wa } = Astro.props;
 const year = new Date().getFullYear();
 const photos = Object.values(CREDITS).map((c) => `${c.title} by ${c.by}`).join(', ');
 ---
@@ -16,6 +18,7 @@ const photos = Object.values(CREDITS).map((c) => `${c.title} by ${c.by}`).join('
         <span data-foot-logo><AnimLogo id="ft" /></span>
         <p>{BRAND.tagline}</p>
         <p><a href={`mailto:${BRAND.email}`}>{BRAND.email}</a></p>
+        {wa && <p><a href={`https://wa.me/${wa}`} rel="noopener">WhatsApp {phoneText(wa)}</a></p>}
         <p>We speak English.</p>
       </div>
       <div class="foot-cols">

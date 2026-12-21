@@ -32,8 +32,9 @@ interface Props {
   touch?: boolean;
   intro?: boolean;                   // the logo intro (home, once per visit)
   site?: Site;                       // the content, on a page made on request: the links to the suites follow it
+  wa?: string | null;                // the WhatsApp number for the footer, on a page made at build that read the content
 }
-const { title, description, image = '/og-my.jpg', jsonld = [], alternates = [], cam = 'aerial', pins = 'off', hi, dim = false, touch = false, intro = false, site } = Astro.props;
+const { title, description, image = '/og-my.jpg', jsonld = [], alternates = [], cam = 'aerial', pins = 'off', hi, dim = false, touch = false, intro = false, site, wa } = Astro.props;
 const go = links(site);
 // a preview build keeps every page out of search
 const noindex = Astro.props.noindex || import.meta.env.PUBLIC_NOINDEX === '1';
@@ -108,7 +109,7 @@ const pinList = [
   <main id="main" class="page" data-cam={cam} data-pins={pins} data-hi={hi?.join(',') || undefined} data-dim={dim ? '' : undefined} data-touch={touch ? '' : undefined} transition:animate="fade">
     <slot />
   </main>
-  <Foot links={go} />
+  <Foot links={go} wa={site?.whatsapp ?? wa} />
   <script>
     import '@my/scripts/night';
   </script>
