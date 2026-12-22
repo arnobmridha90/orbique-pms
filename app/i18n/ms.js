@@ -8997,5 +8997,10 @@ O.I18N.ms = {
 "Link to a booking": "Pautkan kepada tempahan",
 "Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.": "Mesej laman tempahan belum dihidupkan, jadi tetamu ini tidak boleh dijawab dari sini. Jawab di laman tempahan.",
 "No way to reach this guest yet: link the chat to their booking.": "Belum ada cara untuk menghubungi tetamu ini: pautkan sembang kepada tempahan mereka.",
-"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "Sembang itu tiada lagi dalam peti masuk. Ia mungkin telah dipautkan kepada tempahan atau dipadam."
+"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "Sembang itu tiada lagi dalam peti masuk. Ia mungkin telah dipautkan kepada tempahan atau dipadam.",
+"{pct}% still charged": "{pct}% masih dicaj",
+"After cancelling": "Selepas pembatalan",
+"Still charged (%)": "Masih dicaj (%)",
+"If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "Jika anda masih dibayar untuk tempahan ini (penginapan tidak boleh dikembalikan wang, atau caj pembatalan lewat), masukkan bahagian yang anda simpan: 100 untuk seluruh tempahan. Kewangan kemudian mengira bahagian itu daripada wang dan yuran. Biarkan 0 jika tiada apa-apa dibayar.",
+"Still charged should be between 0 and 100%.": "Masih dicaj mesti antara 0 dan 100%."
 };

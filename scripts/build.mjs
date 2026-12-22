@@ -139,7 +139,13 @@ function copy(from, to) {
 if (local) {
   const out = path.resolve(outArg || path.join(ROOT, 'dist-local', 'orbique.html'));
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  const html = page();
+  /* a file opened from disk cannot fetch /fonts/..., so the self-hosted fonts go inside it */
+  const html = page()
+    .replace(/<link rel="preload"[^>]*\/fonts\/[^>]*>\s*/g, '')
+    .replace(/url\((['"]?)\/fonts\/([\w.-]+\.woff2)\1\)/g, (m, q, f) => {
+      const file = path.join(ROOT, 'public', 'fonts', f);
+      return fs.existsSync(file) ? 'url(data:font/woff2;base64,' + fs.readFileSync(file).toString('base64') + ')' : m;
+    });
   fs.writeFileSync(out, html);
   console.log('built', out, Math.round(Buffer.byteLength(html) / 1024), 'KB (local test copy)');
 } else if (mobile) {

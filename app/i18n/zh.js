@@ -8997,5 +8997,10 @@ O.I18N.zh = {
 "Link to a booking": "連結到訂單",
 "Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.": "訂房網站訊息尚未開啟，因此無法在這裡回覆這位客人。請在訂房網站上回覆。",
 "No way to reach this guest yet: link the chat to their booking.": "還無法聯絡這位客人：請把這個對話連結到他們的訂單。",
-"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "這個對話已不在收件匣中，可能已連結到訂單或已刪除。"
+"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "這個對話已不在收件匣中，可能已連結到訂單或已刪除。",
+"{pct}% still charged": "仍收取 {pct}%",
+"After cancelling": "取消后",
+"Still charged (%)": "仍收取 (%)",
+"If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "如果此预订取消后您仍收到款项(不可退款的住宿或逾期取消费),请输入您保留的比例:整笔预订填 100。财务将按该比例计入金额和费用。未收到任何款项时保留 0。",
+"Still charged should be between 0 and 100%.": "仍收取的比例应在 0 到 100% 之间。"
 };
