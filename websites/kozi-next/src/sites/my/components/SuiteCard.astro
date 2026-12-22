@@ -13,7 +13,7 @@ const own = s.photos.length > 0;
 const credit = p?.key ? CREDITS[p.key] : undefined;
 ---
 <a class="card" href={suitePath(b, s)} data-tilt data-levels={levelsOf(s).join(',') || undefined}>
-  <div class="ph">
+  <div class="ph brackets">
     {p && <Photo p={p} alt="" eager={eager} sizes="(max-width: 760px) 92vw, 400px" />}
     {s.levels && <span class="lv">{s.levels}</span>}
     {!own && <span class="note">Suite photos are on the way</span>}
@@ -26,7 +26,7 @@ const credit = p?.key ? CREDITS[p.key] : undefined;
       {s.bookType
         ? <p class="price" data-from data-types={s.bookType}><small>from </small><b data-from-rate>&nbsp;</b><small> a night</small></p>
         : <p class="price is-ready"><small>Email us to book</small></p>}
-      <span class="btn small">See suite</span>
+      <span class="btn small see" data-relay>See suite<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
     </div>
   </div>
 </a>

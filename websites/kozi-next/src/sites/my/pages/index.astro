@@ -79,7 +79,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
       <h1 id="h-title" class="hero-h" data-rise><span class="l"><span>Exceptional</span></span> <span class="l"><span>spaces.</span></span> <span class="l"><span><em>Memorable stays.</em></span></span></h1>
       <div class="hero-row">
         <p class="lede">Two-bedroom suites in the heart of Kuala Lumpur.<span class="city-hint" data-city-hint hidden> Drag the city, tap a landmark, and see what our windows really look out on.</span></p>
-        <div class="quick"><a class="btn amber" href="/stays/">Check availability</a><a class="btn" href={suitesHref}>See the suites</a></div>
+        <div class="quick"><a class="btn amber" href="/stays/">Check availability</a><a class="btn fill" href={suitesHref}>See the suites</a></div>
       </div>
       <p class="scrollhint" aria-hidden="true"><i></i>Scroll to fly in</p>
     </section>
@@ -90,7 +90,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
           <p class="eyebrow">Where you stay</p>
           <h2 id="h-where">{home.name}</h2>
           <p class="lede">{x?.chapter ?? home.intro}</p>
-          <div class="quick"><a class="btn" href={suitesHref}>See the suites</a><a class="btn" href="/views/">Explore the views</a></div>
+          <div class="quick"><a class="btn fill" href={suitesHref}>See the suites</a><a class="btn fill" href="/views/">Explore the views</a></div>
         </div>
       </section>
     )}
@@ -101,7 +101,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
           <p class="eyebrow">The view, for real</p>
           <h2 id="h-petronas">The Twin Towers, across the city.</h2>
           <figure class="real"><Photo p={petronas.photo} sizes="(max-width: 640px) 92vw, 460px" /><figcaption>{petronas.from}</figcaption></figure>
-          <a class="btn" href="/views/#petronas">Try every view</a>
+          <a class="btn fill" href="/views/#petronas">Try every view</a>
         </div>
       </section>
     )}
@@ -120,7 +120,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
       <section class="in chapter inside" data-cam="vortex-side" data-pins="off" data-pin-avoid aria-labelledby="h-inside">
         <div class="glass" data-reveal>
           <p class="eyebrow">Step inside</p>
-          <h2 id="h-inside">Pick a suite. Walk right in.</h2>
+          <h2 id="h-inside">Pick a suite. <span data-pen>Walk right in.</span></h2>
           <p class="lede">Every room, full screen, from our own photos. Move around to look about, and step from room to room.</p>
           <ol class="inside-list" role="list">
             {inside.map(({ s }, i) => (
@@ -129,7 +129,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
                   <span class="n">0{i + 1}</span>
                   <span class="t"><b>{s.name}</b><small>{s.levels}</small></span>
                   {s.bookType && <span class="p" data-from data-types={s.bookType}><small>from</small> <b data-from-rate>&nbsp;</b></span>}
-                  <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+                  <span class="go" aria-hidden="true" data-relay><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
                 </button>
               </li>
             ))}
@@ -193,7 +193,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
       <div class="in stack">
         <div class="stack" style="gap:14px" data-reveal><p class="eyebrow">In every suite</p><h2 id="h-five">{numberWord(AMENITIES.length)} things you can count on.</h2></div>
         <ul class="five" role="list">
-          {AMENITIES.map((a, i) => <li data-reveal style={`--d:${i * 70}`}><span class="n">0{i + 1}</span><h3>{a.title}</h3><p>{a.text}</p></li>)}
+          {AMENITIES.map((a, i) => <li class="trace" data-reveal style={`--d:${i * 70}`}><span class="n">0{i + 1}</span><h3>{a.title}</h3><p>{a.text}</p></li>)}
         </ul>
       </div>
     </section>
@@ -203,9 +203,9 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
         <div class="glass end-card" data-reveal>
           <span class="end-logo" aria-hidden="true"><AnimLogo id="end" /></span>
           <p class="eyebrow">Book direct</p>
-          <h2 id="h-book">Your dates. Your suite.</h2>
+          <h2 id="h-book">Your dates. <span data-pen>Your suite.</span></h2>
           <p class="lede">Pick your nights and see the price for the whole suite. {POLICIES.cancel}</p>
-          <div class="quick"><a class="btn amber" href="/stays/">Choose your dates</a><a class="btn" href={`mailto:${BRAND.email}`}>{BRAND.email}</a></div>
+          <div class="quick"><a class="btn amber" href="/stays/">Choose your dates</a><a class="btn fill" href={`mailto:${BRAND.email}`}>{BRAND.email}</a></div>
         </div>
       </div>
     </section>

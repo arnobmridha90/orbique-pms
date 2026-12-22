@@ -7,6 +7,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import { navigate } from 'astro:transitions/client';
 import * as city from './city';
+import * as micro from './micro';
 import { animateLogo, sunrise } from './logo';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -48,6 +49,7 @@ document.addEventListener('astro:page-load', () => {
   pageCtx = gsap.context(() => {
     header(); menu(); reveals(); logos(); floors(); tilt(); copy();
   });
+  micro.init(on.signal);
   if (first) {
     first = false;
     introDone = intro();
@@ -195,7 +197,7 @@ function tilt() {
   document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((c) => {
     c.addEventListener('mousemove', (e) => {
       const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-      c.style.transform = `perspective(900px) rotateY(${x * 8}deg) rotateX(${-y * 8}deg) translateZ(0)`;
+      c.style.transform = `perspective(900px) translateY(-6px) rotateY(${x * 8}deg) rotateX(${-y * 8}deg) translateZ(0)`;
     });
     c.addEventListener('mouseleave', () => {
       c.style.transition = 'transform .6s cubic-bezier(.23,1,.32,1),border-color .3s';

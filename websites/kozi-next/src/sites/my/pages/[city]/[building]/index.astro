@@ -42,7 +42,7 @@ const description = x?.description ?? `${b.name}: ${b.building}, ${b.address}. $
     <Fragment slot="title">{nameA && `${nameA} `}<em>{nameB}.</em></Fragment>
     <Fragment slot="lede">{x?.lede ?? (b.area ? `${b.building}, ${b.area}.` : `${b.building}, ${b.address}.`)}</Fragment>
     <div class="bd-cta">
-      <a class="btn amber bd-go" href="/stays/">Check prices</a>{inside.length > 0 ? <button type="button" class="btn" data-tour-open={inside[0].s.id}>Step inside</button> : <a class="btn" href="#suites">See the suites</a>}
+      <a class="btn amber bd-go" href="/stays/">Check prices</a>{inside.length > 0 ? <button type="button" class="btn fill" data-tour-open={inside[0].s.id}>Step inside</button> : <a class="btn fill" href="#suites">See the suites</a>}
       {types.length > 0 && <p class="bd-from" data-from data-types={types.join(',')}><span>From</span> <b data-from-rate>&nbsp;</b> <span>a night</span></p>}
     </div>
   </Head>

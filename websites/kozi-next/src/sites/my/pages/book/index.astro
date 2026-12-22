@@ -50,7 +50,7 @@ const TIMES = ['3:00 pm to 5:00 pm', '5:00 pm to 7:00 pm', '7:00 pm to 9:00 pm',
           <p class="co-rules"><b>House rules:</b> {POLICIES.rules}</p>
           <p class="form-err co-err" id="co-err" role="alert" data-err></p>
           {wa
-            ? <a class="btn amber co-go" href={`https://wa.me/${wa}`} target="_blank" rel="noopener" aria-describedby="co-err" data-co-go><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONS.whatsapp} /><span>Continue on WhatsApp</span></a>
+            ? <a class="btn amber co-go" href={`https://wa.me/${wa}`} target="_blank" rel="noopener" aria-describedby="co-err" data-co-go data-sent="Opening WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONS.whatsapp} /><span>Continue on WhatsApp</span></a>
             : <a class="btn amber co-go" href={`mailto:${BRAND.email}`} aria-describedby="co-err" data-co-go><svg viewBox="0 0 24 24" aria-hidden="true" set:html={ICONS.mail} /><span>Email us to book</span></a>}
           <p class="co-secure">{wa
             ? 'WhatsApp opens with your stay written out. Send it, and our team replies to confirm your suite and how to pay.'
