@@ -48,7 +48,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
       </section>
     ))}
     {suites.length > 1 && (
-      <nav class="tour-switch" aria-label="Other suites">
+      <nav class="tour-switch" aria-label="Other suites" data-hop="button">
         {suites.map(({ s }) => <button type="button" data-tour-to={s.id}>{s.name.replace(/ Suite$/, '')}</button>)}
       </nav>
     )}
