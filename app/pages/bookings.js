@@ -266,7 +266,7 @@
   }
   function readyCell(b) {
     var T = D.TODAY;
-    if (b.status === 'cancelled') return '<div class="c-ready"><span class="dash">' + (b.cancelledAt ? 'Cancelled ' + d.fmt(b.cancelledAt) : 'Cancelled') + '</span></div>';
+    if (b.status === 'cancelled') return '<div class="c-ready"><span class="dash">' + (b.cancelledAt ? 'Cancelled ' + d.fmt(b.cancelledAt) : 'Cancelled') + (O.metrics.kept(b) ? ' · ' + esc(O.tpl('{pct}% still charged', { pct: Math.round(O.metrics.kept(b) * 100) })) : '') + '</span></div>';
     if (b.status === 'checked_out' || b.checkOut < T) return '<div class="c-ready"><span class="dash">Stay completed</span></div>';
     if (b.status === 'checked_in' || b.checkIn < T) return '<div class="c-ready"><span class="dash">In-house until ' + d.fmt(b.checkOut) + '</span></div>';
     var is = issues(b).filter(function (x) { return x[1] !== 'Pending'; }); /* the status pill already says pending */
@@ -815,7 +815,9 @@
        paid and the commission. A booking from a connected site keeps the price the site sent. */
     var direct = b.channel === 'direct', hand = !ota && !direct, cur = esc(fmt.cur(b)), fixedOut = ota || gone;
     function f(label, input, cls, hint) { return '<div class="field ' + (cls || '') + '"><label>' + label + '</label>' + input + (hint || '') + '</div>'; }
-    var priceSec = gone ? '' : direct ? '<div class="nb-sec">Price</div><div class="form-grid">' +
+    var keptNow = Math.round((Number(b.keptPct) > 0 ? Math.min(Number(b.keptPct), 1) : 0) * 100);
+    var priceSec = gone ? (money ? '<div class="nb-sec">After cancelling</div><div class="form-grid">' +
+        f('Still charged (%)', '<input type="number" class="input" name="kept" min="0" max="100" step="1" inputmode="numeric" value="' + keptNow + '">', '', '<div class="hint">' + esc('If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.') + '</div>') + '</div>' : '') : direct ? '<div class="nb-sec">Price</div><div class="form-grid">' +
         f('Booked on', '<select class="select" name="src">' + ['direct', 'website'].map(function (c) { return '<option value="' + c + '"' + (c === srcOf(b) ? ' selected' : '') + '>' + esc(srcLabel(c)) + '</option>'; }).join('') + '</select>', money ? '' : 'full') +
         (money ? f('Nightly price (<span class="nb-cur">' + cur + '</span>)', '<input type="number" class="input" name="price" min="1" step="1" inputmode="decimal" value="' + esc(String(b.nightly || '')) + '">', '', '<div class="hint">The room rate for each night. The total follows it.</div>') : '') + '</div>'
       : hand && money ? '<div class="nb-sec">Price</div><div class="form-grid">' +
@@ -844,7 +846,8 @@
         name: $('[name=name]').value.trim(), phone: contacts ? $('[name=phone]').value.trim() : b.guest.phone, email: contacts ? $('[name=email]').value.trim() : b.guest.email, notes: $('[name=notes]').value.trim(),
         src: $('[name=src]') ? $('[name=src]').value : srcOf(b),
         price: $('[name=price]') ? num($('[name=price]').value) : b.nightly || 0,
-        total: $('[name=total]') ? num($('[name=total]').value) : b.total, fee: $('[name=fee]') ? num($('[name=fee]').value) : b.platformFee };
+        total: $('[name=total]') ? num($('[name=total]').value) : b.total, fee: $('[name=fee]') ? num($('[name=fee]').value) : b.platformFee,
+        kept: $('[name=kept]') ? num($('[name=kept]').value) : null };
     }
     /* a completed or cancelled booking that keeps its dates and unit is not checked against the calendar again */
     function keeps(v) { return (done || gone) && v.ci === b.checkIn && v.co === b.checkOut && v.pid === b.propertyId; }
@@ -903,12 +906,15 @@
           if (p && (v.guests < 1 || (v.guests > maxGuests(p) && v.guests !== b.guests))) err.push('Guests must be between 1 and ' + maxGuests(p) + ' for this unit.');
           if (direct && money && !gone && !(v.price > 0)) err.push('Enter the nightly price.');
           if (hand && money && !gone && !(v.total > 0)) err.push('Enter what the guest paid on ' + U.platName(b.channel) + '.');
+          if (gone && v.kept != null && !(v.kept >= 0 && v.kept <= 100)) err.push('Still charged should be between 0 and 100%.');
           if (hand && money && !gone && (v.fee < 0 || v.fee > v.total)) err.push('The commission and fees should be between 0 and what the guest paid.');
           if (err.length) { $('.nb-err').innerHTML = '<b>Please check ' + (err.length === 1 ? 'this' : 'these') + ':</b><br>' + err.map(esc).join('<br>'); try { $('.nb-err').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { /* ignore */ } return false; }
           var from = b.propertyId || null;
           var moved = v.ci !== b.checkIn || v.co !== b.checkOut || (r.auto ? r.unitId !== from : v.pid !== from);
           b.nights = d.diff(v.ci, v.co);
-          if (gone) { /* a cancelled booking keeps its unit, dates and amounts */ }
+          if (gone) { /* a cancelled booking keeps its unit, dates and amounts; only the share still charged can change */
+            if (v.kept != null) { if (v.kept > 0) b.keptPct = Math.round(v.kept) / 100; else delete b.keptPct; }
+          }
           else if (direct) {
             if (money) b.nightly = Math.round(v.price);
             if (v.src === 'website') b.otaName = 'Website'; else if (b.otaName === 'Website') delete b.otaName;

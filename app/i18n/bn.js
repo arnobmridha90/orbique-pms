@@ -8997,5 +8997,10 @@ O.I18N.bn = {
 "Link to a booking": "বুকিংয়ের সাথে যুক্ত করুন",
 "Booking-site messages are not switched on, so this guest cannot be answered from here. Answer on the booking site.": "বুকিং সাইটের বার্তা এখনও চালু হয়নি, তাই এখান থেকে এই অতিথিকে উত্তর দেওয়া যাবে না। বুকিং সাইটে উত্তর দিন।",
 "No way to reach this guest yet: link the chat to their booking.": "এই অতিথির সাথে যোগাযোগের উপায় এখনও নেই: চ্যাটটি তাদের বুকিংয়ের সাথে যুক্ত করুন।",
-"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "চ্যাটটি আর ইনবক্সে নেই। হয়তো এটি কোনো বুকিংয়ের সাথে যুক্ত হয়েছে বা মুছে ফেলা হয়েছে।"
+"That chat is no longer in the inbox. It may have been linked to a booking or deleted.": "চ্যাটটি আর ইনবক্সে নেই। হয়তো এটি কোনো বুকিংয়ের সাথে যুক্ত হয়েছে বা মুছে ফেলা হয়েছে।",
+"{pct}% still charged": "{pct}% এখনও চার্জ করা হয়েছে",
+"After cancelling": "বাতিলের পরে",
+"Still charged (%)": "এখনও চার্জ করা হয়েছে (%)",
+"If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "বাতিলের পরেও যদি এই বুকিংয়ের জন্য টাকা পেয়ে থাকেন (ফেরতযোগ্য নয় এমন থাকা, বা দেরিতে বাতিলের ফি), যে অংশটি আপনি রাখছেন তা লিখুন: পুরো বুকিংয়ের জন্য 100। তখন আর্থিক হিসাব টাকা ও ফি-র সেই অংশ গণনা করবে। কিছু না পেলে 0 রাখুন।",
+"Still charged should be between 0 and 100%.": "এখনও চার্জ করা অংশ 0 থেকে 100%-এর মধ্যে হতে হবে।"
 };

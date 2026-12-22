@@ -856,6 +856,9 @@
 
   /* ---------------- metrics (shared so every page agrees) ---------------- */
   function live(b) { return b.status !== 'cancelled'; }
+  /* the share (0-1) of a cancelled booking that was still charged and paid out: a non-refundable stay the guest called off,
+     or a late-cancellation fee. Financials counts that share of its room money and fees; it is never a night sold. */
+  function kept(b) { var k = b && b.status === 'cancelled' ? Number(b.keptPct) : 0; return k > 0 ? Math.min(k, 1) : 0; }
   function nightsIn(b, from, to) { /* nights of booking b that fall within [from, to] inclusive */
     var a = b.checkIn > from ? b.checkIn : from;
     var z = O.d.add(b.checkOut, -1) < to ? O.d.add(b.checkOut, -1) : to;
@@ -863,6 +866,7 @@
   }
   var M = {
     live: live,
+    kept: kept,
     nightsIn: nightsIn,
     /* revenue earned on nights from..to (inclusive), optional filter {propertyId, channel} */
     revenue: function (from, to, f) {

@@ -111,11 +111,12 @@
     var o = { acc: 0, cln: 0, tax: 0, nights: 0, taxNights: 0, fees: {}, feeTotal: 0, stays: 0 };
     D.channelOrder.forEach(function (c) { o.fees[c] = 0; });
     D.bookings.forEach(function (b) {
-      if (!M.live(b) || (pid ? b.propertyId !== pid : !O.inCur(b))) return;
+      var kp = M.kept(b); /* a cancelled booking that was still paid counts its kept share, but no nights or stay */
+      if ((!M.live(b) && !kp) || (pid ? b.propertyId !== pid : !O.inCur(b))) return;
       var n = M.nightsIn(b, from, to); if (!n) return;
-      var k = n / b.nights;
-      o.acc += b.accommodation * k; o.cln += b.cleaningFee * k; o.tax += b.tourismTax * k; o.nights += n; o.stays++;
-      if (b.tourismTax) o.taxNights += n;
+      var k = n / b.nights * (kp || 1);
+      o.acc += b.accommodation * k; o.cln += b.cleaningFee * k;
+      if (!kp) { o.tax += b.tourismTax * k; o.nights += n; o.stays++; if (b.tourismTax) o.taxNights += n; }
       o.fees[b.channel] += b.platformFee * k; o.feeTotal += b.platformFee * k;
     });
     o.revenue = o.acc + o.cln;
@@ -250,10 +251,12 @@
   function platData(from, to) {
     var m = {};
     D.bookings.forEach(function (b) {
-      if (!M.live(b) || !O.inCur(b)) return;
+      var kp = M.kept(b);
+      if ((!M.live(b) && !kp) || !O.inCur(b)) return;
       var n = M.nightsIn(b, from, to); if (!n) return;
-      var k = n / b.nights, key = platKey(b), x = m[key] || (m[key] = { key: key, stays: 0, nights: 0, revenue: 0, fees: 0, est: false });
-      x.stays++; x.nights += n; x.revenue += (b.accommodation + b.cleaningFee) * k; x.fees += (b.platformFee || 0) * k;
+      var k = n / b.nights * (kp || 1), key = platKey(b), x = m[key] || (m[key] = { key: key, stays: 0, nights: 0, revenue: 0, fees: 0, est: false });
+      if (!kp) { x.stays++; x.nights += n; }
+      x.revenue += (b.accommodation + b.cleaningFee) * k; x.fees += (b.platformFee || 0) * k;
       if (b.feeEstimated && b.platformFee) x.est = true;
     });
     return m;
