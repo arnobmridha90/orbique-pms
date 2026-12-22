@@ -19,7 +19,7 @@ export const GET: APIRoute = async (ctx) => {
     ...site.buildings.map((b) => ({ path: buildingPath(b), photos: b.photos })),
     ...site.suites.filter((s) => s.photos.length).map((s) => ({ path: suitePath(site.buildingOf(s), s), photos: s.photos })),
     { path: '/guides/' }, ...GUIDE_PAGES.map((g) => ({ path: `/guides/${g.slug}/` })),
-    { path: '/contact/' }, { path: '/credits/' },
+    { path: '/contact/' }, { path: '/credits/' }, { path: '/privacy/' }, { path: '/terms/' },
   ];
   const url = ({ path, photos = [] }: (typeof pages)[number]) => `  <url><loc>${esc(new URL(path, ctx.site).href)}</loc>${
     photos.map((p) => `<image:image><image:loc>${esc(photoAbs(p, BRAND.my))}</image:loc></image:image>`).join('')}</url>`;

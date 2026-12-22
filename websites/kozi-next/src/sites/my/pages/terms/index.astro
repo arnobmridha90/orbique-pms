@@ -1,0 +1,40 @@
+---
+// Terms: how a booking is made, cancellation and refunds, extras and house rules. The rules come from POLICIES, so they match the booking page.
+import Shell from '@my/components/Shell.astro';
+import Head from '@my/components/Head.astro';
+import { BRAND, POLICIES } from '@shared/data/kozi';
+import { crumbsLd } from '@shared/lib/seo';
+const crumbs = [{ name: 'Malaysia', path: '/' }, { name: 'Terms', path: '/terms/' }];
+---
+<Shell cam="aerial" dim title="Terms | Kozi" description="Kozi booking terms: how a booking is made, cancellation and refunds, what is extra, and the house rules." jsonld={[crumbsLd(BRAND.my, crumbs)]}>
+  <Head crumbs={crumbs} eyebrow="Kozi" size="short">
+    <Fragment slot="title">Terms<em>.</em></Fragment>
+    <Fragment slot="lede">How a booking works, what happens if you cancel, and the house rules. Last updated 22 December 2026.</Fragment>
+  </Head>
+  <section class="in glass lg">
+    <h2 class="display lg-h">Who you book with</h2>
+    <p>Kozi is a brand of {BRAND.company}, Company No. 202501046599 (1648007-D), Level 6 &amp; 7, Regus Tribeca, No. 215 Jalan Imbi, 55100 Kuala Lumpur, Malaysia. Email <a href={`mailto:${BRAND.email}`}>{BRAND.email}</a>. These terms are for stays you book with us directly. If you book through Airbnb, Booking.com or another site, that site's terms and cancellation rules apply.</p>
+    <h2 class="display lg-h">Booking and paying</h2>
+    <p>This website sends your stay to our team by WhatsApp or email. Nothing is booked or charged until we confirm it and tell you how to pay. Prices are in Malaysian ringgit, and the total for your dates is shown before you send.</p>
+    <h2 class="display lg-h" id="refunds">Cancellation and refunds</h2>
+    <ul><li><b>Flexible:</b> {POLICIES.cancel} After that, or if your arrival is already closer than that when you book, free cancellation no longer applies.</li><li><b>Weekly:</b> for stays of 7 nights or more. The booking page shows the last day you can cancel free for your dates.</li><li><b>Non-refundable:</b> the lower price is not refunded if you cancel or change your dates.</li></ul><p>To cancel, message us where you booked, with your name and dates. If a refund is due, we tell you the amount and how we will send it. If we cannot give you the suite we confirmed, we refund what you paid us for it.</p>
+    <h2 class="display lg-h">What costs extra</h2>
+    <ul><li>{POLICIES.tax}</li><li>{POLICIES.extraBed}</li><li>{POLICIES.paid}</li></ul>
+    <h2 class="display lg-h">Your stay</h2>
+    <p>Check-in is from 3:00 pm and check-out is by 12:00 pm. {POLICIES.rules} You pay for damage that you or your guests cause.</p>
+    <h2 class="display lg-h">Law and your data</h2>
+    <p>Malaysian law governs these terms. Nothing here takes away a right the law gives you. How we handle personal data is on our <a href="/privacy/">privacy page</a>.</p>
+  </section>
+</Shell>
+
+<style is:global>
+  .lg { margin-block: clamp(32px, 4vw, 56px) 0; max-width: 960px; }
+  .lg:last-child { margin-bottom: clamp(70px, 9vw, 120px); }
+  .lg-h { font-size: clamp(24px, 2.2vw, 32px); line-height: 1.15; margin: 34px 0 10px; scroll-margin-top: calc(var(--hd-h) + 20px); }
+  .lg-h:first-child { margin-top: 0; }
+  .lg p, .lg li { color: var(--ink-2); max-width: 46em; }
+  .lg p { margin: 0 0 12px; }
+  .lg ul { margin: 0 0 12px; padding-left: 1.2em; }
+  .lg b { color: var(--ink); }
+  .lg a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 3px; overflow-wrap: anywhere; }
+</style>

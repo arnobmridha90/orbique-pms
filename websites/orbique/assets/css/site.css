@@ -362,6 +362,13 @@ html.lenis, html.lenis body { height: auto; }
 .page { min-height: 70vh; display: grid; place-items: center; padding: 64px 0; text-align: center; }
 .page p { color: var(--muted); max-width: 520px; margin-left: auto; margin-right: auto; }
 
+/* a page to read (terms) */
+.page.doc { display: block; text-align: left; }
+.page.doc .wrap { max-width: 760px; }
+.page.doc h2 { font-size: 1.3rem; margin: 32px 0 8px; }
+.page.doc p { max-width: none; margin: 0 0 12px; overflow-wrap: anywhere; }
+.page.doc a { color: var(--teal-2); }
+
 /* reduced motion: final states, no movement */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
