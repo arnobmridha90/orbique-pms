@@ -9,6 +9,7 @@ import Gallery from '@shared/components/Gallery.astro';
 import BookCard from '@shared/components/BookCard.astro';
 import EmailCard from '@shared/components/EmailCard.astro';
 import Photo from '@shared/components/Photo.astro';
+import Tour from '@my/components/Tour.astro';
 import { AMENITIES, BRAND, BUILDING_EXTRAS, POLICIES, VIEWS } from '@shared/data/kozi';
 import { landmarks, levelsOf } from '@my/lib/shots';
 import { ICONS } from '@shared/data/icons';
@@ -63,7 +64,10 @@ const [nameA, nameB] = / Suite$/.test(suite.name) ? [suite.name.replace(/ Suite$
         <p class="eyebrow">{[b.name, suite.levels].filter(Boolean).join(' · ')}</p>
         <h1 class="display sp-h" data-split>{nameA} {nameB && <em>{nameB}</em>}</h1>
       </div>
-      {suite.line && <p class="sp-line">{suite.line}</p>}
+      <div class="sp-side">
+        {suite.line && <p class="sp-line">{suite.line}</p>}
+        {kl && own && <button type="button" class="btn amber sp-inside" data-tour-open={suite.id}>Step inside</button>}
+      </div>
     </div>
     {photos.length > 0 && <Gallery photos={photos} name={suite.name} note={own ? undefined : 'Suite photos are on the way'} />}
   </div>
@@ -154,6 +158,7 @@ const [nameA, nameB] = / Suite$/.test(suite.name) ? [suite.name.replace(/ Suite$
       </ul>
     </section>
   )}
+  {kl && own && <Tour list={[{ s: suite, b }, ...others.map((o) => ({ s: o, b }))]} />}
 </Shell>
 
 <style>

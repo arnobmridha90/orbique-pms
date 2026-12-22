@@ -1,0 +1,119 @@
+---
+// The walk-through: step inside a suite from the tower. The camera dives into the suite's floor in the city behind,
+// then the suite's real photos fill the screen one room at a time, named, with the suite's facts and live price. The
+// pointer looks around the room (the photo pans the way you move), arrows, swipes and the room bar move between
+// rooms, the suite chips jump to another suite, and "Back to the tower" flies out again (scripts/tour.ts).
+// Any [data-tour-open="<suite id>"] button on the page opens it. Each room's photo sits in a <template> until that
+// room or the one next to it is shown, so a closed walk-through costs no downloads.
+import Photo from '@shared/components/Photo.astro';
+import { suitePath, type Building, type Suite } from '@shared/lib/content';
+import { diveOf, levelsOf, roomOf } from '@my/lib/shots';
+interface Props { list: { s: Suite; b: Building }[] }
+const suites = Astro.props.list.filter(({ s }) => s.photos.length > 0);
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+---
+{suites.length > 0 && (
+  <dialog class="tour" data-tour aria-label="Step inside the suites">
+    <div class="tour-veil" aria-hidden="true"></div>
+    {suites.map(({ s, b }) => (
+      <section class="tour-suite" data-tour-suite={s.id} data-dive={diveOf(s)} data-levels={levelsOf(s).join(',') || undefined} aria-label={s.name} hidden>
+        <div class="tour-rooms" data-tour-rooms>
+          {s.photos.map((p, i) => (
+            <figure class="tour-room" data-room={i} data-name={roomOf(p.alt)}>
+              <template><Photo p={p} sizes="100vw" eager /></template>
+            </figure>
+          ))}
+        </div>
+        <div class="tour-shade" aria-hidden="true"></div>
+        <header class="tour-head">
+          <p class="eyebrow">{b.name}{s.levels && ` · ${s.levels}`}</p>
+          <h2 class="tour-name">{s.name.replace(/ Suite$/, '')} <em>Suite</em></h2>
+          <p class="tour-room-name" aria-live="polite"><span data-tour-label>{roomOf(s.photos[0].alt)}</span> <small><b data-tour-n>1</b> / {s.photos.length}</small></p>
+        </header>
+        <footer class="tour-foot">
+          <div class="tour-facts">
+            <p class="tour-line">{plural(s.bedrooms, 'bedroom')} · {plural(s.bathrooms, 'bathroom')} · sleeps {s.sleeps}{s.line && <span> · {s.line}</span>}</p>
+            {s.bookType
+              ? <p class="tour-price" data-from data-types={s.bookType}><small>From</small> <b data-from-rate>&nbsp;</b> <small>a night, whole suite</small></p>
+              : <p class="tour-price is-ready"><small>Email us to book</small></p>}
+          </div>
+          <div class="tour-acts">
+            <a class="btn amber" href={`${suitePath(b, s)}#book`}>Check dates</a>
+            <button type="button" class="btn" data-tour-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8l5-5 5 5" /></svg>Back to the tower</button>
+          </div>
+          <div class="tour-bar" role="group" aria-label="Rooms">
+            {s.photos.map((p, i) => <button type="button" data-go={i} class:list={{ on: i === 0 }} aria-label={`${i + 1}: ${roomOf(p.alt)}`}><i></i></button>)}
+          </div>
+        </footer>
+      </section>
+    ))}
+    {suites.length > 1 && (
+      <nav class="tour-switch" aria-label="Other suites">
+        {suites.map(({ s }) => <button type="button" data-tour-to={s.id}>{s.name.replace(/ Suite$/, '')}</button>)}
+      </nav>
+    )}
+    <button type="button" class="tour-arrow prev" data-step="-1" aria-label="Previous room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+    <button type="button" class="tour-arrow next" data-step="1" aria-label="Next room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+    <button type="button" class="tour-x" data-tour-back aria-label="Close and go back to the tower"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+    <p class="tour-hint" aria-hidden="true">Move to look around · arrows for the next room</p>
+  </dialog>
+)}
+
+<style is:global>
+  html.tour-open { overflow: hidden; }
+  .tour { --tg: clamp(16px, 3vw, 44px); position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--fg); overflow: hidden; }
+  .tour::backdrop { background: transparent; }
+  .tour:not([open]) { display: none; }
+  /* the dark that closes in as the camera reaches the window */
+  .tour-veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgb(5 7 13 / 0.2), #05070d 75%); opacity: 0; }
+  .tour-suite { position: absolute; inset: 0; opacity: 0; }
+  .tour-suite[hidden] { display: none; }
+  .tour-rooms { position: absolute; inset: 0; overflow: hidden; background: #05070d; touch-action: pan-y; cursor: grab; }
+  .tour-rooms:active { cursor: grabbing; }
+  .tour-room { position: absolute; inset: 0; margin: 0; opacity: 0; visibility: hidden; transition: opacity 0.9s ease, visibility 0s 0.9s; }
+  .tour-room.on { opacity: 1; visibility: visible; transition: opacity 0.9s ease, visibility 0s; }
+  .tour-room picture, .tour-room img { display: block; width: 100%; height: 100%; }
+  .tour-room img { object-fit: cover; transform-origin: 50% 50%; will-change: transform, object-position; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  .tour-shade { position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgb(5 7 13 / 0.72) 0%, rgb(5 7 13 / 0) 26%, rgb(5 7 13 / 0) 58%, rgb(5 7 13 / 0.86) 100%); }
+  .tour-head { position: absolute; left: var(--tg); top: calc(env(safe-area-inset-top) + 22px); right: 40%; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .tour-name { font-size: clamp(36px, 5vw, 76px); line-height: 0.9; }
+  .tour-room-name { margin: 2px 0 0; font: 600 clamp(17px, 1.6vw, 22px)/1.2 var(--sans); display: flex; align-items: baseline; gap: 12px; }
+  .tour-room-name small { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+  .tour-foot { position: absolute; left: var(--tg); right: var(--tg); bottom: calc(env(safe-area-inset-bottom) + 18px); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px 28px; }
+  .tour-facts { display: flex; flex-direction: column; gap: 8px; max-width: 40em; }
+  .tour-line { margin: 0; font-size: 15px; color: var(--soft-fg); }
+  .tour-line span { color: var(--muted); }
+  .tour-price { margin: 0; display: flex; align-items: baseline; gap: 8px; opacity: 0; transition: opacity 0.4s; }
+  .tour-price.is-ready { opacity: 1; }
+  .tour-price small { font-size: 14px; color: var(--muted); }
+  .tour-price b { font: 800 30px/1 var(--display); color: var(--fg); }
+  .tour-acts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+  .tour-acts svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tour-bar { grid-column: 1 / -1; display: flex; gap: 5px; }
+  .tour-bar button { flex: 1; height: 22px; padding: 0; border: 0; background: none; display: grid; align-items: center; cursor: pointer; }
+  .tour-bar i { display: block; height: 3px; border-radius: 2px; background: var(--fg); opacity: 0.25; transition: opacity 0.4s, background-color 0.4s; }
+  .tour-bar .on i { opacity: 1; background: var(--amber); }
+  .tour-switch { position: absolute; top: calc(env(safe-area-inset-top) + 24px); right: calc(var(--tg) + 60px); display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: rgb(9 13 24 / 0.6); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); opacity: 0; }
+  .tour-switch button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--soft-fg); font: 600 13px/1 var(--sans); letter-spacing: 0.04em; cursor: pointer; }
+  .tour-switch button[aria-current='true'] { background: var(--amber); color: var(--amber-fg); }
+  .tour-x, .tour-arrow { position: absolute; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line); background: rgb(9 13 24 / 0.55); color: var(--fg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer; opacity: 0; transition: background-color 0.2s, border-color 0.2s; }
+  .tour-x { top: calc(env(safe-area-inset-top) + 20px); right: var(--tg); }
+  .tour-arrow { top: 50%; translate: 0 -50%; }
+  .tour-arrow.prev { left: var(--tg); }
+  .tour-arrow.next { right: var(--tg); }
+  .tour svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  @media (hover: hover) and (pointer: fine) { .tour-x:hover, .tour-arrow:hover, .tour-switch button:not([aria-current='true']):hover { background: rgb(238 240 245 / 0.14); border-color: rgb(238 240 245 / 0.4); } }
+  .tour-hint { position: absolute; left: 50%; top: 50%; translate: -50% 80px; margin: 0; padding: 10px 16px; border-radius: 999px; background: rgb(9 13 24 / 0.6); font-size: 13px; color: var(--soft-fg); opacity: 0; pointer-events: none; white-space: nowrap; }
+  .tour.ready .tour-x, .tour.ready .tour-arrow, .tour.ready .tour-switch { opacity: 1; transition: opacity 0.5s 0.2s; }
+  @media (max-width: 760px) {
+    .tour-head { right: var(--tg); top: calc(env(safe-area-inset-top) + 76px); }
+    .tour-switch { left: var(--tg); right: auto; top: calc(env(safe-area-inset-top) + 20px); }
+    .tour-foot { grid-template-columns: 1fr; }
+    .tour-line span { display: none; }
+    .tour-acts { justify-content: stretch; }
+    .tour-acts > * { flex: 1; }
+    .tour-arrow { display: none; }
+    .tour-hint { display: none; }
+  }
+</style>

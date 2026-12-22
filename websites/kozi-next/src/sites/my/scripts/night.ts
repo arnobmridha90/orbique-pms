@@ -80,6 +80,7 @@ function modules() {
     if (els.length) void load().then((m) => els.forEach((el) => m.init(el)));
   };
   each('[data-home]', () => import('./home'));
+  each('[data-tour]', () => import('./tour'));
   each('[data-finder]', () => import('./finder'));
   each('[data-gallery]', () => import('@shared/scripts/gallery'));
   each('[data-book]', () => import('@shared/scripts/book'));

@@ -63,6 +63,16 @@ export function preset(name: string): Rig | null {
   if (look && MARK[look[1]]) return lookFrom(LOOK_LEVEL[MARK[look[1]]], MARK[look[1]]);
   const floor = /^floor-(\d{1,2})$/.exec(name);
   if (floor) return floorShot(Math.min(58, Number(floor[1])));
+  // the walk-through's dive: into the tower at that level, facing the landmark (or out over the city to the east)
+  const inside = /^in-(\d{1,2})-([a-z-]+)$/.exec(name);
+  if (inside) {
+    const lv = Math.min(58, Number(inside[1])), m = MARK[inside[2]];
+    if (m) return lookFrom(lv, m);
+    const y = levelY(lv) + 0.4;
+    return { px: 1.6, py: y, pz: 0.4, tx: 120, ty: y - 6, tz: 30, orbit: 0 };
+  }
+  // the walk-through's picker: the tower to the right of the card on a wide screen
+  if (name === 'vortex-side') return innerWidth < 900 ? P.vortex : { px: 25, py: 29, pz: 47, tx: -8, ty: 13, tz: 7, orbit: 0 };
   return null;
 }
 

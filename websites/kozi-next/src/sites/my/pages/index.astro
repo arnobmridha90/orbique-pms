@@ -8,11 +8,12 @@ import AnimLogo from '@my/components/AnimLogo.astro';
 import SuiteCard from '@my/components/SuiteCard.astro';
 import Photo from '@shared/components/Photo.astro';
 import Viewer from '@shared/components/Viewer.astro';
+import Tour from '@my/components/Tour.astro';
 import { AMENITIES, BRAND, BUILDING_EXTRAS, COM_LIVE, POLICIES } from '@shared/data/kozi';
 import { buildingPath, getContent, inKL, type Photo as P, type Suite } from '@shared/lib/content';
 import { lodgingLd, orgLd } from '@shared/lib/seo';
 import { numberWord } from '@shared/lib/words';
-import { landmarks } from '@my/lib/shots';
+import { landmarks, levelsOf } from '@my/lib/shots';
 
 export const prerender = false;
 const site = await getContent(Astro);
@@ -23,6 +24,7 @@ const marks = landmarks(site);
 const petronas = marks.find((m) => m.id === 'petronas')?.shots[0];
 const merdeka = marks.find((m) => m.id === 'merdeka')?.shots[0];
 const usual = list.length > 0 && list.every(({ s }) => s.bedrooms === 2 && s.bathrooms === 2 && s.sleeps === 4);
+const inside = list.filter(({ s, b }) => s.photos.length > 0 && inKL(b));
 const suitesHref = home ? `${buildingPath(home)}#suites` : '/stays/';
 
 // the ring: up to 16 photos, taken in turn from each suite
@@ -114,6 +116,28 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
       </section>
     )}
 
+    {inside.length > 0 && (
+      <section class="in chapter inside" data-cam="vortex-side" data-pins="off" data-pin-avoid aria-labelledby="h-inside">
+        <div class="glass" data-reveal>
+          <p class="eyebrow">Step inside</p>
+          <h2 id="h-inside">Pick a suite. Walk right in.</h2>
+          <p class="lede">Every room, full screen, from our own photos. Move around to look about, and step from room to room.</p>
+          <ol class="inside-list" role="list">
+            {inside.map(({ s }, i) => (
+              <li>
+                <button type="button" data-tour-open={s.id} data-levels={levelsOf(s).join(',') || undefined}>
+                  <span class="n">0{i + 1}</span>
+                  <span class="t"><b>{s.name}</b><small>{s.levels}</small></span>
+                  {s.bookType && <span class="p" data-from data-types={s.bookType}><small>from</small> <b data-from-rate>&nbsp;</b></span>}
+                  <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+    )}
+
     <section class="band tint" data-cam="aerial" data-pins="off" aria-labelledby="h-suites">
       <div class="in stack">
         <div class="suites-head" data-reveal>
@@ -185,6 +209,7 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
         </div>
       </div>
     </section>
+    <Tour list={inside} />
   </div>
 </Shell>
 
@@ -252,6 +277,24 @@ const lodgings = site.buildings.map((b) => lodgingLd(b, site.suitesOf(b), site.w
   .end-card .quick { justify-content: center; }
   .end-logo { width: 56px; color: var(--fg); }
   .end-logo .kz-logo { width: 100%; }
+  /* step inside: the walk-through's picker */
+  .inside .glass { max-width: 540px; }
+  .inside-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; }
+  .inside-list li { border-top: 1px solid var(--line); }
+  .inside-list li:last-child { border-bottom: 1px solid var(--line); }
+  .inside-list button { width: 100%; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 40px; align-items: center; gap: 12px; padding: 16px 4px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+  .inside-list .n { font: 800 15px/1 var(--display); letter-spacing: 0.14em; color: var(--amber); }
+  .inside-list .t { display: flex; flex-direction: column; gap: 3px; }
+  .inside-list .t b { font: 800 26px/1 var(--display); text-transform: uppercase; }
+  .inside-list .t small { font-size: 13.5px; color: var(--muted); }
+  .inside-list .p { font-size: 13px; color: var(--muted); opacity: 0; transition: opacity 0.4s; white-space: nowrap; }
+  .inside-list .p.is-ready { opacity: 1; }
+  .inside-list .p b { font: 800 22px/1 var(--display); color: var(--fg); }
+  .inside-list .go { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); transition: background-color 0.25s, border-color 0.25s, transform 0.3s var(--ease-out); }
+  .inside-list svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .inside-list button:focus-visible .go { background: var(--amber); border-color: var(--amber); color: var(--amber-fg); }
+  @media (hover: hover) and (pointer: fine) { .inside-list button:hover .go { background: var(--amber); border-color: var(--amber); color: var(--amber-fg); transform: translateX(4px); } }
+  @media (max-width: 640px) { .inside-list button { grid-template-columns: 30px minmax(0, 1fr) auto; } .inside-list .go { display: none; } .inside-list .t b { font-size: 22px; } }
   @media (max-width: 640px) {
     .chapter { min-height: auto; padding-block: 56vh 40px; }
     .chapter.right { justify-content: flex-start; }

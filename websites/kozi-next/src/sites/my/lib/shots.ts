@@ -27,3 +27,21 @@ export function landmarks(site: Site): Mark[] {
 
 /** The floors a suite is on, from its levels ('Levels 26 and 47' is [26, 47]), for lighting them on the tower. */
 export const levelsOf = (s: Suite) => [...s.levels.matchAll(/\d{1,2}/g)].map((m) => Number(m[0])).filter((n) => n > 0 && n <= 58);
+
+// the room a photo shows, for the label in the walk-through, read from its alt text (the panel edits the alt, so this
+// follows it): the first room named wins, a photo of a view is "The view", and anything else is "Inside"
+const ROOMS: [RegExp, string][] = [
+  [/\bmaster bedroom\b/i, 'Master bedroom'], [/\btwin bedroom\b|\bsecond bedroom\b|\bbedroom 2\b/i, 'Second bedroom'],
+  [/\bdining\b/i, 'Living and dining'], [/\bliving\b|\bsofa\b|\blounge\b/i, 'Living room'], [/\bkitchen\b/i, 'Kitchen'],
+  [/\bstudy\b|\bdesk\b/i, 'Study corner'], [/\bbathroom\b|\bshower\b/i, 'Bathroom'], [/\bbedroom\b|\bbed\b/i, 'Bedroom'],
+  [/\bdressing\b/i, 'Dressing table'], [/\bcoffee\b|\btea\b/i, 'Coffee corner'], [/\bwasher\b|\blaundry\b/i, 'Laundry'],
+  [/\bview\b|\bwindow\b|\btowers?\b|\bskyline\b|\bcity\b/i, 'The view'],
+];
+export const roomOf = (alt: string) => ROOMS.find(([re]) => re.test(alt))?.[1] ?? 'Inside';
+
+/** Where the walk-through dives in: the suite's first floor, looking at the first landmark its windows face. */
+export const diveOf = (s: Suite) => {
+  const lv = levelsOf(s)[0];
+  const v = s.views.find((x) => x !== 'city');
+  return lv ? `in-${lv}-${v ?? 'city'}` : 'vortex';
+};
