@@ -39,12 +39,15 @@ const photos = Object.values(CREDITS).map((c) => `${c.title} by ${c.by}`).join('
           <a href={BRAND.instagram} rel="noopener">Instagram</a>
           <a href={BRAND.facebook} rel="noopener">Facebook</a>
           {COM_LIVE && <a href={`${BRAND.com}/`}>Kozi worldwide</a>}
+          <a href="/privacy/">Privacy</a>
+          <a href="/terms/">Terms</a>
+          <a href="/terms/#refunds">Cancellation and refunds</a>
           <a href="/credits/">Credits</a>
         </nav>
       </div>
     </div>
     <div class="foot-base">
-      <p>© {year} Kozi, a brand of {BRAND.company}</p>
+      <p>© {year} Kozi, a brand of {BRAND.company} (1648007-D), Level 6 &amp; 7, Regus Tribeca, No. 215 Jalan Imbi, 55100 Kuala Lumpur</p>
       <p>Building photos: {photos}, <a href={CC_BY_SA.url} rel="noopener license">{CC_BY_SA.name}</a>. {MAP_CREDIT} <a href="/credits/">All credits</a></p>
     </div>
   </div>

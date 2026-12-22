@@ -1,0 +1,49 @@
+---
+// Privacy: what the site and a booking collect, in English and Bahasa Malaysia (the Personal Data Protection Act asks for both).
+import Shell from '@my/components/Shell.astro';
+import Head from '@my/components/Head.astro';
+import { BRAND } from '@shared/data/kozi';
+import { crumbsLd } from '@shared/lib/seo';
+const crumbs = [{ name: 'Malaysia', path: '/' }, { name: 'Privacy', path: '/privacy/' }];
+---
+<Shell cam="aerial" dim title="Privacy | Kozi" description="What personal data Kozi collects when you visit or book, why, and how to have it deleted." jsonld={[crumbsLd(BRAND.my, crumbs)]}>
+  <Head crumbs={crumbs} eyebrow="Kozi" size="short">
+    <Fragment slot="title">Privacy<em>.</em></Fragment>
+    <Fragment slot="lede">What we ask for, why, and how to have it deleted. Last updated 22 December 2026. <a class="lg-a" href="#bm" lang="ms">Baca dalam Bahasa Malaysia</a></Fragment>
+  </Head>
+  <section class="in glass lg">
+    <h2 class="display lg-h">Who we are</h2>
+    <p>Kozi is a brand of {BRAND.company}, Company No. 202501046599 (1648007-D), Level 6 &amp; 7, Regus Tribeca, No. 215 Jalan Imbi, 55100 Kuala Lumpur, Malaysia. This notice is given under Malaysia's Personal Data Protection Act 2010.</p>
+    <h2 class="display lg-h">What we collect</h2>
+    <ul><li><b>When you book:</b> your name, dates, number of guests, arrival time and any note you add. The booking page puts these into a WhatsApp message or an email that you send yourself, so we also receive your WhatsApp number or email address.</li><li><b>Before you arrive:</b> ID for every guest, and your contact and payment details.</li><li><b>When you visit this website:</b> page visits and where they came from, counted by Vercel Web Analytics without cookies. Your browser keeps what you typed in the booking page until you close the tab.</li></ul><p>This website sets no cookies and has no advertising trackers. Without your name, contact and ID we cannot confirm your stay. Notes are optional.</p>
+    <h2 class="display lg-h">Why we use it, and who sees it</h2>
+    <p>We use it to answer you, arrange your stay, take payment, look after you while you are here, and meet our legal duties, such as the tourism tax. We do not sell personal data.</p><p>It is seen by our team and by the companies that help us: Meta (WhatsApp), our email provider, Supabase and Vercel (booking system and hosting), and banks or payment processors. We give it to the building or the authorities where the rules or the law require it. Some of these companies handle data outside Malaysia. If you booked through Airbnb, Booking.com or another site, that site has its own privacy policy.</p>
+    <h2 class="display lg-h">How long we keep it</h2>
+    <p>We keep booking records for as long as we need them for your stay and any claim from it, and for the accounting and tax records the law makes us keep.</p>
+    <h2 class="display lg-h" id="delete">Your rights, and deleting your data</h2>
+    <p>You can ask to see your data, correct it, limit how we use it, withdraw your consent, or have it deleted. Write to <a href={`mailto:${BRAND.email}`}>{BRAND.email}</a> with your name and booking dates. We may ask you to prove who you are first, and we keep only what the law requires.</p>
+  </section>
+  <section class="in glass lg" lang="ms">
+    <h2 class="display lg-h" id="bm">Notis Privasi (Bahasa Malaysia)</h2>
+    <p>Kozi ialah jenama {BRAND.company}, No. Syarikat 202501046599 (1648007-D), Level 6 &amp; 7, Regus Tribeca, No. 215 Jalan Imbi, 55100 Kuala Lumpur, Malaysia. Notis ini diberikan di bawah Akta Perlindungan Data Peribadi 2010.</p>
+    <h2 class="display lg-h">Data yang kami kumpul</h2>
+    <p>Semasa menempah: nama, tarikh, bilangan tetamu, waktu tiba dan nota anda, serta nombor WhatsApp atau e-mel anda. Sebelum ketibaan: pengenalan diri setiap tetamu, maklumat hubungan dan bayaran. Semasa melawat laman web ini: lawatan halaman dikira oleh Vercel Web Analytics tanpa kuki. Tanpa nama, maklumat hubungan dan pengenalan diri, kami tidak dapat mengesahkan penginapan anda. Nota adalah pilihan.</p>
+    <h2 class="display lg-h">Tujuan dan pendedahan</h2>
+    <p>Kami menggunakannya untuk menjawab anda, mengatur penginapan, menerima bayaran dan mematuhi undang-undang. Kami tidak menjual data peribadi. Data ini dilihat oleh pasukan kami dan syarikat yang membantu kami: Meta (WhatsApp), penyedia e-mel, Supabase, Vercel, dan bank atau pemproses bayaran. Kami memberikannya kepada pihak bangunan atau pihak berkuasa jika dikehendaki oleh peraturan atau undang-undang. Sesetengah syarikat ini mengendalikan data di luar Malaysia.</p>
+    <h2 class="display lg-h">Hak anda dan pemadaman data</h2>
+    <p>Anda boleh meminta untuk melihat, membetulkan, mengehadkan penggunaan atau memadam data anda, atau menarik balik persetujuan. Tulis kepada <a href={`mailto:${BRAND.email}`}>{BRAND.email}</a> dengan nama dan tarikh tempahan anda.</p>
+  </section>
+</Shell>
+
+<style is:global>
+  .lg { margin-block: clamp(32px, 4vw, 56px) 0; max-width: 960px; }
+  .lg:last-child { margin-bottom: clamp(70px, 9vw, 120px); }
+  .lg-h { font-size: clamp(24px, 2.2vw, 32px); line-height: 1.15; margin: 34px 0 10px; scroll-margin-top: calc(var(--hd-h) + 20px); }
+  .lg-h:first-child { margin-top: 0; }
+  .lg p, .lg li { color: var(--ink-2); max-width: 46em; }
+  .lg p { margin: 0 0 12px; }
+  .lg ul { margin: 0 0 12px; padding-left: 1.2em; }
+  .lg-a { color: inherit; text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 3px; }
+  .lg b { color: var(--ink); }
+  .lg a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 3px; overflow-wrap: anywhere; }
+</style>
