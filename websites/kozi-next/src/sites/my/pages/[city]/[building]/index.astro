@@ -6,6 +6,7 @@ import Shell from '@my/components/Shell.astro';
 import Head from '@my/components/Head.astro';
 import SuiteCard from '@my/components/SuiteCard.astro';
 import Photo from '@shared/components/Photo.astro';
+import Tour from '@my/components/Tour.astro';
 import { BRAND, BUILDING_EXTRAS, CC_BY_SA, CREDITS, POLICIES } from '@shared/data/kozi';
 import { ICONS } from '@shared/data/icons';
 import { buildingPath, cityPath, getContent, inKL, photoAbs } from '@shared/lib/content';
@@ -29,6 +30,7 @@ const facts = [
 ];
 const photo = b.photos[0];
 const credit = photo?.key ? CREDITS[photo.key] : undefined;
+const inside = kl ? suites.filter((s) => s.photos.length > 0).map((s) => ({ s, b })) : [];
 const types = [...new Set(suites.map((s) => s.bookType).filter(Boolean))];
 const [nameA, nameB] = b.name.includes(' @ ') ? [b.name.split(' @ ')[0] + ' @', b.name.split(' @ ').slice(1).join(' @ ')] : ['', b.name];
 const description = x?.description ?? `${b.name}: ${b.building}, ${b.address}. ${b.area ? `${b.area}. ` : ''}See the suites and live prices, and book direct.`.slice(0, 300);
@@ -40,7 +42,7 @@ const description = x?.description ?? `${b.name}: ${b.building}, ${b.address}. $
     <Fragment slot="title">{nameA && `${nameA} `}<em>{nameB}.</em></Fragment>
     <Fragment slot="lede">{x?.lede ?? (b.area ? `${b.building}, ${b.area}.` : `${b.building}, ${b.address}.`)}</Fragment>
     <div class="bd-cta">
-      <a class="btn amber bd-go" href="/stays/">Check prices</a><a class="btn" href="#suites">See the suites</a>
+      <a class="btn amber bd-go" href="/stays/">Check prices</a>{inside.length > 0 ? <button type="button" class="btn" data-tour-open={inside[0].s.id}>Step inside</button> : <a class="btn" href="#suites">See the suites</a>}
       {types.length > 0 && <p class="bd-from" data-from data-types={types.join(',')}><span>From</span> <b data-from-rate>&nbsp;</b> <span>a night</span></p>}
     </div>
   </Head>
@@ -94,6 +96,7 @@ const description = x?.description ?? `${b.name}: ${b.building}, ${b.address}. $
     )}
     <p class="bd-rules" data-reveal>{POLICIES.rules} {POLICIES.tax}</p>
   </section>
+  <Tour list={inside} />
 </Shell>
 
 <style is:global>

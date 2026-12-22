@@ -9,7 +9,7 @@ const { suite, building } = Astro.props;
 const pop = `bk-when-${suite.id}`;
 const most = suite.sleeps + (suite.extraBed ? 1 : 0);
 ---
-<aside class="bk" data-book={suite.bookType} data-unit={`${building.id}/${suite.id}`} data-most={most} aria-label={`Book the ${suite.name}`}>
+<aside class="bk" id="book" data-book={suite.bookType} data-unit={`${building.id}/${suite.id}`} data-most={most} aria-label={`Book the ${suite.name}`}>
   <div class="bk-card" data-bk-card>
     <div class="bk-head">
       <p class="bk-rate"><span class="bk-k" data-bk-k>From</span> <b data-bk-rate>&nbsp;</b> <span class="bk-unit">a night</span></p>

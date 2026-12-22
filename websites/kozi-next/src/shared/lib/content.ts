@@ -190,7 +190,8 @@ export const cityPath = (cityId: string) => `/${cityId}/`;
 export const buildingPath = (b: Building) => `/${b.cityId}/${b.id}/`;
 export const suitePath = (b: Building, s: Suite) => `/${b.cityId}/${b.id}/${s.id}/`;
 /** The 3D city, the skyline and the landmark views are Kuala Lumpur's; other cities get plain pages with photos. */
-export const inKL = (b: Building) => b.cityId === 'kuala-lumpur';
+// the city's slug was 'kuala-lumpur' and is 'kl' since the panel renamed it: either one, or the city's name
+export const inKL = (b: Building) => b.cityId === 'kuala-lumpur' || b.cityId === 'kl' || /^kuala lumpur$/i.test(b.city);
 /** A wa.me number as people read it: 60168614319 becomes '+60 16-861 4319'. Other countries get '+' and the digits. */
 export function phoneText(wa: string) {
   const r = wa.slice(2);
