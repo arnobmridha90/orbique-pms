@@ -9002,5 +9002,7 @@ O.I18N.zh = {
 "After cancelling": "取消后",
 "Still charged (%)": "仍收取 (%)",
 "If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "如果此预订取消后您仍收到款项(不可退款的住宿或逾期取消费),请输入您保留的比例:整笔预订填 100。财务将按该比例计入金额和费用。未收到任何款项时保留 0。",
-"Still charged should be between 0 and 100%.": "仍收取的比例应在 0 到 100% 之间。"
+"Still charged should be between 0 and 100%.": "仍收取的比例应在 0 到 100% 之间。",
+"Price cut not done: {why}": "价格未下调：{why}",
+"20% off all open nights until Sunday": "到周日为止所有空房夜降价 20%"
 };

@@ -216,3 +216,79 @@ test('the model plan keeps create_booking fields', () => {
   assert.deepEqual(p.steps[0], { action: 'create_booking', unit: 'P-477', copy_guest_from: 'BK-CAM', check_in: '2027-01-09', check_out: '2027-04-08', total: 4800, country: 'FR', source: 'website', split: 'monthly' });
   assert.ok(TOOL.input_schema.properties.steps.items.properties.split);
 });
+
+/* ---------- open-night price cuts (Arnob, 2026-12-27: "reduce the price of Deluxe and Premier night by 20% for all open nights till 08/01/2026") ---------- */
+import RC from '../api/_lib/shared/ratecut.cjs';
+import A from '../api/_lib/shared/assign.cjs';
+function cutWorld(extra) {
+  const days = {};
+  const w = world(Object.assign({
+    today: '2026-12-28',
+    types: types.concat({ id: 'UT-PN', name: 'Premier 2-Bedroom Suite (No Air-Conditioning)', maxGuests: 4 }, { id: 'UT-L481', name: 'Deluxe 2-Bedroom Suite · 48-1', listingOf: 'P-481' }),
+    /* Deluxe: 48-1 is taken all the way, 47-7 only on 30 and 31 Dec */
+    bookings: [
+      { id: 'B1', guest: { name: 'A' }, propertyId: 'P-481', unitTypeId: 'UT-D', checkIn: '2026-12-28', checkOut: '2027-01-12', status: 'confirmed', channel: 'direct' },
+      { id: 'B2', guest: { name: 'B' }, propertyId: 'P-477', unitTypeId: 'UT-D', checkIn: '2026-12-30', checkOut: '2027-01-01', status: 'confirmed', channel: 'direct' }
+    ],
+    blocks: []
+  }, extra));
+  const plans = [{ id: 'RP-D', unitTypeId: 'UT-D', primary: true }, { id: 'RP-P', unitTypeId: 'UT-P', primary: true }, { id: 'RP-L', unitTypeId: 'UT-L481', follows: { planId: 'RP-D', type: 'percent', value: 20 } }];
+  w.cutPlan = (q) => RC.compute(Object.assign({ today: w.today, lastDay: w.lastDay, types: w.types, units: w.units, plans, typeAvailability: A.typeAvailability,
+    rateOf: (id) => (id === 'RP-L' ? 306 : id === 'RP-P' ? 285 : 255), dayOf: (id, d) => (w.cutBefore === d ? { rate: 255, src: 'manual', rc: { id: 'RC0', at: 'x' } } : days[id] || null),
+    override: () => null, unitPrice: () => 255, id: 'preview' }, q));
+  return w;
+}
+
+test('20% off Deluxe and Premier on open nights: only free nights, always confirmed, a slipped year is read as the coming January', () => {
+  const step = C.normalize({ action: 'cut_open_nights', unit_types: ['UT-D', 'UT-P'], from: '2026-12-28', to: '2026-01-08', percent: 20 });
+  const r = C.checkPlan([step], cutWorld());
+  assert.equal(r.ok, true, r.problems.join('; '));
+  assert.equal(r.risky, true);
+  const s = r.steps[0];
+  assert.deepEqual(s.resolved, { from: '2026-12-28', to: '2027-01-08', pct: 20, typeIds: ['UT-D', 'UT-P'] });
+  assert.match(s.text, /Take 20% off the open nights of Deluxe 2-Bedroom Suite, Premier 2-Bedroom Suite, 28 Dec 2026 – 8 Jan 2027 \(last night 8 Jan/);
+  assert.ok(s.warn.some((x) => /8 Jan 2026 has passed, so this uses 8 Jan 2027/.test(x)));
+  const d = s.cut.cats.find((c) => c.typeId === 'UT-D');
+  assert.equal(d.nights.length, 12); assert.equal(d.freeNights, 10);
+  assert.equal(d.nights.find((n) => n.iso === '2026-12-30').after, null);
+  assert.equal(d.nights.find((n) => n.iso === '2027-01-08').after, 204);
+});
+
+test('open-night cut: earlier steps count, earlier cuts are pointed out, no start means today', () => {
+  const w = cutWorld({ cutBefore: '2026-12-29' });
+  const r = C.checkPlan([{ action: 'block_dates', units: ['47-7'], from: '2027-01-01', to: '2027-01-08' }, { action: 'cut_open_nights', unit_types: ['UT-D'], to: '2027-01-08', percent: 10 }], w);
+  assert.equal(r.ok, true, r.problems.join('; '));
+  assert.equal(r.steps[1].resolved.from, '2026-12-28');
+  assert.equal(r.steps[1].cut.cats[0].freeNights, 2);
+  assert.ok(r.steps[1].warn.some((x) => /1 of these nights was already cut before/.test(x)));
+});
+
+test('open-night cut: "all" is every room type; missing or impossible parts are refused', () => {
+  assert.equal(C.checkPlan([{ action: 'cut_open_nights', unit_types: ['all'], to: '2027-01-08', percent: 20 }], cutWorld()).steps[0].resolved.typeIds, null);
+  const bad = (s, re, w) => { const r = C.checkPlan([Object.assign({ action: 'cut_open_nights', unit_types: ['UT-D'], to: '2027-01-08', percent: 20 }, s)], w || cutWorld()); assert.equal(r.ok, false); assert.match(r.problems.join(' '), re); };
+  bad({ unit_types: undefined }, /which room types/);
+  bad({ to: undefined }, /last night/);
+  bad({ percent: undefined }, /how many percent/);
+  bad({ percent: 60 }, /between 1% and 50%/);
+  bad({ to: '2027-06-30' }, /at most 92 nights/);
+  bad({ from: '2025-01-01', to: '2025-01-08' }, /already passed/);
+  bad({ unit_types: ['UT-L481'] }, /was not found/);
+  bad({ weekdays: [5, 6] }, /every open night/);
+  bad({ from: '2026-12-30', to: '2026-12-31' }, /Every unit is booked/);
+  bad({}, /not available here/, Object.assign(cutWorld(), { cutPlan: null }));
+});
+
+test('open-night cut: two price steps on the same nights are refused, on different rooms they are fine', () => {
+  const cut = (t) => ({ action: 'cut_open_nights', unit_types: [t], to: '2027-01-08', percent: 20 });
+  assert.match(C.checkPlan([cut('UT-D'), cut('UT-D')], cutWorld()).problems.join(' '), /already changes the price/);
+  const price = { action: 'set_price', unit_type: 'UT-D', from: '2027-01-02', to: '2027-01-03', price: 250 };
+  assert.match(C.checkPlan([price, cut('UT-D')], cutWorld()).problems.join(' '), /already changes the price/);
+  assert.match(C.checkPlan([cut('UT-D'), price], cutWorld()).problems.join(' '), /already changes the price/);
+  assert.equal(C.checkPlan([cut('UT-P'), price], cutWorld()).ok, true);
+});
+
+test('the model plan keeps cut_open_nights fields', () => {
+  const p = readPlan({ reply: 'ok', steps: [{ action: 'cut_open_nights', unit_types: ['UT-D', 'UT-P', 'UT-D'], from: '2026-12-28', to: '2027-01-08', percent: '20' }] });
+  assert.deepEqual(p.steps[0], { action: 'cut_open_nights', unit_types: ['UT-D', 'UT-P'], from: '2026-12-28', to: '2027-01-08', percent: 20 });
+  assert.ok(TOOL.input_schema.properties.steps.items.properties.percent);
+});

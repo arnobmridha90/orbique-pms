@@ -6,7 +6,8 @@
    functions the pages use (O.pickUnit, O.channel.setDays, blocks, the booking form's repricing).
    - A plan with one impossible step changes nothing.
    - Risky plans (cancellations, date changes, prices over more than 7 nights or far from today's, stopping sales) wait
-     for one tap on Confirm. The rest is done straight away.
+     for one tap on Confirm. A cut of the open nights ("20% off Deluxe until 8 Jan", app/pages/ratecut.js) also asks for the
+     owner's fingerprint, as it does on the Calendar. The rest is done straight away.
    - Every run is saved in D.assistantLog with what it changed, so Undo puts it back (and is refused for a booking
      someone changed since). Each run adds a line to the bell's shared history.
    - Guest messages are never sent from here: the owner sends those by hand.
@@ -35,6 +36,7 @@
       bookings: D.bookings.map(function (b) { var lk = b.propertyId ? lockOf(b) : null; return Object.assign({}, b, { revealed: lk === 'revealed' || lk === 'code_sent' || lk === 'in_house' }); }),
       units: D.properties, types: D.unitTypes, blocks: D.blocks || [],
       unitsOfType: function (id) { return O.unitsOfType(id); },
+      cutPlan: O.ratecut && O.ratecut.canUse() ? O.ratecut.plan : null,
       hasPlan: function (id) { return !!mainPlan(id); },
       rateOf: function (typeId, iso) { var mp = mainPlan(typeId); var r = mp ? O.channel.planRate(mp.id, iso) : null; return r > 0 ? r : null; }
     };
@@ -44,6 +46,7 @@
     L.push('Today: ' + T + ' (' + d.dowName(T) + '), Malaysia time ' + String(D.NOW || '').slice(11, 16) + '. Prices in RM.');
     L.push('', 'Room types (id | name | max guests | units):');
     D.unitTypes.filter(function (t) { return !t.archived; }).forEach(function (t) {
+      if (t.listingOf) { L.push(t.id + ' | ' + t.name + ' | the own listing of unit ' + unitNo(t.listingOf) + ', not a room type to pick for cut_open_nights'); return; }
       L.push(t.id + ' | ' + t.name + ' | ' + (t.maxGuests || '?') + ' | ' + O.unitsOfType(t.id).map(function (p) { return (p.unitNo || p.name) + ' (' + p.id + ')'; }).join(', '));
     });
     var loose = D.properties.filter(function (p) { return !p.archived && !p.unitTypeId; });
@@ -143,11 +146,14 @@
         });
         return;
       }
+      case 'cut_open_nights': return; /* last, in apply() */
       case 'unblock_dates': return; /* done in apply(), which keeps a copy for Undo */
     }
   }
 
-  function apply(plan, text) {
+  function isCut(r) { return r.step.action === 'cut_open_nights'; }
+  /* how: the way the owner confirmed a price cut (O.ratecut.verify) */
+  function apply(plan, text, how) {
     var before = snapBookings();
     var rates = [], added = [], removed = [];
     plan.steps.forEach(function (r) {
@@ -158,13 +164,20 @@
     });
     var unitChange = plan.steps.some(function (r) { return /^(block_dates|unblock_dates|cancel_booking|edit_booking|create_booking)$/.test(r.step.action); });
     if (unitChange && D.unitTypes.length) O.reassignUnits(); /* a freed unit may take a booking that had none */
+    /* price cuts last: they look at which units are free after everything else */
+    var cuts = [], done = [];
+    plan.steps.forEach(function (r) {
+      if (!isCut(r)) { done.push(r.text); return; }
+      var c = O.ratecut.run(r.resolved, how, { quiet: true });
+      if (c.ok) { cuts.push(c.run.id); done.push(r.text); } else done.push(O.tpl('Price cut not done: {why}', { why: c.message }));
+    });
     /* what changed, for Undo: each booking as it was and as it is now */
     var changed = [];
     D.bookings.forEach(function (b) { var now = JSON.stringify(b); if (before[b.id] !== now) changed.push({ id: b.id, was: before[b.id] ? JSON.parse(before[b.id]) : null, now: now }); });
     var run = {
       id: O.uid('AS'), at: D.NOW, by: O.state.viewer, request: String(text).slice(0, 500),
-      lines: plan.steps.map(function (r) { return r.text; }), bookings: changed, blocksAdded: added, blocksRemoved: removed,
-      rates: rates, undone: false
+      lines: done, bookings: changed, blocksAdded: added, blocksRemoved: removed,
+      rates: rates, cuts: cuts, undone: false
     };
     if (!Array.isArray(D.assistantLog)) D.assistantLog = [];
     D.assistantLog.unshift(run); if (D.assistantLog.length > LOG_MAX) D.assistantLog.length = LOG_MAX;
@@ -174,9 +187,18 @@
     return run;
   }
 
+  /* a run that only cut prices can also be undone on the Calendar (Earlier cuts) */
+  function cutLog(id) { return (D.rateCuts || []).filter(function (c) { return c.id === id; })[0]; }
+  function isUndone(run) {
+    if (run.undone) return true;
+    if (!run.cuts || !run.cuts.length || (run.bookings || []).length || (run.rates || []).length || (run.blocksAdded || []).length || (run.blocksRemoved || []).length) return false;
+    return run.cuts.every(function (id) { var c = cutLog(id); return c && c.undoneAt; });
+  }
+
+  /* -> {ok, message?, skipped: [guest names], cuts: Promise -> number of cut prices kept because they changed since} */
   function undo(id) {
     var run = (D.assistantLog || []).filter(function (r) { return r.id === id; })[0];
-    if (!run || run.undone) return { ok: false, message: O.tr('This change was already undone.') };
+    if (!run || isUndone(run)) return { ok: false, message: O.tr('This change was already undone.') };
     var skipped = [];
     var gone = [];
     (run.bookings || []).forEach(function (c) {
@@ -202,11 +224,14 @@
         return { planId: r.planId, dates: [r.iso], set: set };
       }), { emit: false, audit: false, how: 'manual' });
     }
+    var cuts = (run.cuts || []).reduce(function (p, cid) {
+      return p.then(function (kept) { var c = cutLog(cid); return !c || c.undoneAt ? kept : O.ratecut.undo(cid, { quiet: true }).then(function (r) { return kept + (r.kept || 0); }); });
+    }, Promise.resolve(0));
     run.undone = true; run.undoneAt = D.NOW; run.undoneBy = O.state.viewer;
     audit(O.tpl('Assistant: undid "{what}"', { what: run.lines.join('; ').slice(0, 200) }));
     O.emit('data', { type: 'assistant' });
     if (O.notify && O.notify.add) O.notify.add('asst-undo:' + run.id, 'assistant_undo', { text: run.lines.join('; ').slice(0, 280) }, { assistant: run.id, page: 'bookings' });
-    return { ok: true, skipped: skipped };
+    return { ok: true, skipped: skipped, cuts: cuts };
   }
 
   /* ---------------- the window ---------------- */
@@ -217,16 +242,18 @@
       h += '<ol class="as-steps">' + t.check.steps.map(function (r) {
         return '<li class="' + (r.ok ? 'ok' : 'bad') + '"><span>' + esc(r.text || r.step.action) + '</span>' +
           r.problems.map(function (p) { return '<div class="as-prob">' + esc(p) + '</div>'; }).join('') +
-          r.warn.map(function (p) { return '<div class="as-warn">' + esc(p) + '</div>'; }).join('') + '</li>';
+          r.warn.map(function (p) { return '<div class="as-warn">' + esc(p) + '</div>'; }).join('') +
+          (r.cut && r.ok ? '<div class="as-cut">' + O.ratecut.previewHTML(r.cut, r.resolved.pct) + '</div>' : '') + '</li>';
       }).join('') + '</ol>';
     }
     if (t.cannot && t.cannot.length) h += '<div class="as-cannot"><b>' + esc(O.tr('Not done (Orbique cannot do this yet):')) + '</b><ul>' + t.cannot.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>';
     if (t.state === 'blocked') h += '<div class="as-state bad">' + esc(O.tr('Nothing was changed: fix the request and try again.')) + '</div>';
-    if (t.state === 'confirm') h += '<div class="as-state warn">' + esc(O.tr('Check the plan, then confirm.')) + '</div><div class="row-flex wrap" style="gap:6px;margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-as="confirm">' + esc(O.tr('Confirm and do it')) + '</button><button type="button" class="btn btn-ghost btn-sm" data-as="drop">' + esc(O.tr('Don\'t do it')) + '</button></div>';
+    if (t.state === 'verify') h += '<div class="as-state warn">' + esc(O.tr('Waiting for the fingerprint…')) + '</div>';
+    if (t.state === 'confirm') h += (t.note ? '<div class="as-state bad">' + esc(t.note) + '</div>' : '') + '<div class="as-state warn">' + esc(O.tr('Check the plan, then confirm.')) + '</div><div class="row-flex wrap" style="gap:6px;margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-as="confirm">' + esc(O.tr('Confirm and do it')) + '</button><button type="button" class="btn btn-ghost btn-sm" data-as="drop">' + esc(O.tr('Don\'t do it')) + '</button></div>';
     if (t.state === 'dropped') h += '<div class="as-state">' + esc(O.tr('Not done.')) + '</div>';
     if (t.state === 'done') {
       var run = (D.assistantLog || []).filter(function (r) { return r.id === t.runId; })[0];
-      h += '<div class="as-state ok">' + esc(run && run.undone ? O.tr('Done, then undone.') : O.tr('Done.')) + '</div>' + (run && !run.undone ? '<button type="button" class="btn btn-ghost btn-sm" data-as-undo="' + esc(run.id) + '">' + O.icon('refresh') + esc(O.tr('Undo')) + '</button>' : '');
+      h += '<div class="as-state ok">' + esc(run && isUndone(run) ? O.tr('Done, then undone.') : O.tr('Done.')) + '</div>' + (run && !isUndone(run) ? '<button type="button" class="btn btn-ghost btn-sm" data-as-undo="' + esc(run.id) + '">' + O.icon('refresh') + esc(O.tr('Undo')) + '</button>' : '');
     }
     return h;
   }
@@ -235,8 +262,8 @@
     if (!runs.length) return '';
     return '<details class="as-hist"><summary>' + esc(O.tr('Earlier changes')) + '</summary>' + runs.map(function (r) {
       var who = D.staffById(r.by);
-      return '<div class="as-run"><div class="xs muted">' + esc(O.fmt.dateTime(r.at) + (who ? ' · ' + who.name : '')) + (r.undone ? ' · ' + esc(O.tr('undone')) : '') + '</div><div class="small">' + esc(r.lines.join('; ')) + '</div>' +
-        (r.undone ? '' : '<button type="button" class="btn btn-quiet btn-sm" data-as-undo="' + esc(r.id) + '">' + esc(O.tr('Undo')) + '</button>') + '</div>';
+      return '<div class="as-run"><div class="xs muted">' + esc(O.fmt.dateTime(r.at) + (who ? ' · ' + who.name : '')) + (isUndone(r) ? ' · ' + esc(O.tr('undone')) : '') + '</div><div class="small">' + esc(r.lines.join('; ')) + '</div>' +
+        (isUndone(r) ? '' : '<button type="button" class="btn btn-quiet btn-sm" data-as-undo="' + esc(r.id) + '">' + esc(O.tr('Undo')) + '</button>') + '</div>';
     }).join('') + '</details>';
   }
   function paint() {
@@ -245,7 +272,7 @@
     log.innerHTML = st.turns.length ? st.turns.map(function (t) {
       return t.role === 'user' ? '<div class="as-me">' + esc(t.text) + '</div>' : '<div class="as-bot">' + (t.busy ? '<span class="muted">' + esc(O.tr('Working on it…')) + '</span>' : planHTML(t)) + '</div>';
     }).join('') : '<div class="as-hint small muted">' + esc(O.tr('Type what you want done, as you would ask a colleague. For example:')) + '<ul>' +
-      ['Swap the guests in 48-1 and 26-3A tomorrow', 'Move the Trip.com guest arriving Saturday to 47-7', 'Premier RM350 on 24 and 31 Dec', 'Block 43-6 from 5 to 8 Dec for painting', 'Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night', 'Who checks in tomorrow?']
+      ['Swap the guests in 48-1 and 26-3A tomorrow', 'Move the Trip.com guest arriving Saturday to 47-7', 'Premier RM350 on 24 and 31 Dec', '20% off all open nights until Sunday', 'Block 43-6 from 5 to 8 Dec for painting', 'Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night', 'Who checks in tomorrow?']
         .map(function (x) { return '<li><button type="button" class="as-ex" data-as-ex>' + esc(O.tr(x)) + '</button></li>'; }).join('') + '</ul>' +
       esc(O.tr('It never messages guests. Changes can be undone.')) + '</div>';
     O.$('.as-histwrap', el).innerHTML = historyHTML();
@@ -288,14 +315,27 @@
     el.addEventListener('click', function (e) {
       var ex = e.target.closest('[data-as-ex]'); if (ex) { ta.value = ex.textContent; ta.focus(); return; }
       var u = e.target.closest('[data-as-undo]');
-      if (u) { var r = undo(u.dataset.asUndo); U.toast(r.ok ? (r.skipped.length ? O.tpl('Undone, except {names}: changed again since.', { names: r.skipped.join(', ') }) : O.tr('Undone.')) : r.message, r.ok && !r.skipped.length ? 'ok' : 'bad'); paint(); return; }
+      if (u) {
+        var r = undo(u.dataset.asUndo);
+        if (r.ok && r.cuts) r.cuts.then(function (kept) { if (kept) U.toast(O.tpl('Cut undone. {n} nights were changed since and were kept.', { n: kept })); paint(); }, function (e2) { U.toast(errText(e2), 'bad'); });
+        U.toast(r.ok ? (r.skipped.length ? O.tpl('Undone, except {names}: changed again since.', { names: r.skipped.join(', ') }) : O.tr('Undone.')) : r.message, r.ok && !r.skipped.length ? 'ok' : 'bad'); paint(); return; }
       var a = e.target.closest('[data-as]'); if (!a) return;
       var t = st.turns.filter(function (x) { return x.state === 'confirm'; }).pop(); if (!t) return;
       if (a.dataset.as === 'drop') { t.state = 'dropped'; paint(); return; }
       if (a.dataset.as === 'confirm') {
-        t.check = O.command.checkPlan(t.check.steps.map(function (r) { return r.step; }), world()); /* the data may have moved on */
-        if (!t.check.ok) { t.state = 'blocked'; paint(); return; }
-        var run = apply(t.check, t.request); t.state = 'done'; t.runId = run.id; paint();
+        if (st.busy) return;
+        var doIt = function (how) {
+          t.check = O.command.checkPlan(t.check.steps.map(function (r) { return r.step; }), world()); /* the data may have moved on */
+          if (!t.check.ok) { t.state = 'blocked'; paint(); return; }
+          var run = apply(t.check, t.request, how); t.state = 'done'; t.runId = run.id; paint();
+        };
+        if (!t.check.steps.some(isCut)) { doIt(); return; }
+        st.busy = true; t.state = 'verify'; t.note = ''; paint();
+        O.ratecut.verify().then(function (v) {
+          st.busy = false;
+          if (v.ok) { doIt(v.how); return; }
+          t.state = 'confirm'; t.note = v.message || O.tr('Not confirmed. Nothing was changed.'); paint();
+        }, function (e2) { st.busy = false; t.state = 'confirm'; t.note = errText(e2); paint(); });
       }
     });
     paint();

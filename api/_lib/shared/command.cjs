@@ -14,15 +14,16 @@
  *
  * w (the workspace as the page holds it): {today, lastDay?, bookings, units, types, blocks, rateOf(typeId, iso)?, unitsOfType(typeId)?, hasPlan(typeId)?}
  *   booking {id, guest: {name}, propertyId, unitTypeId, checkIn, checkOut, status, channel, channex, guests, revealed?}
+ *   cutPlan({from, to, pct, typeIds, bookings, blocks})? -> the empty-room price cut worked out by the page (ratecut.cjs compute)
  *   unit {id, unitNo, name, short, unitTypeId, archived}; type {id, name, maxGuests}; block {id, propertyId, start, end (exclusive), note}
  *
  * risky: the owner taps Confirm first (cancellations, date changes that move money, prices over more than 7 nights or
- * more than 30% away from today's price, stopping sales). Everything else is applied straight away and can be undone.
+ * more than 30% away from today's price, cuts of the open nights, stopping sales). Everything else is applied straight away and can be undone.
  * Guest messages are never part of a plan: the owner sends those by hand.
  */
 'use strict';
 
-const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'set_restrictions', 'block_dates', 'unblock_dates'];
+const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'];
 const MAX_BOOKING_NIGHTS = 60;   /* one direct booking, as in the New booking form; longer stays are split (split: 'monthly') */
 const MAX_SPLIT_NIGHTS = 366;
 const SOURCES = ['direct', 'website'];
@@ -41,6 +42,7 @@ function dow(d) { return new Date(toUTC(d)).getUTCDay(); }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function fmt(d) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1]; }
 function fmtRange(a, b) { return a === b ? fmt(a) : (a.slice(0, 7) === b.slice(0, 7) ? +a.slice(8, 10) + '–' + fmt(b) : fmt(a) + ' – ' + fmt(b)); }
+function fmtRangeY(a, b) { return a.slice(0, 4) === b.slice(0, 4) ? fmtRange(a, b) + ' ' + b.slice(0, 4) : fmt(a) + ' ' + a.slice(0, 4) + ' – ' + fmt(b) + ' ' + b.slice(0, 4); }
 function money(n) { return 'RM' + (Math.round(n * 100) / 100).toLocaleString('en-US'); }
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -50,10 +52,12 @@ function normalize(raw) {
   ['booking', 'booking_b', 'unit', 'unit_type', 'copy_guest_from'].forEach((k) => { const v = str(raw[k], 80); if (v) s[k] = v; });
   ['from', 'to', 'check_in', 'check_out'].forEach((k) => { const v = iso(raw[k]); if (v) s[k] = v; });
   if (Array.isArray(raw.units)) { const u = raw.units.map((x) => str(x, 80)).filter(Boolean).slice(0, 30); if (u.length) s.units = u; }
+  if (Array.isArray(raw.unit_types)) { const u = raw.unit_types.map((x) => str(x, 80)).filter(Boolean).slice(0, 30); if (u.length) s.unit_types = Array.from(new Set(u)); }
   if (Array.isArray(raw.block_ids)) { const u = raw.block_ids.map((x) => str(x, 80)).filter(Boolean).slice(0, 60); if (u.length) s.block_ids = u; }
   if (Array.isArray(raw.weekdays)) { const w = raw.weekdays.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6); if (w.length && w.length < 7) s.weekdays = Array.from(new Set(w)).sort(); }
   const num = (v) => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() && isFinite(+v) ? +v : null);
   if (num(raw.price) !== null) s.price = Math.round(num(raw.price) * 100) / 100;
+  if (num(raw.percent) !== null) s.percent = Math.round(num(raw.percent) * 100) / 100;
   if (num(raw.total) !== null) s.total = Math.round(num(raw.total) * 100) / 100;
   const cc = str(raw.country, 2).toUpperCase(); if (/^[A-Z]{2}$/.test(cc)) s.country = cc;
   if (SOURCES.indexOf(raw.source) >= 0) s.source = raw.source;
@@ -272,6 +276,10 @@ function check(step, w) {
       if (w.hasPlan && !w.hasPlan(t.id)) no(t.name + ' has no main rate plan yet (Channels), so its price cannot be set here.');
       const when = fmtRange(from, to) + (step.weekdays ? ' (' + step.weekdays.map((d) => DOW[d]).join(', ') + ' only)' : '') + ', ' + nights.length + (nights.length === 1 ? ' night' : ' nights');
       const n = w.unitsOfType ? w.unitsOfType(t.id).length : 0, all = n > 1 ? ' (all ' + n + ' units, every booking site)' : ' (every booking site)';
+      if (step.action !== 'set_restrictions') {
+        if ((w.priced || []).some((p) => p.cut && p.typeId === t.id && p.from <= to && from <= p.to)) no('Another step already changes the price of ' + t.name + ' on some of these nights. Ask for one at a time.');
+        w.priced = (w.priced || []).concat({ typeId: t.id, from: from, to: to });
+      }
       if (step.action === 'set_price') {
         if (!(step.price > 0)) { no('Say the new price.'); break; }
         r.text = 'Set ' + t.name + ' to ' + money(step.price) + ' a night for ' + when + all;
@@ -290,6 +298,46 @@ function check(step, w) {
         if (!bits.length) no('Say what to change: minimum stay, or open / close for sale.');
         r.text = t.name + ': ' + bits.join(', ') + ' for ' + when;
       }
+      break;
+    }
+    case 'cut_open_nights': {
+      /* a percentage off the nights that still have a free unit: the same cut as Calendar -> Cut empty-room prices */
+      const keys = step.unit_types || (step.unit_type ? [step.unit_type] : []);
+      if (!keys.length) { no('Say which room types, or all of them.'); break; }
+      const real = w.types.filter((t) => !t.listingOf && !t.archived && t.status !== 'archived');
+      const every = keys.some((k) => /^all$/i.test(k));
+      const ts = every ? real : keys.map((k) => findType({ types: real }, k));
+      ts.forEach((t, i) => { if (!t) no('Room type ' + keys[i] + ' was not found.'); });
+      if (!(step.percent > 0)) no('Say how many percent to take off.');
+      if (step.weekdays) no('A cut covers every open night between two dates: ask for each weekend by its dates.');
+      let from = step.from || today, to = step.to;
+      if (!to) no('Say the last night of the cut.');
+      if (!r.ok) break;
+      /* "8/1/2026" typed at the end of December 2026 is next January, not eleven months ago */
+      const later = (d) => { const n = d < today ? iso((+d.slice(0, 4) + 1) + d.slice(4)) : d; return n || d; };
+      if (to < today) {
+        const a = later(from), b = later(to);
+        if (b >= today && b >= a && diff(today, b) < 92) { r.warn.push(fmt(to) + ' ' + to.slice(0, 4) + ' has passed, so this uses ' + fmt(b) + ' ' + b.slice(0, 4) + '.'); from = a; to = b; }
+      }
+      const ids = Array.from(new Set(ts.map((t) => t.id)));
+      const hit = (w.priced || []).find((p) => ids.indexOf(p.typeId) >= 0 && p.from <= to && from <= p.to);
+      if (hit) { no('Another step already changes the price of ' + typeName(w, hit.typeId) + ' on some of these nights. Ask for one at a time.'); break; }
+      r.risky = true; /* always one tap, then the fingerprint */
+      r.text = 'Take ' + step.percent + '% off the open nights of ' + (every ? 'every room type' : ts.map((t) => t.name).join(', ')) + ', ' + fmtRangeY(from, to) + ' (last night ' + fmt(to) + ', every booking site)';
+      if (!w.cutPlan) { no('Open-night price cuts are not available here.'); break; }
+      const q = { from: from, to: to, pct: step.percent, typeIds: every ? null : ids };
+      const cut = w.cutPlan(Object.assign({ bookings: w.bookings, blocks: w.blocks }, q));
+      if (!cut.ok) { cut.problems.forEach(no); break; }
+      cut.cats.forEach((c) => {
+        const main = cut.days.filter((x) => x.planId === c.mainPlanId && !x.held);
+        const again = main.filter((x) => x.was && x.was.rc && !x.was.rc.undo).length;
+        if (again) r.warn.push(c.name + ': ' + again + (again === 1 ? ' of these nights was' : ' of these nights were') + ' already cut before. This comes off the price now, on top of that.');
+        const low = c.nights.filter((n) => n.free && n.after !== null && n.after < 100);
+        if (low.length) r.warn.push(c.name + ' goes down to ' + money(Math.min.apply(null, low.map((n) => n.after))) + ' a night.');
+      });
+      w.priced = (w.priced || []).concat((every ? real.map((t) => t.id) : ids).map((id) => ({ typeId: id, from: from, to: to, cut: true })));
+      r.resolved = q;
+      r.cut = cut;
       break;
     }
     case 'block_dates': {

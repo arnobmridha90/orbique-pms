@@ -23,3 +23,6 @@ Where: Calendar → Rates & restrictions → **Cut empty-room prices** (and the 
   password. This is a check on the device, not on the server: it stops a cut from an unlocked phone or laptop someone
   else picks up, not a person who already has the owner's sign-in and the browser's developer tools.
 - Browser test: `tests/ratecut_e2e.mjs` (test copy, desktop and phone, Bahasa Malaysia).
+- From the assistant (Arnob, 2026-12-27: "reduce the price of Deluxe and Premier by 20% for all open nights till 8 Jan"):
+  the step `cut_open_nights` (api/_lib/shared/command.cjs) previews and writes the same cut through `O.ratecut.plan` and
+  `O.ratecut.run`. It always waits for Confirm and the fingerprint. Undo works from the assistant and from "Earlier cuts".

@@ -88,6 +88,35 @@ await pg.keyboard.press('Enter');
 await pg.waitForSelector('.as-state.bad', { timeout: 5000 });
 check(await pg.evaluate(() => O.data.assistantLog.length) === n0, 'an impossible plan changes nothing');
 
+// "20% off the open nights": preview, Confirm, fingerprint, prices cut on free nights only, Undo
+const cutq = await pg.evaluate(() => {
+  const D = O.data, today = D.TODAY, to = O.d.add(today, 9), t = O.ratecut_core.categories(D.unitTypes).find((x) => O.channel.mainPlan(x.id));
+  O.auth.inbox = () => Promise.resolve({ reply: 'Taking 20% off.', steps: [{ action: 'cut_open_nights', unit_types: [t.id], from: today, to, percent: 20 }], cannot: [] });
+  const mp = O.channel.mainPlan(t.id).id, prev = O.ratecut.plan({ from: today, to, pct: 20, typeIds: [t.id] });
+  O.ratecut.verify = () => Promise.resolve({ ok: false, message: 'Cancelled.' });
+  return { mp, nights: prev.cats[0].nights, rates: O.d.range(today, to).map((x) => O.channel.planRate(mp, x)), cuts: (D.rateCuts || []).length, notes: window.__notes.length };
+});
+check(cutq.nights.some((n) => n.free), 'the demo has open nights to cut (' + cutq.nights.filter((n) => n.free).length + ' of ' + cutq.nights.length + ')');
+const ratesNow = () => pg.evaluate((r) => r.nights.map((n) => O.channel.planRate(r.mp, n.iso)), cutq);
+await pg.fill('.as-modal textarea', '20% off all open nights');
+await pg.keyboard.press('Enter');
+await pg.waitForSelector('.as-bot:last-child [data-as=confirm]', { timeout: 5000 });
+check(await pg.$$eval('.as-bot:last-child .as-cut tbody tr', (x) => x.length) === cutq.nights.length, 'the plan shows every night with the price now and after');
+if (shot) await pg.screenshot({ path: shot.replace(/\.png$/, '-cut.png') });
+await pg.click('.as-bot:last-child [data-as=confirm]');
+await pg.waitForFunction(() => /Cancelled\./.test(O.$('.as-bot:last-child').textContent));
+check(JSON.stringify(await ratesNow()) === JSON.stringify(cutq.rates), 'a cancelled fingerprint changes nothing');
+await pg.evaluate(() => { O.ratecut.verify = () => Promise.resolve({ ok: true, how: 'practice' }); });
+await pg.click('.as-bot:last-child [data-as=confirm]');
+await pg.waitForSelector('.as-bot:last-child .as-state.ok', { timeout: 5000 });
+const cutRates = await ratesNow();
+check(cutq.nights.every((n, i) => Math.abs(cutRates[i] - (n.free ? n.after : cutq.rates[i])) < 0.01), 'open nights are 20% lower, booked nights keep their price');
+check(await pg.evaluate((r) => O.data.rateCuts.length === r.cuts + 1 && O.data.assistantLog[0].cuts[0] === O.data.rateCuts[0].id && window.__notes.length === r.notes + 1, cutq), 'the cut is in Earlier cuts too, with one line in the bell');
+await pg.click('.as-bot:last-child [data-as-undo]');
+await pg.waitForFunction(() => O.data.rateCuts[0].undoneAt);
+await pg.waitForFunction((r) => r.nights.every((n, i) => Math.abs(O.channel.planRate(r.mp, n.iso) - r.rates[i]) < 0.01), cutq, { timeout: 5000 }).then(() => check(true, 'Undo puts every price back'), () => check(false, 'Undo puts every price back'));
+check(await pg.evaluate(() => O.data.assistantLog[0].undone === true), 'the assistant run is marked undone');
+
 // phone width
 await pg.setViewportSize({ width: 390, height: 844 });
 const fits = await pg.evaluate(() => { const m = O.$('.as-modal'); return m && m.getBoundingClientRect().width <= 390 && document.documentElement.scrollWidth <= 390; });
