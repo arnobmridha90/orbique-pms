@@ -160,6 +160,8 @@ html.orb-platform #sync-pill, html.orb-platform .tabbar, html.orb-platform #lock
 .as-steps li.ok::marker{color:var(--ok);} .as-steps li.bad::marker{color:var(--bad);}
 .as-prob{color:var(--bad); font-size:13px;}
 .as-warn{color:var(--warn); font-size:13px;}
+.as-cut{margin-top:6px; font-size:13px;}
+.as-cut .rc-scroll{max-height:220px; overflow:auto;}
 .as-cannot{margin-top:8px; font-size:13px; color:var(--text-2);}
 .as-cannot ul{margin:4px 0 0; padding-left:18px;}
 .as-state{margin-top:8px; font-weight:700; font-size:13px;}

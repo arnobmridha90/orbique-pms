@@ -9002,5 +9002,7 @@ O.I18N.ms = {
 "After cancelling": "Selepas pembatalan",
 "Still charged (%)": "Masih dicaj (%)",
 "If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "Jika anda masih dibayar untuk tempahan ini (penginapan tidak boleh dikembalikan wang, atau caj pembatalan lewat), masukkan bahagian yang anda simpan: 100 untuk seluruh tempahan. Kewangan kemudian mengira bahagian itu daripada wang dan yuran. Biarkan 0 jika tiada apa-apa dibayar.",
-"Still charged should be between 0 and 100%.": "Masih dicaj mesti antara 0 dan 100%."
+"Still charged should be between 0 and 100%.": "Masih dicaj mesti antara 0 dan 100%.",
+"Price cut not done: {why}": "Harga tidak dipotong: {why}",
+"20% off all open nights until Sunday": "Diskaun 20% untuk semua malam kosong hingga Ahad"
 };

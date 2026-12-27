@@ -10,7 +10,9 @@
      passkey (Windows Hello, Touch ID, Android's fingerprint) with user verification. A device with neither asks for the
      password. The test copy on this device (no sign-in) only asks for the confirmation.
    - The database keeps a cut day when an app that had not seen the cut saves an older copy (supabase 0034).
-   Owner only (live), channels.rates in the test copy. Exposes O.ratecut {canUse, open, undo}. */
+   Owner only (live), channels.rates in the test copy. The in-app assistant uses the same
+   cut ("20% off Deluxe on open nights until 8 Jan"): plan(q) to preview it, run(q, how) to write it.
+   Exposes O.ratecut {canUse, open, plan, previewHTML, run, undo, verify}. */
 (function () {
   var O = window.O, D = O.data, d = O.d, esc = O.esc, fmt = O.fmt, U = O.ui;
   var C = O.ratecut_core;
@@ -55,11 +57,14 @@
       lastMinute: lastMinute
     }, extra || {});
   }
-  function compute() {
-    var cats = C.categories(D.unitTypes);
-    var ids = st.all ? null : cats.filter(function (t) { return st.picked[t.id]; }).map(function (t) { return t.id; });
-    return C.compute(inputs({ from: st.from, to: st.to, pct: st.pct, typeIds: ids, id: 'preview' }));
+  /* what the window has picked: {from, to, pct, typeIds (null = every category)} */
+  function query() {
+    var ids = st.all ? null : C.categories(D.unitTypes).filter(function (t) { return st.picked[t.id]; }).map(function (t) { return t.id; });
+    return { from: st.from, to: st.to, pct: st.pct, typeIds: ids };
   }
+  /* q as query(); the assistant also passes bookings and blocks, as they will be after the earlier steps of its plan */
+  function plan(q) { return C.compute(inputs(Object.assign({ id: 'preview' }, q))); }
+  function compute() { return plan(query()); }
 
   /* ---------------- writing ---------------- */
   function crRecord(map, planId, month) {
@@ -86,32 +91,32 @@
   function catNames(res) { return res.cats.filter(function (c) { return c.freeNights; }).map(function (c) { return c.name; }).join(', '); }
   function summary(run) { return O.tpl('{pct}% off empty rooms, {range}', { pct: run.pct, range: U.rangeLabel(run.from, run.to) }); }
 
-  function apply(how) {
-    var id = O.uid('RC'), at = new Date().toISOString();
-    var cats = C.categories(D.unitTypes);
-    var ids = st.all ? null : cats.filter(function (t) { return st.picked[t.id]; }).map(function (t) { return t.id; });
+  /* opts.quiet: no line in the audit log and the bell (the assistant writes its own) */
+  function run(q, how, opts) {
+    var id = O.uid('RC'), at = new Date().toISOString(), quiet = !!(opts && opts.quiet);
     /* worked out again at this moment, with the run's own id on every day */
-    var res = C.compute(inputs({ from: st.from, to: st.to, pct: st.pct, typeIds: ids, id: id, at: at }));
+    var res = C.compute(inputs({ from: q.from, to: q.to, pct: q.pct, typeIds: q.typeIds, id: id, at: at }));
     if (!res.ok) return { ok: false, message: res.problems.join(' ') };
     var types = writeDays(res.days);
     res.units.forEach(function (x) { writeUnit(x.u, x.d, x.now, 'cut'); });
     if (O.channel.fill) O.channel.fill(types);
-    var run = {
-      id: id, at: D.NOW, stamp: at, by: O.state.viewer, from: st.from, to: st.to, pct: st.pct, typeIds: ids, how: how,
+    var rec = {
+      id: id, at: D.NOW, stamp: at, by: O.state.viewer, from: q.from, to: q.to, pct: q.pct, typeIds: q.typeIds, how: how,
       cats: catNames(res), nights: res.nightsCut, plans: res.plansCut,
       days: res.days.map(function (x) { return { p: x.planId, d: x.iso, rate: x.day.rate, was: x.was }; }),
       units: res.units.map(function (x) { return [x.u, x.d, x.was, x.now]; }), undoneAt: null
     };
-    var l = log(); l.unshift(run); if (l.length > LOG_MAX) l.length = LOG_MAX;
-    audit(O.tpl('Cut empty-room prices: {what} ({cats})', { what: summary(run), cats: run.cats }));
+    var l = log(); l.unshift(rec); if (l.length > LOG_MAX) l.length = LOG_MAX;
+    if (!quiet) audit(O.tpl('Cut empty-room prices: {what} ({cats})', { what: summary(rec), cats: rec.cats }));
     O.emit('data', { type: 'channel-rates' });
-    if (O.notify && O.notify.add) O.notify.add('ratecut:' + id, 'rate_cut', { text: summary(run) + ' · ' + run.cats }, { page: 'calendar' });
-    return { ok: true, run: run };
+    if (!quiet && O.notify && O.notify.add) O.notify.add('ratecut:' + id, 'rate_cut', { text: summary(rec) + ' · ' + rec.cats }, { page: 'calendar' });
+    return { ok: true, run: rec };
   }
 
   /* Undo in two saves: first the run is marked undone (the database then lets the old unit prices back in), then the
      days and unit prices go back */
-  function undo(id) {
+  function undo(id, opts) {
+    var quiet = !!(opts && opts.quiet);
     var run = log().filter(function (r) { return r.id === id; })[0];
     if (!run || run.undoneAt) return Promise.resolve({ ok: false, message: O.tr('This cut was already undone.') });
     var map = O.channel.rateMap();
@@ -122,9 +127,9 @@
       var types = writeDays(plan.days);
       plan.units.forEach(function (x) { writeUnit(x.u, x.d, x.value, 'manual'); });
       if (O.channel.fill) O.channel.fill(types);
-      audit(O.tpl('Undid the empty-room price cut: {what}', { what: summary(run) }));
+      if (!quiet) audit(O.tpl('Undid the empty-room price cut: {what}', { what: summary(run) }));
       O.emit('data', { type: 'channel-rates' });
-      if (O.notify && O.notify.add) O.notify.add('ratecut-undo:' + run.id, 'rate_cut_undo', { text: summary(run) }, { page: 'calendar' });
+      if (!quiet && O.notify && O.notify.add) O.notify.add('ratecut-undo:' + run.id, 'rate_cut_undo', { text: summary(run) }, { page: 'calendar' });
       return { ok: true, kept: plan.kept };
     });
   }
@@ -236,9 +241,9 @@
 .rc-bad{color:var(--bad); font-size:13px; margin:6px 0;}
 `);
 
-  function previewHTML(res) {
+  function previewHTML(res, pct) {
     if (!res.ok) return res.problems.map(function (x) { return '<div class="rc-bad">' + esc(x) + '</div>'; }).join('');
-    var h = '<div class="note rc-sum">' + esc(O.tpl('{nights} room-type nights get {pct}% off on every booking site ({plans} rate plans). Booked nights are not touched.', { nights: res.nightsCut, pct: st.pct, plans: res.plansCut })) +
+    var h = '<div class="note rc-sum">' + esc(O.tpl('{nights} room-type nights get {pct}% off on every booking site ({plans} rate plans). Booked nights are not touched.', { nights: res.nightsCut, pct: pct, plans: res.plansCut })) +
       (res.cats.some(function (c) { return c.nights.some(function (n) { return n.free && n.lm < 1; }); }) ? ' ' + esc(O.tr('The last-minute deal still comes on top on the nights it covers (shown in brackets).')) : '') + '</div>';
     res.cats.forEach(function (c) {
       h += '<div class="rc-cat"><h4>' + esc(c.name) + '<span class="xs muted">' + esc(c.freeNights ? O.tpl('{n} of {count} nights have a free unit', { n: c.freeNights, count: c.nights.length }) : O.tr('Fully booked on these nights: no change')) + '</span></h4>';
@@ -280,7 +285,7 @@
       onOpen: function (el) {
         function paint() {
           st.res = compute();
-          O.$('.rc-prev', el).innerHTML = previewHTML(st.res);
+          O.$('.rc-prev', el).innerHTML = previewHTML(st.res, st.pct);
           O.$('.rc-histwrap', el).innerHTML = historyHTML();
           var go = O.$('#rc-go', el); if (go) go.disabled = !st.res.ok;
         }
@@ -335,7 +340,7 @@
         var btn = O.$('.modal-foot .btn-primary', el); if (btn) { btn.disabled = true; btn.textContent = O.tr('Waiting for the fingerprint…'); }
         verify().then(function (v) {
           if (!v.ok) { close(); U.toast(v.message || O.tr('Not confirmed. Nothing was changed.'), 'bad'); return; }
-          var r = apply(v.how);
+          var r = run(query(), v.how);
           close();
           if (!r.ok) { U.toast(r.message, 'bad'); return; }
           if (st.modal) st.modal.close();
@@ -347,5 +352,5 @@
     });
   }
 
-  O.ratecut = { canUse: canUse, open: open, undo: undo, verify: verify };
+  O.ratecut = { canUse: canUse, open: open, plan: plan, previewHTML: previewHTML, run: run, undo: undo, verify: verify };
 })();

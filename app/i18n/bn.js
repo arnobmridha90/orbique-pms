@@ -9002,5 +9002,7 @@ O.I18N.bn = {
 "After cancelling": "বাতিলের পরে",
 "Still charged (%)": "এখনও চার্জ করা হয়েছে (%)",
 "If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "বাতিলের পরেও যদি এই বুকিংয়ের জন্য টাকা পেয়ে থাকেন (ফেরতযোগ্য নয় এমন থাকা, বা দেরিতে বাতিলের ফি), যে অংশটি আপনি রাখছেন তা লিখুন: পুরো বুকিংয়ের জন্য 100। তখন আর্থিক হিসাব টাকা ও ফি-র সেই অংশ গণনা করবে। কিছু না পেলে 0 রাখুন।",
-"Still charged should be between 0 and 100%.": "এখনও চার্জ করা অংশ 0 থেকে 100%-এর মধ্যে হতে হবে।"
+"Still charged should be between 0 and 100%.": "এখনও চার্জ করা অংশ 0 থেকে 100%-এর মধ্যে হতে হবে।",
+"Price cut not done: {why}": "দাম কমানো হয়নি: {why}",
+"20% off all open nights until Sunday": "রবিবার পর্যন্ত সব খালি রাতে ২০% ছাড়"
 };

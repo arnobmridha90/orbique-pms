@@ -381,10 +381,10 @@ test('a listing Airbnb took offline (AirROI 404) is marked, not charged, dropped
   assert.equal(mp.usage.usd, 0.1);              // worked: 1 fetched x $0.10 + the 404 refunded ($0.10 - $0.10) = $0.10
   assert.equal((mp.errors || []).length, 0);    // shown as Offline, not as a problem
   log.length = 0;                                // the owner presses Refresh prices 3 days later: still not asked for
-  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3 * 86400000, ids: ['ab:101', 'ab:42238142'], g: { fetch: bigFetch(log) } });
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 3 * 86400000, ids: ['ab:101', 'ab:42238142'], deadline: Date.now() + 30000, g: { fetch: bigFetch(log) } });
   assert.ok(!log.some((u) => u.includes('42238142')));
   log.length = 0;                                // after a week it is tried again
-  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 8 * 86400000, g: { fetch: bigFetch(log) } });
+  await refreshPrices(fakeSb(state), CFG, ORG, { now: NOW + 8 * 86400000, deadline: Date.now() + 30000, g: { fetch: bigFetch(log) } });
   assert.ok(log.some((u) => u.includes('42238142')));
 });
 
