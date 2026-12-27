@@ -292,3 +292,119 @@ test('the model plan keeps cut_open_nights fields', () => {
   assert.deepEqual(p.steps[0], { action: 'cut_open_nights', unit_types: ['UT-D', 'UT-P'], from: '2026-12-28', to: '2027-01-08', percent: 20 });
   assert.ok(TOOL.input_schema.properties.steps.items.properties.percent);
 });
+
+/* ---------- the second half: tasks, requests, money, stock, prices up and down (command-more.cjs) ---------- */
+function world2(extra) {
+  return world(Object.assign({
+    viewer: 's1', now: '2026-11-27T10:00',
+    staff: [{ id: 's1', name: 'Arif Owner', assignable: true }, { id: 's2', name: 'Siti Rahman', assignable: true }, { id: 's3', name: 'Ben Tan', assignable: false }],
+    tasks: [{ id: 'T-1', title: 'Fix lamp', type: 'Maintenance', propertyId: 'P-481', due: '2026-11-28T17:00', status: 'todo', assigneeIds: ['s2'], openItems: 2 }, { id: 'T-2', title: 'Repair: Tap', type: 'Maintenance', propertyId: 'P-481', due: '2026-11-28T17:00', status: 'todo', requestId: 'RQ-1' }],
+    requests: [{ id: 'RQ-1', propertyId: 'P-481', kind: 'repair', item: 'Tap', status: 'open' }],
+    expenses: [{ id: 'EX-1', date: '2026-11-20', type: 'Electricity', amount: 204, propertyId: 'P-481', costClass: 'opex', method: 'Company card' }],
+    expenseTypes: ['Electricity', 'Furniture', 'Others'], expenseClass: (t) => (t === 'Furniture' ? 'capex' : 'opex'),
+    payMethods: ['Company card', 'Cash (petty cash)', 'Paid personally (claim)'], claimMethod: 'Paid personally (claim)', bookingPayMethods: ['Bank transfer', 'Cash'],
+    channels: { agoda: { name: 'Agoda', feePct: 0.15 }, direct: { name: 'Direct', feePct: 0 }, trip: { name: 'Trip.com', feePct: 0.15 } },
+    items: [{ id: 'IT-1', name: 'Bath towel', sized: false, sizes: [] }, { id: 'IT-2', name: 'Shampoo', sized: true, sizes: ['1L', '5L'] }], onHand: (id) => (id === 'IT-1' ? 10 : 3),
+    pages: { calendar: 'Calendar' }, report: (q) => ({ cols: ['', 'Revenue'], rows: [], total: ['Total', 'RM1'], q })
+  }, extra || {}));
+}
+const run = (steps, extra) => C.checkPlan([].concat(steps).map(C.normalize), world2(extra));
+const bad = (steps, re, extra) => { const r = run(steps, extra); assert.equal(r.ok, false, JSON.stringify(steps)); assert.match(r.problems.join(' '), re); };
+
+test('tasks: made, changed and deleted by checked steps', () => {
+  const r = run([{ action: 'create_task', title: 'Check the pool pump', task_type: 'Inspection', unit: '48-1', due: '2026-11-28T09:00', assignees: ['siti'] }, { action: 'edit_task', task: 'T-1', status: 'done' }]);
+  assert.equal(r.ok, true, r.problems.join()); assert.equal(r.risky, false);
+  assert.match(r.steps[0].text, /48-1, due 28 Nov 09:00, for Siti Rahman/);
+  assert.deepEqual(r.steps[0].resolved.assigneeIds, ['s2']);
+  assert.match(r.steps[1].warn.join(), /2 checklist items are not ticked/);
+  assert.deepEqual(run({ action: 'edit_task', task: 'T-1', assignees: [] }).steps[0].resolved.assigneeIds, []);
+  assert.equal(run({ action: 'delete_task', task: 'T-1' }).risky, true);
+  bad({ action: 'delete_task', task: 'T-2' }, /cancel the request/);
+  bad({ action: 'create_task', title: 'x', due: '2026-11-26T09:00' }, /past/);
+  bad({ action: 'create_task', title: 'x', due: '2026-11-28T09:00', assignees: ['Ben Tan'] }, /cannot be given tasks/);
+  bad([{ action: 'delete_task', task: 'T-1' }, { action: 'edit_task', task: 'T-1', status: 'done' }], /not found/);
+});
+
+test('unit requests: made with their task, and cancelled once', () => {
+  const r = run({ action: 'create_request', unit: '47-7', kind: 'repair', item: 'Aircon', location: 'Living room', priority: 'high' });
+  assert.equal(r.ok, true); assert.match(r.steps[0].text, /47-7: Repair > Aircon > Living room/);
+  bad({ action: 'create_request', kind: 'repair', item: 'Aircon' }, /which unit/);
+  bad([{ action: 'cancel_request', request: 'RQ-1' }, { action: 'cancel_request', request: 'RQ-1' }], /already cancelled/);
+});
+
+test('expenses: type and class from the workspace, a repeat waits for Confirm, and none of it goes to the bell', () => {
+  const r = run({ action: 'add_expense', amount: 240, expense_type: 'electricity', unit: '43-6' }, { units: units.concat({ id: 'P-436', unitNo: '43-6', unitTypeId: 'UT-D' }) });
+  assert.equal(r.ok, true, r.problems.join()); assert.equal(r.risky, false); assert.equal(r.steps[0].private, true);
+  assert.deepEqual([r.steps[0].resolved.type, r.steps[0].resolved.date, r.steps[0].resolved.cls], ['Electricity', '2026-11-27', 'opex']);
+  assert.equal(run({ action: 'add_expense', amount: 900, expense_type: 'Furniture' }).steps[0].resolved.cls, 'capex');
+  const twice = run({ action: 'add_expense', amount: 204, expense_type: 'Electricity', unit: '48-1', date: '2026-11-20' });
+  assert.equal(twice.ok, true); assert.equal(twice.risky, true); assert.match(twice.steps[0].warn.join(), /twice/);
+  bad({ action: 'add_expense', expense_type: 'Electricity' }, /amount/);
+  bad({ action: 'add_expense', amount: 5, expense_type: 'Yacht' }, /not found/);
+  bad({ action: 'add_expense', amount: 5, expense_type: 'Electricity', date: '2026-12-01' }, /future/);
+  assert.match(run({ action: 'edit_expense', expense: 'EX-1', amount: 240 }).steps[0].text, /RM204 → RM240/);
+  bad([{ action: 'delete_expense', expense: 'EX-1' }, { action: 'delete_expense', expense: 'EX-1' }], /not found/);
+});
+
+test('booking money: payment, price and still charged only where they make sense', () => {
+  const bk = world().bookings.map((b) => Object.assign({ total: 1000, nightly: 300, platformFee: 150 }, b));
+  bk.push({ id: 'BK-HAND', guest: { name: 'Lee' }, propertyId: 'P-471', checkIn: '2026-12-20', checkOut: '2026-12-22', status: 'confirmed', channel: 'agoda', total: 1000, platformFee: 200 });
+  const x = { bookings: bk };
+  assert.equal(run({ action: 'record_payment', booking: 'BK-AHM' }, x).ok, true);
+  bad([{ action: 'record_payment', booking: 'BK-AHM' }, { action: 'record_payment', booking: 'BK-AHM' }], /already recorded/, x);
+  const p = run({ action: 'set_booking_price', booking: 'BK-AHM', total: 900 }, x); assert.equal(p.ok, true); assert.equal(p.risky, true);
+  bad({ action: 'set_booking_price', booking: 'BK-PHY', total: 900 }, /comes from that site/, x);
+  bad({ action: 'set_booking_price', booking: 'BK-AHM', total: 900, price: 300 }, /not both/, x);
+  assert.equal(run({ action: 'set_booking_price', booking: 'BK-HAND', total: 500 }, x).steps[0].resolved.fee, 100); // 200 of 1000 before
+  assert.match(run({ action: 'set_still_charged', booking: 'BK-OLD', charged_percent: 50 }, x).steps[0].text, /RM500 of RM1,000/);
+  bad({ action: 'set_still_charged', booking: 'BK-AHM', charged_percent: 50 }, /Only a cancelled/, x);
+});
+
+test('a booking copied from a site keeps the total and takes the commission off', () => {
+  const r = run({ action: 'create_booking', source: 'agoda', unit: '47-1', check_in: '2026-12-20', check_out: '2026-12-22', guest_name: 'Lee', guests: 2, total: 1000 });
+  assert.equal(r.ok, true, r.problems.join()); assert.equal(r.steps[0].resolved.fee, 150); assert.match(r.steps[0].text, /New Agoda booking/);
+  bad({ action: 'create_booking', source: 'agoda', unit: '47-1', check_in: '2026-12-20', check_out: '2026-12-22', guest_name: 'Lee', price: 300 }, /total the guest paid on Agoda/);
+  bad({ action: 'create_booking', source: 'nosuch', unit: '47-1', check_in: '2026-12-20', check_out: '2026-12-22', guest_name: 'Lee', price: 300 }, /not found/);
+});
+
+test('prices up or down: the app works out each night, always with Confirm', () => {
+  const rateOf = (t, d) => (d < '2026-12-03' ? 200 : 255);
+  const r = run({ action: 'change_price', unit_types: ['UT-D'], from: '2026-12-01', to: '2026-12-04', percent: 10 }, { rateOf });
+  assert.equal(r.ok, true, r.problems.join()); assert.equal(r.risky, true);
+  assert.deepEqual(r.steps[0].lines, ['Deluxe 2-Bedroom Suite, 1–2 Dec: RM200 → RM220', 'Deluxe 2-Bedroom Suite, 3–4 Dec: RM255 → RM281']);
+  assert.deepEqual(r.steps[0].resolved.jobs, [{ typeId: 'UT-D', dates: ['2026-12-01', '2026-12-02'], rate: 220 }, { typeId: 'UT-D', dates: ['2026-12-03', '2026-12-04'], rate: 281 }]);
+  assert.equal(run({ action: 'change_price', unit_types: ['all'], from: '2026-12-01', amount_change: -20 }).steps[0].resolved.jobs.length, 2);
+  bad({ action: 'change_price', unit_types: ['UT-D'], from: '2026-12-01', percent: -60 }, /at most 50%/);
+  bad({ action: 'change_price', unit_types: ['UT-D'], from: '2026-12-01', percent: -5, amount_change: 5 }, /by how much/);
+  bad([{ action: 'change_price', unit_types: ['UT-D'], from: '2026-12-01', percent: 5 }, { action: 'set_price', unit_type: 'UT-D', from: '2026-12-01', price: 300 }], /already changes the price/);
+  bad([{ action: 'set_price', unit_type: 'UT-D', from: '2026-12-01', price: 300 }, { action: 'change_price', unit_types: ['UT-D'], from: '2026-12-01', percent: 5 }], /already changes the price/);
+});
+
+test('more restrictions: maximum stay and no check-in / check-out days', () => {
+  assert.match(run({ action: 'set_restrictions', unit_type: 'UT-D', from: '2026-12-31', closed_to_arrival: true, max_stay: 7 }).steps[0].text, /maximum stay 7 nights, no check-in/);
+  bad({ action: 'set_restrictions', unit_type: 'UT-D', from: '2026-12-31', min_stay: 5, max_stay: 3 }, /not below the minimum/);
+});
+
+test('stock: in, used, counted and written off follow each other', () => {
+  const r = run([{ action: 'move_stock', item: 'IT-1', move: 'in', quantity: 5 }, { action: 'move_stock', item: 'Bath towel', move: 'used', quantity: 2, unit: '48-1' }, { action: 'move_stock', item: 'IT-1', move: 'count', quantity: 12 }]);
+  assert.match(r.steps[0].text, /10 → 15/); assert.match(r.steps[1].text, /15 → 13/); assert.equal(r.steps[2].resolved.change, -1); assert.equal(r.ok, true);
+  bad({ action: 'move_stock', item: 'IT-2', move: 'in', quantity: 5 }, /size of Shampoo \(1L, 5L\)/);
+  bad({ action: 'move_stock', item: 'IT-1', move: 'used', quantity: 5 }, /which unit/);
+  bad({ action: 'move_stock', item: 'IT-1', move: 'write_off', quantity: 5 }, /why/);
+  assert.match(run({ action: 'move_stock', item: 'IT-1', move: 'used', quantity: 20, unit: '48-1' }).steps[0].warn.join(), /below zero/);
+});
+
+test('numbers and pages only show something: no Confirm, nothing saved', () => {
+  const r = run([{ action: 'show_numbers', from: '2026-11-01', to: '2026-11-30', by: 'unit' }, { action: 'open_page', page: 'calendar' }]);
+  assert.equal(r.ok, true); assert.equal(r.readOnly, true); assert.equal(r.risky, false); assert.equal(r.steps[0].table.q.by, 'unit');
+  assert.equal(run([{ action: 'show_numbers', from: '2026-11-01' }, { action: 'edit_task', task: 'T-1', status: 'done' }]).readOnly, false);
+  bad({ action: 'open_page', page: 'secrets' }, /not found/);
+});
+
+test('every action is in the tool the model gets, and every field it may send survives normalize', () => {
+  const item = TOOL.input_schema.properties.steps.items;
+  assert.deepEqual(item.properties.action.enum, C.ACTIONS);
+  C.ACTIONS.forEach((a) => assert.ok(item.properties.action.description.includes(a), a));
+  const s = C.normalize({ action: 'add_expense', amount: '12.50', expense_type: ' Electricity ', date: '2026-02-31', assignees: ['s1', 's1', 3], due: 'soon' });
+  assert.deepEqual(s, { action: 'add_expense', expense_type: 'Electricity', amount: 12.5, assignees: ['s1'] });
+});

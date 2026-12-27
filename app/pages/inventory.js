@@ -301,7 +301,7 @@
   O.inventory = {
     stock: stock, low: low, overuse: overuse, usage: usage, onHand: onHand, settings: settings, noun: noun,
     itemName: function (id) { var it = item(id); return it ? it.name : 'Removed item'; },
-    onHandBy: onHandBy, sizes: sizesOf, lineName: lineName,
+    onHandBy: onHandBy, sizes: sizesOf, sized: hasSizes, keyOf: keyOf, lineName: lineName,
     open: function (kind, preset) { openForm(kind, preset); }
   };
 

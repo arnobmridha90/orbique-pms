@@ -261,6 +261,8 @@
     });
     return m;
   }
+  /* the assistant (app/server/command.js) shows the same numbers as this page */
+  O.finance = { pnl: pnl, platData: platData, platLabel: function (k) { return platLabel(k); }, occupancy: function (from, to) { return occAll({ from: from, to: to }); } };
   function platRows(r, c) {
     var a = platData(r.from, r.to), b = platData(c.from, c.to), order = D.channelOrder.concat(['website']);
     var keys = Object.keys(a).concat(Object.keys(b).filter(function (k) { return !a[k]; }));

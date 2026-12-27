@@ -162,6 +162,12 @@ html.orb-platform #sync-pill, html.orb-platform .tabbar, html.orb-platform #lock
 .as-warn{color:var(--warn); font-size:13px;}
 .as-cut{margin-top:6px; font-size:13px;}
 .as-cut .rc-scroll{max-height:220px; overflow:auto;}
+.as-lines{margin-top:4px; font-size:13px; color:var(--text-2); max-height:180px; overflow:auto;}
+.as-table{margin-top:6px; font-size:13px; max-height:300px; overflow:auto;}
+.as-steps li .as-table{margin-left:-20px;}
+.as-table .table th, .as-table .table td{padding:6px 8px; white-space:nowrap; overflow-wrap:normal;}
+.as-table .table td:first-child{white-space:normal; min-width:76px;}
+.as-table tfoot td{font-weight:700;}
 .as-cannot{margin-top:8px; font-size:13px; color:var(--text-2);}
 .as-cannot ul{margin:4px 0 0; padding-left:18px;}
 .as-state{margin-top:8px; font-weight:700; font-size:13px;}

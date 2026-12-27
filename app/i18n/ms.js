@@ -9004,5 +9004,14 @@ O.I18N.ms = {
 "If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "Jika anda masih dibayar untuk tempahan ini (penginapan tidak boleh dikembalikan wang, atau caj pembatalan lewat), masukkan bahagian yang anda simpan: 100 untuk seluruh tempahan. Kewangan kemudian mengira bahagian itu daripada wang dan yuran. Biarkan 0 jika tiada apa-apa dibayar.",
 "Still charged should be between 0 and 100%.": "Masih dicaj mesti antara 0 dan 100%.",
 "Price cut not done: {why}": "Harga tidak dipotong: {why}",
+"Booking site": "Laman tempahan",
+"No room type": "Tiada jenis bilik",
+"Room type": "Jenis bilik",
+"Capital spending of {x} is not part of profit.": "Perbelanjaan modal {x} tidak termasuk dalam untung.",
+"Nights already booked ahead are included.": "Malam yang sudah ditempah untuk hari hadapan turut dikira.",
+"Marked done with the assistant": "Ditandakan siap dengan pembantu",
+"Aircon in 47-7 is leaking, ask for a repair": "Penghawa dingin di 47-7 bocor, minta pembaikan",
+"Add an expense: RM240 electricity for 43-6": "Tambah perbelanjaan: elektrik RM240 untuk 43-6",
+"How much did each unit earn last month?": "Berapa pendapatan setiap unit bulan lepas?",
 "20% off all open nights until Sunday": "Diskaun 20% untuk semua malam kosong hingga Ahad"
 };

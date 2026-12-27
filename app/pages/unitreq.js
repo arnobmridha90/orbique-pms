@@ -139,6 +139,7 @@
     SEEN[t.id] = 1;
     return t;
   }
+  UQ.addTask = addTask; /* also used by the assistant (app/server/command.js) */
   function kindsHTML(sel) {
     return '<div class="rq-kinds" role="radiogroup" aria-label="Kind of request">' + R.KINDS.map(function (k) {
       return '<label' + (k.hint ? ' title="' + esc(k.hint) + '"' : '') + '><input type="radio" name="kind" value="' + k.id + '"' + (k.id === sel ? ' checked' : '') + '>' + esc(k.label) + '</label>';

@@ -9004,5 +9004,14 @@ O.I18N.bn = {
 "If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "বাতিলের পরেও যদি এই বুকিংয়ের জন্য টাকা পেয়ে থাকেন (ফেরতযোগ্য নয় এমন থাকা, বা দেরিতে বাতিলের ফি), যে অংশটি আপনি রাখছেন তা লিখুন: পুরো বুকিংয়ের জন্য 100। তখন আর্থিক হিসাব টাকা ও ফি-র সেই অংশ গণনা করবে। কিছু না পেলে 0 রাখুন।",
 "Still charged should be between 0 and 100%.": "এখনও চার্জ করা অংশ 0 থেকে 100%-এর মধ্যে হতে হবে।",
 "Price cut not done: {why}": "দাম কমানো হয়নি: {why}",
+"Booking site": "বুকিং সাইট",
+"No room type": "রুমের ধরন নেই",
+"Room type": "রুমের ধরন",
+"Capital spending of {x} is not part of profit.": "{x} মূলধনী খরচ লাভের হিসাবে ধরা হয়নি।",
+"Nights already booked ahead are included.": "সামনের দিনের বুক হওয়া রাতও ধরা হয়েছে।",
+"Marked done with the assistant": "সহকারীর মাধ্যমে সম্পন্ন করা হয়েছে",
+"Aircon in 47-7 is leaking, ask for a repair": "47-7-এর এসি থেকে পানি পড়ছে, মেরামতের অনুরোধ করুন",
+"Add an expense: RM240 electricity for 43-6": "একটি খরচ যোগ করুন: 43-6-এর বিদ্যুৎ RM240",
+"How much did each unit earn last month?": "গত মাসে প্রতিটি ইউনিট কত আয় করেছে?",
 "20% off all open nights until Sunday": "রবিবার পর্যন্ত সব খালি রাতে ২০% ছাড়"
 };

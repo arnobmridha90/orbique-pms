@@ -9003,6 +9003,15 @@ O.I18N.zh = {
 "Still charged (%)": "仍收取 (%)",
 "If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.": "如果此预订取消后您仍收到款项(不可退款的住宿或逾期取消费),请输入您保留的比例:整笔预订填 100。财务将按该比例计入金额和费用。未收到任何款项时保留 0。",
 "Still charged should be between 0 and 100%.": "仍收取的比例应在 0 到 100% 之间。",
-"Price cut not done: {why}": "价格未下调：{why}",
-"20% off all open nights until Sunday": "到周日为止所有空房夜降价 20%"
+"Price cut not done: {why}": "價格未下調：{why}",
+"Booking site": "預訂網站",
+"No room type": "沒有房型",
+"Room type": "房型",
+"Capital spending of {x} is not part of profit.": "資本支出 {x} 不計入利潤。",
+"Nights already booked ahead are included.": "已包括未來已預訂的晚數。",
+"Marked done with the assistant": "由助理標記為完成",
+"Aircon in 47-7 is leaking, ask for a repair": "47-7 的冷氣漏水，請報修",
+"Add an expense: RM240 electricity for 43-6": "新增一筆支出：43-6 電費 RM240",
+"How much did each unit earn last month?": "上個月每個單位賺了多少？",
+"20% off all open nights until Sunday": "到週日為止所有空房夜降價 20%"
 };

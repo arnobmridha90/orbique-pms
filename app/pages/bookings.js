@@ -950,7 +950,7 @@
   function srcOf(b) { return b.channel === 'direct' ? (U.isWebsite(b) ? 'website' : 'direct') : b.channel; }
 
   /* reprice and placeSorted: the in-app assistant (app/server/assistant.js) changes dates the same way the Edit form does */
-  O.bookingTools = { open: openBooking, edit: editBooking, cancel: cancelBooking, copyLink: copyLink, propLabel: propLabel, place: place, propName: propName, reprice: reprice, placeSorted: placeSorted, otaLocked: otaLocked, build: buildBooking };
+  O.bookingTools = { open: openBooking, edit: editBooking, cancel: cancelBooking, copyLink: copyLink, propLabel: propLabel, place: place, propName: propName, reprice: reprice, placeSorted: placeSorted, otaLocked: otaLocked, build: buildBooking, agree: agree };
 
   /* ===================================================================
      New booking (direct), shared form: O.newBooking({propertyId, checkIn, checkOut, onCreated(b)})
@@ -1128,6 +1128,15 @@
     });
   };
 
+  /* the amount the guest pays for the whole stay, all in: no cleaning fee on top, any tourism tax inside it */
+  function agree(b, amount, p) {
+    p = p || D.propById[b.propertyId];
+    b.cleaningFee = 0; b.tourismTax = b.guest.foreign && p && O.tourismTaxApplies(p) ? 10 * b.nights : 0;
+    b.nightly = Math.round((amount - b.tourismTax) / b.nights * 100) / 100;
+    b.accommodation = Math.round((amount - b.tourismTax) * 100) / 100;
+    b.total = Math.round(amount * 100) / 100; b.revenue = b.accommodation; b.platformFee = Math.round(b.accommodation * feePct(b.channel)); b.payout = b.total - b.platformFee;
+    b.agreedTotal = b.total;
+  }
   /* a new booking from the form's values (also used by the assistant, app/server/command.js). v.agreed: the amount the
      guest pays for the whole stay, all in (a monthly price agreed with the guest): no cleaning fee on top, any tourism tax
      inside it, and the nightly price is what is left per night. Adds the booking, picks or holds its unit, runs the jobs. */
@@ -1143,11 +1152,7 @@
     };
     if (v.src === 'website') b.otaName = 'Website';
     if (b.channel === 'direct' && v.agreed > 0) {
-      b.cleaningFee = 0; b.tourismTax = foreign && O.tourismTaxApplies(p) ? 10 * nights : 0;
-      b.nightly = Math.round((v.agreed - b.tourismTax) / nights * 100) / 100;
-      b.accommodation = Math.round((v.agreed - b.tourismTax) * 100) / 100;
-      b.total = Math.round(v.agreed * 100) / 100; b.revenue = b.accommodation; b.platformFee = Math.round(b.accommodation * feePct(b.channel)); b.payout = b.total - b.platformFee;
-      b.agreedTotal = b.total;
+      agree(b, v.agreed, p);
     } else if (b.channel === 'direct') reprice(b, p);
     else { /* copied from the site: the amounts are the site's, its commission included; the site collected any tourism tax */
       var tot = Math.round(v.total * 100) / 100, fee = Math.round(v.fee * 100) / 100;
