@@ -20,6 +20,7 @@
     { id: 'budget', name: 'Budget', icon: 'rules', desc: 'What you planned for a month against what happened' },
     { id: 'units', name: 'Unit profit', icon: 'properties', desc: 'What each unit leaves after its own costs', period: true },
     { id: 'leases', name: 'Lease renewals', icon: 'key', desc: 'When to decide, the rent each unit can carry, and what to ask the landlord' },
+    { id: 'repeat', name: 'Repeat guests', icon: 'user', desc: 'Who came back, what they are worth, and who to invite again' },
     { id: 'demand', name: 'Demand ahead', icon: 'calendar', desc: 'The next 90 nights: sold, open and how fast they sell' },
     { id: 'sites', name: 'Booking sites', icon: 'channels', desc: 'What a night leaves on each site, and how much you depend on it', period: true },
     { id: 'market', name: 'Market position', icon: 'pricing', desc: 'Your open nights against the competitors’ middle price' },
@@ -120,13 +121,15 @@
     out.days = dates.filter(function (x) { return day[x]; }).map(function (x) { var r = day[x]; return { date: x, open: r.open, ours: r.open ? r.ours / r.open : null, med: r.open ? r.med / r.open : r.all / r.n }; });
     return out;
   }
+  /* the forwarding addresses of the booking sites change per booking and do not belong to the guest */
+  function realMail(m) { m = String(m || '').trim(); return /@/.test(m) && !/@([\w-]+\.)*(booking|agoda|agoda-messaging|airbnb|expediapartnercentral|expedia|expediagroup|trip|ctrip|vrbo|homeaway|traveloka|tiket)\.[a-z.]+$/i.test(m) ? m : ''; }
   function engine() {
     var key = tick + '|' + D.TODAY + '|' + O.viewCur() + '|' + D.bookings.length + '|' + D.expenses.length; if (memo && memo.key === key) return memo.E;
     var units = D.properties.filter(function (p) { return O.inCur(p); }), ids = {}; units.forEach(function (p) { ids[p.id] = 1; });
     var UF = O.unitFile, files = {}, read = !!(UF && UF.allowed()); if (read) units.forEach(function (p) { var f = UF.get(p.id); if (f) files[p.id] = f; });
     var X = { today: D.TODAY, filesRead: read, files: files, items: FI.list().filter(function (i) { return !O.multiCur() || !i.cur || i.cur === O.viewCur(); }), settings: FI.settings(),
       units: units.map(function (p) { return { id: p.id, key: unitKey(p), building: p.buildingId || null, name: p.name, short: p.unitNo || p.short || p.name, from: p.createdAt ? String(p.createdAt).slice(0, 10) : null, to: p.archived ? d.add(String(p.archivedAt || D.TODAY).slice(0, 10), -1) : null }; }),
-      bookings: D.bookings.filter(function (b) { return ids[b.propertyId] || (!b.propertyId && O.inCur(b)); }).map(function (b) { return { id: b.id, unit: b.propertyId, site: b.channel, in: b.checkIn, out: b.checkOut, nights: +b.nights || d.diff(b.checkIn, b.checkOut), gross: (+b.accommodation || 0) + (+b.cleaningFee || 0), fee: +b.platformFee || 0, feeEst: !!b.feeEstimated, tax: +b.tourismTax || 0, total: +b.total || 0, created: b.createdAt, live: M.live(b), kept: M.kept(b), paid: !!b.paidAt, guest: (b.guest && b.guest.name) || '' }; }),
+      bookings: D.bookings.filter(function (b) { return ids[b.propertyId] || (!b.propertyId && O.inCur(b)); }).map(function (b) { return { id: b.id, unit: b.propertyId, site: b.channel, in: b.checkIn, out: b.checkOut, nights: +b.nights || d.diff(b.checkIn, b.checkOut), gross: (+b.accommodation || 0) + (+b.cleaningFee || 0), fee: +b.platformFee || 0, feeEst: !!b.feeEstimated, tax: +b.tourismTax || 0, total: +b.total || 0, created: b.createdAt, live: M.live(b), kept: M.kept(b), paid: !!b.paidAt, guest: (b.guest && b.guest.name) || '', phone: (b.guest && b.guest.phone) || '', email: realMail(b.guest && b.guest.email) }; }),
       blocks: D.blocks.map(function (b) { return { unit: b.propertyId, start: b.start, end: b.end }; }),
       expenses: D.expenses.filter(function (e) { return e.date && e.claimStatus !== 'rejected' && O.inCur(e); }).map(function (e) { return { id: e.id, date: e.date.slice(0, 10), unit: e.propertyId || null, type: e.type || 'Others', cls: e.costClass || 'opex', kind: M.costKind(e), amount: +e.amount || 0, claim: e.claimStatus === 'pending' || e.claimStatus === 'approved', bill: e.source === 'unitfile' && e.type !== 'Rent' }; }),
       reviews: D.reviews.filter(function (r) { return ids[r.propertyId]; }).map(function (r) { return { date: r.date, stars: +r.stars }; }), market: marketDays(units.filter(function (p) { return !p.archived; })) };
@@ -285,6 +288,23 @@
       notes: [T('Starts from {month}: its price, occupancy and fees, and today’s rent and fixed costs. A higher price usually sells fewer nights; move both to see the balance. More units bring more rent, but purchases and deposits are not in this sum.', { month: { mo: E.whatifBase.ms } })] };
   };
   var VERD = { yes: ['Favourable', 'ok'], wait: ['Not yet', 'warn'], no: ['Do not add', 'bad'] }, STATE = { pass: ['Passes', 'ok'], fail: ['Fails', 'bad'], watch: ['Watch', 'warn'], unknown: ['Not known', 'neutral'] };
+  B.repeat = function (E) {
+    var g = E.guests(), site = {}, sites; g.back.forEach(function (x) { x.visits.slice(1).forEach(function (v) { site[v.site] = (site[v.site] || 0) + 1; }); }); sites = Object.keys(site).sort(function (a, b) { return site[b] - site[a]; });
+    var often = [1, 2, 3].map(function (n) { return { label: O.tr(['One visit', 'Two visits', 'Three or more'][n - 1]), value: n === 1 ? g.all - g.back.length : g.back.filter(function (x) { return n === 2 ? x.visits.length === 2 : x.visits.length > 2; }).length }; });
+    return { kpis: [ { l: 'Guests who came back', v: g.back.length, f: 'n', hl: true, sub: T('of {n} guests', { n: { n: g.all } }) }, { l: 'Share of guests', v: g.share, f: 'p' }, { l: 'Income from later visits', v: g.net, f: 'm', sub: 'after site fees' }, { l: 'Site fees on later visits', v: g.fees, f: 'm' }, { l: 'Worth inviting again', v: g.invite.length, f: 'n', sub: 'left 14 days ago or more' } ],
+      blocks: [ chart('How often guests stay', 'Guests by number of visits', { type: 'hbars', yf: 'n', rows: often }), chart('Where they booked again', 'Later visits by booking site', { type: 'hbars', yf: 'n', rows: sites.map(function (k) { return { label: U.platName(k), value: site[k] }; }) }),
+        table('Guests who came back', 'Most visits first', [{ l: 'Guest', f: 't' }, { l: 'Visits', f: 'n' }, { l: 'Nights', f: 'n' }, { l: 'Income after fees', f: 'm' }, { l: 'Last stay', f: 'd' }, { l: 'Next stay', f: 'd' }, { l: 'Sites', f: 't' }, { l: 'Matched by', f: 'x' }], g.back.map(function (x) { return [x.name, x.visits.length, x.nights, x.net, x.last ? x.last.in : null, x.next ? x.next.in : null, x.sites.map(U.platName).join(', '), x.sure ? 'Phone or e-mail' : 'Name only']; }), null, { max: 10, wrap: true, people: true, empty: 'No guest has come back yet.', gos: g.back.map(function (x) { return 'guest:' + x.id; }) }),
+        table('Worth inviting again', 'Earlier guests with no new booking, the best first', [{ l: 'Guest', f: 't' }, { l: 'Visits', f: 'n' }, { l: 'Nights', f: 'n' }, { l: 'Income after fees', f: 'm' }, { l: 'Left on', f: 'd' }, { l: 'Site', f: 's' }], g.invite.map(function (x) { return [x.name, x.visits.length, x.nights, x.net, x.last.out, x.last.site]; }), null, { wrap: true, people: true, goLabel: 'Write', gos: g.invite.map(function (x) { return 'invite:' + x.id; }) }) ],
+      notes: ['Stays that touch, or two units at the same time, count as one visit. Guests are matched by phone number, their own e-mail address, or their full name.', 'Booking sites do not allow you to use the contact details they give you to move a guest off their site. Offer direct booking only to guests who booked with you directly or who ask for it.'] };
+  };
+  /* a message to an earlier guest: copied by the person, never sent by Orbique */
+  function guestLetter(id) {
+    var g = engine().guests().invite.filter(function (x) { return x.id === id; })[0]; if (!g) return; var b = D.bookings.filter(function (x) { return x.id === id; })[0], ct = O.contact(b), ws = O.ws(), own = g.last.site === 'direct', p = D.propById[b.propertyId] || {};
+    var t = [O.tpl('Hello {name},', { name: g.name.split(' ')[0] }), O.tpl(g.visits.length > 1 ? 'Thank you for staying with us {n} times.' : 'Thank you for staying with us.', { n: g.visits.length }) + ' ' + O.tr('We hope you got home well.'),
+      own ? O.tr('If you come back, write to us here and we will look for a good unit for your dates.') : O.tr('If you come back, we would be glad to host you again.'), ws.name || ''].join('\n\n');
+    U.modal({ title: O.tpl('Message to {name}', { name: g.name }), sub: 'Read it, change what you want, then copy it and send it yourself', body: '<div class="small muted" style="margin-bottom:8px">' + U.plat(g.last.site) + ' · ' + esc(p.unitNo || p.short || p.name || '') + ' · ' + d.fmtRange(g.last.in, g.last.out) + (ct.phone ? ' · ' + esc(ct.phone) : '') + '</div><textarea class="input" id="hr-letter" rows="10" style="width:100%;height:auto;line-height:1.5" aria-label="Message">' + esc(t) + '</textarea>' + (own ? '' : '<div class="note" style="margin-top:10px">This guest booked on a booking site. Write in that site’s own chat, and do not ask the guest to book elsewhere.</div>'),
+      actions: [{ label: 'Close' }, { label: 'Open the booking', onClick: function () { O.go('bookings', { bookingId: id }); } }, { label: 'Copy', kind: 'primary', onClick: function (close, el) { U.copy(O.$('#hr-letter', el).value, 'message'); return false; } }] });
+  }
   var LEASE = { keep: 'Renew', lower: 'Ask for less', leave: 'Leave or change', unknown: 'Not known' };
   B.leases = function (E) {
     var l = E.leases(), w = l.rows.filter(function (r) { return r.rent != null; }), n = l.next, kn = w.filter(function (r) { return r.carry != null; }), hi = Math.max.apply(null, kn.map(function (r) { return Math.max(r.rent, r.carry); }).concat([1])) * 1.03;
@@ -433,6 +453,7 @@
       (function () { var b = E.budget(E.thisMonth); return b.plan ? tile('budget', fmt.money(b.end), T('expected profit in {month}; planned {x}', { month: monthLabel(E.thisMonth), x: { m: b.planProfit } }), spark([[b.planProfit], [b.end]], 1)) : tile('budget', '–', 'no budget for this month yet', ''); })(),
       tile('units', u.rows[0] ? uname(u.rows[0].unit) : '–', u.rows[0] ? T('leaves the most in {month}: {x}', { month: mon, x: { m: u.rows[0].left } }) : 'No stays yet', spark(u.rows.slice(0, 16).map(function (r) { return [r.left]; }), 1)),
       (function () { var l = E.leases(), n = l.next; return tile('leases', n ? d.fmt(n.decide) : '–', n ? T('decide on the lease of {unit}; it ends on {date}', { unit: { u: n.unit }, date: { d: n.end } }) : 'no lease end dates written down yet', spark(l.rows.filter(function (r) { return r.left != null; }).map(function (r) { return [r.left]; }), 1)); })(),
+      (function () { var g = E.guests(); return tile('repeat', fmt.num(g.back.length), g.all ? T('of {n} guests came back or booked again', { n: { n: g.all } }) : 'No stays yet', spark(g.back.slice(0, 16).map(function (x) { return [x.visits.length]; }), 1)); })(),
       tile('demand', pct(q.n30.occ), T('of the next 30 nights sold; {n} open', { n: { n: q.n30.open } }), spark(q.weeks.map(function (x) { return [x.nights, x.open]; }), 1)),
       tile('sites', si.top ? U.platName(si.top.site) : '–', si.top ? T('brings {p} of the income in {month}', { p: { p: si.top.share }, month: mon }) : 'No stays yet', spark(si.rows.filter(function (r) { return r.net > 0; }).map(function (r) { return [r.net]; }), 1)),
       tile('market', k.state === 'live' && k.gap != null ? (k.gap > 0 ? '+' : '') + pct(k.gap) : '–', k.state === 'live' && k.gap != null ? 'your open nights against the competitors’ middle price' : 'No live competitor prices to compare with', k.state === 'live' ? spark(k.days.map(function (x) { return x.open ? x.ours / x.med : null; })) : ''),
@@ -531,7 +552,7 @@
     var i = x.indexOf(':'), k = x.slice(0, i), id = x.slice(i + 1);
     if (k === 'item') { var it = FI.list().filter(function (y) { return y.id === id; })[0]; if (it) FI.edit(it.kind, it); }
     else if (k === 'payout') { var po = FI.list().filter(function (y) { return y.id === id; })[0]; if (po) O.payouts.edit(po); }
-    else if (k === 'lease') leaseLetter(id);
+    else if (k === 'lease') leaseLetter(id); else if (k === 'invite') guestLetter(id); else if (k === 'guest') O.go('bookings', { bookingId: id });
     else if (k === 'offer') { var of = engine().offers().filter(function (y) { return y.id === id; })[0]; if (of) { st.offer = id; st.add = Object.assign({}, of.in); api.again(); window.scrollTo(0, 0); } }
     else if (k === 'stay') { O.go('bookings', { bookingId: id }); }
     else if (k === 'file') O.go('properties', { propertyId: id }); else if (k === 'go') O.go(id); else if (k === 'site') siteModal(id);
@@ -679,7 +700,7 @@
       var doc = o.doc, s = E.score(E.focus), v = all[0].view; scorePDF(doc, s);
       var y = 46, W = 140; y = O.pdf.text(doc, y, s.band ? 'Business health: ' + BAND[s.band][0].toLowerCase() : 'Business health', { bold: true, size: 14, x: 58, width: W }) + 1; v.what.concat(v.means).forEach(function (t) { y = O.pdf.text(doc, y, asc(en(t)), { size: 9.5, x: 58, width: W }); });
       y = O.pdf.text(doc, y, asc('Records are ' + Math.round(E.complete * 100) + '% complete. Page 2 onwards shows each report; the last page lists what is missing and what each figure means.'), { size: 8, muted: true, x: 58, width: W });
-      o.y = Math.max(y, 84); all[0].blocks = all[0].blocks.filter(function (b) { return b.kind !== 'gaps'; }); var vw = all[0].view; all[0].view = null; pdfDoc(o, all[0], true); all[0].view = vw;
+      o.y = Math.max(y, 84); all[0].blocks = all[0].blocks.filter(function (b) { return b.kind !== 'gaps'; }); all.forEach(function (x) { x.blocks = x.blocks.filter(function (b) { return !b.people; }); }); /* the full review can go to a bank or partner: no guest names in it */ var vw = all[0].view; all[0].view = null; pdfDoc(o, all[0], true); all[0].view = vw;
       all.slice(1).forEach(function (x) { doc.addPage(); o.y = 20; if (x.id === 'whatif') x.used = x.used || []; pdfDoc(o, x); });
       doc.addPage(); var z = 20; z = O.pdf.text(doc, z, 'What is missing and what the figures mean', { bold: true, size: 15 }) + 2; if (E.gaps.length) { E.gaps.forEach(function (g) { z = O.pdf.text(doc, z, asc('- ' + en(g.text)), { size: 9 }); }); z += 4; }
       DEFS.forEach(function (q) { z = O.pdf.text(doc, z, asc(q[0]), { bold: true, size: 9 }) - 0.6; z = O.pdf.text(doc, z, asc(q[1]), { size: 9 }) + 0.8; });

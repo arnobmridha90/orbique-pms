@@ -1,7 +1,7 @@
 # Business health reports
 
-The fourteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
-owed to you and what you owe, payout matching, budget, unit profit, lease renewals, demand ahead, booking sites, market position, what-if model, and improve or add
+The fifteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+owed to you and what you owe, payout matching, budget, unit profit, lease renewals, repeat guests, demand ahead, booking sites, market position, what-if model, and improve or add
 units. The older reports sit below in the folded "Other reports".
 
 | Part | File |
@@ -46,6 +46,12 @@ table checks the same permission. Downloads also need "Download reports".
 - Rent and bills in the unit files that nobody recorded count as spent. A line is "Over" above 5% and at least 20.
 - Month end (this month and later) = nights sold + open nights at the recent occupancy, less the larger of the costs so far and
   the usual costs.
+
+## Repeat guests (`guests`)
+- Same person = same phone (last nine digits) or own e-mail (sure), or same full name (likely, shown as "Name only"). The
+  forwarding addresses of booking sites are ignored (`realMail`). Touching or overlapping stays are one visit.
+- Invite list: left 14 to 365 days ago, nothing booked ahead. The message is only copied. Contact details follow
+  `bookings.contacts`. The full business review carries no guest names.
 
 ## No bank balance needed
 - The reports rest on income, profit and costs. A bank balance is optional (Payment dates) and never asked for or counted as a
