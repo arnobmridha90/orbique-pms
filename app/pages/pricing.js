@@ -285,6 +285,8 @@
         med: med, medAll: have.length ? have.sort(function (a, b) { return a - b; })[have.length >> 1] : null };
     });
   }
+  /* the live competitors in the averages of a unit (business health reports, app/pages/healthreports.js: totals only) */
+  O.marketComps = function (pid) { return (liveComps(pid) || []).filter(function (c) { return c.entry && !c.off; }).map(function (c) { return c.entry; }); };
   function isGone(id) { var g = D.marketPrices && D.marketPrices.gone; return !!(g && g[id]); }
   function buildingNameOf(pid) {
     var P = D.propById[pid], b = P && P.buildingId ? (D.buildings || []).filter(function (x) { return x.id === P.buildingId; })[0] : null;

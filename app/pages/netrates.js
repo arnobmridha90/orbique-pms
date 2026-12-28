@@ -163,6 +163,22 @@
     return { tier: tier, tgt: tgt, rows: out, low: low, special: special, target: target };
   }
 
+  /* what a guest sees for a unit's nights on a booking site: Airbnb if it sells there, else the next site with prices, else
+     the unit's own price -> {site, price: {iso: n}} (business health reports: our price against the competitors') */
+  O.guestPrices = function (pid, dates) {
+    var p = D.propById[pid], C = O.channel, out = { site: 'direct', price: {} }; if (!p || !C || !p.buildingId) return null;
+    var tier = tiersOf(p.buildingId).filter(function (t) { return t.type.id === p.unitTypeId; })[0]; if (!tier) return null;
+    var map = C.rateMap(), rows = tier.rows.filter(function (r) { return r.kind === 'std' && !isArchived(r.plan); });
+    SITE_ORDER.slice(1).concat(['direct']).some(function (site) {
+      var l = rows.filter(function (r) { return r.site === site; }); if (!l.length) return false;
+      var own = l.filter(function (r) { return r.listing && (O.typesOf(p.buildingId).filter(function (t) { return t.id === r.plan.unitTypeId; })[0] || {}).listingOf === pid; })[0] || l.filter(function (r) { return !r.listing; })[0] || l[0];
+      var fees = feesOf(site), n = 0;
+      dates.forEach(function (iso) { var v = C.planRateIn(map, own.plan, iso); if (v > 0) { out.price[iso] = calc(v, lastMinute(iso), fees, false).guest; n++; } });
+      if (n) out.site = site; return n > 0;
+    });
+    return Object.keys(out.price).length ? out : null;
+  };
+
   /* ---------------- styles ---------------- */
   O.css('netrates', [
     '.pg-netrates{display:flex;flex-direction:column;gap:14px;}',
