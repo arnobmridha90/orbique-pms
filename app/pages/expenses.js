@@ -645,7 +645,7 @@
       if (ctx.fresh && ctx.params) {
         if (ctx.params.person && canAll()) st.person = ctx.params.person;
         if (ctx.params.cls === 'opex' || ctx.params.cls === 'capex') st.cls = ctx.params.cls;
-        if (ctx.params.claim) st.claim = ctx.params.claim;
+        if (ctx.params.claim) st.claim = ctx.params.claim; if (typeof ctx.params.q === 'string') st.q = ctx.params.q;
         if (ctx.params.preset) st.preset = ctx.params.preset;
         if (ctx.params.from && ctx.params.to) { st.preset = null; st.from = ctx.params.from; st.to = ctx.params.to; }
       }

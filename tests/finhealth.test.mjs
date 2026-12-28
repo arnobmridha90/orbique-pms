@@ -164,7 +164,7 @@ test('what-if: no change gives the month back; a higher price moves profit by th
 
 test('every report has a view with sentences whose values are all given', () => {
   const E = F.engine(base({ items: [{ id: 'b', kind: 'balance', amount: 500, date: '2027-02-27' }] }));
-  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'leases', 'repeat', 'demand', 'sites', 'market']) {
+  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'leases', 'repeat', 'alerts', 'demand', 'sites', 'market']) {
     const v = E.view(id); assert.ok(v.what.length, id); assert.ok(v.sure, id);
     for (const s of [...v.what, ...v.why, ...v.means, ...v.act.flatMap((a) => [a.title, a.why])]) for (const m of s.t.matchAll(/\{(\w+)\}/g)) {
       const x = s.v[m[1]]; assert.ok(x !== undefined && x !== null, id + ': ' + s.t);
@@ -257,4 +257,20 @@ test('repeat guests: phone, e-mail or full name; a longer stay is one visit; two
   assert.equal(of('5'), undefined, 'touching stays are one visit'); assert.equal(of('8'), undefined, 'one first name is not enough');
   near(g.net, 900 * 3); near(g.fees, 300); near(of('1').net, 1800); assert.equal(of('3').next.in, '2027-03-05');
   assert.deepEqual(g.invite.map((x) => x.id), ['2', '6', '8', '9'], 'not 4, who has a booking ahead, and not 12, who left a week ago');
+});
+
+test('cost alerts: above the usual, entered twice, rent against the lease, not recorded, put away', () => {
+  const X = base({ today: '2027-05-20' }), m = (ms, c, o = 100) => [Ex(ms + '-01', 'a', 'Rent', 1000), Ex(ms + '-01', 'b', 'Rent', 900), Ex(ms + '-10', 'a', 'Cleaning', c), Ex(ms + '-11', null, 'Software & subscriptions', o, { kind: 'fixed' })];
+  X.expenses = [...m('2027-01', 200), ...m('2027-02', 200), ...m('2027-03', 200), ...m('2027-04', 800)]; X.bookings = ['01', '02', '03', '04'].map((q) => B('a', 'airbnb', `2027-${q}-02`, `2027-${q}-14`, 3000, 300));
+  X.files.a.lease.dueDay = 1;
+  let l = F.engine(X).alerts(), of = (p) => l.open.find((x) => x.id.startsWith(p));
+  near(of('up:2027-04-01:Cleaning').rm, 600); assert.equal(of('up:2027-04-01:Cleaning').level, 'high'); assert.equal(of('up:2027-04-01:Software'), undefined);
+  near(of('night:2027-04').rm, 2800 - 2200); assert.ok(of('miss:2027-05'), 'May rent of unit A is late'); near(of('miss:2027-05').rm, 1000);
+  assert.equal(l.open[0].level, 'high');
+  X.bookings[3] = B('a', 'airbnb', '2027-04-02', '2027-04-26', 6000, 600); l = F.engine(X).alerts(); near(of('up:2027-04-01:Cleaning').rm, 400, 'twice the nights: 400 is usual');
+  X.expenses.push(Ex('2027-05-03', 'b', 'Repairs', 300), Ex('2027-05-06', 'b', 'Repairs', 300), Ex('2027-05-06', 'a', 'Repairs', 300)); l = F.engine(X).alerts();
+  const dups = l.open.filter((x) => x.id.startsWith('dup:')); assert.equal(dups.length, 1); near(dups[0].rm, 300);
+  const Y = { ...X, expenses: ['05-01', '05-04', '05-07', '05-10', '05-10'].map((q) => Ex('2027-' + q, 'a', 'Cleaning', 80)) }; assert.equal(F.engine(Y).alerts().open.filter((x) => x.id.startsWith('dup:')).length, 1, 'a standing price only counts twice on one day');
+  X.settings = { costSeen: { [dups[0].id]: '2027-05-07' }, costAlerts: { pct: 1.2, min: 50 } }; l = F.engine(X).alerts(); assert.equal(of('dup:'), undefined); assert.equal(l.away.length, 1); assert.equal(of('up:2027-04-01:Cleaning'), undefined, '100% above is under the 120% now asked');
+  X.expenses.push(Ex('2027-05-01', 'a', 'Rent', 1200)); l = F.engine(X).alerts(); near(of('rent:2027-05-01:A').rm, 200); assert.equal(of('miss:2027-05'), undefined);
 });

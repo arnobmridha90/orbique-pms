@@ -428,6 +428,46 @@ function engine(X) {
     return (leaseMemo = { rows: rows, months: last3, next: next, rent: sum(L2, function (r) { return r.rent; }), deposits: sum(L2, function (r) { return r.deposit; }), soon: L2.filter(function (r) { return r.end && r.end >= today && r.days <= 183; }), ended: L2.filter(function (r) { return r.state === 'ended'; }), save: sum(L2, function (r) { return r.save || 0; }) });
   }
 
+  /* ---------------- cost alerts ----------------
+     "Usual" = the average of up to three earlier months with costs (two at least); a cost that follows the nights is scaled up
+     when more nights were sold. An alert needs both the share and the amount in settings.costAlerts {pct, min, bell}. An
+     alert put away (settings.costSeen[id]) stays away; its id carries the month, so next month speaks again. */
+  var alertMemo = null;
+  function alerts() {
+    if (alertMemo) return alertMemo; var A = S.costAlerts || {}, pct = num(A.pct) > 0 ? num(A.pct) : 0.25, min = A.min != null && num(A.min) >= 0 ? num(A.min) : 50, seen = S.costSeen || {}, out = [], types = [];
+    function add2(id, level, t, tv, w, wv, rm, month0, type) { out.push({ id: id, level: level, title: T(t, tv), why: T(w, wv), rm: rm, month: month0, type: type || null, seen: !!seen[id] }); }
+    function before(ms) { return months.filter(function (m) { return m < ms && month(m).recorded; }).slice(-3); }
+    var kindOf = {}; X.expenses.forEach(function (e) { if (e.cls !== 'capex') kindOf[e.type] = e.kind; });
+    var look = [focus, thisMonth].filter(function (m, i, l) { return m && l.indexOf(m) === i && month(m).recorded; });
+    look.forEach(function (ms) {
+      var m = month(ms), pr = before(ms), all = {}; if (pr.length < 2) return; Object.keys(m.byType).concat(pr.reduce(function (l, x) { return l.concat(Object.keys(month(x).byType)); }, [])).forEach(function (t) { all[t] = 1; });
+      Object.keys(all).forEach(function (t) {
+        var now = m.byType[t] || 0, u = sum(pr, function (x) { return month(x).byType[t] || 0; }) / pr.length, nn = sum(pr, function (x) { return month(x).nights; }) / pr.length, scaled = kindOf[t] === 'fixed' || !nn ? u : u * Math.max(1, m.nights / nn), over = now - scaled;
+        types.push({ month: ms, type: t, now: now, usual: u, fair: scaled, diff: over });
+        if (t === 'Rent' || over < min || over < scaled * pct) return;
+        if (u > 0) add2('up:' + ms + ':' + t, over > scaled * pct * 2 ? 'high' : 'medium', '{type} is {x} above the usual in {month}', { type: { t: t }, x: { m: over }, month: { mo: ms } }, '{a} is recorded; {b} is usual for that many nights.', { a: { m: now }, b: { m: scaled } }, over, ms, t);
+        else add2('new:' + ms + ':' + t, 'low', 'New cost in {month}: {type}', { type: { t: t }, month: { mo: ms } }, '{a} is recorded and nothing in the months before. Find out whether it comes back every month.', { a: { m: now } }, now, ms, t);
+      });
+    });
+    /* one month: the cost of a night sold */
+    var pf = before(focus); if (pf.length >= 2 && month(focus).near && month(focus).nights >= 10) { var c1 = month(focus).cost / month(focus).nights, pn = sum(pf, function (x) { return month(x).nights; }), c0 = pn ? sum(pf, function (x) { return month(x).cost; }) / pn : 0; if (c0 > 0 && c1 > c0 * 1.2) add2('night:' + focus, 'medium', 'A sold night cost {x} in {month}, up from {y}', { x: { m: c1 }, y: { m: c0 }, month: { mo: focus } }, '{n} nights carried {a} of running costs.', { n: { n: month(focus).nights }, a: { m: month(focus).cost } }, (c1 - c0) * month(focus).nights, focus); }
+    var opx = X.expenses.filter(function (e) { return e.cls !== 'capex' && e.date <= today; }).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }), since = add(today, -60);
+    opx.forEach(function (e, i) {
+      if (e.date < since || e.amount < min) return; var u = (e.unit && keyOf[e.unit]) || null, ms = monthStart(e.date);
+      /* a standing price (the same cleaning fee again and again) is not a double entry; on one and the same day it may still be */
+      var dates = {}; opx.forEach(function (q) { if (q.type === e.type && Math.abs(q.amount - e.amount) < 0.01) dates[q.date] = 1; }); var standing = Object.keys(dates).length > 3;
+      for (var j = i - 1; j >= 0 && diff(opx[j].date, e.date) <= 7; j--) { var q = opx[j]; if (q.type === e.type && ((q.unit && keyOf[q.unit]) || null) === u && Math.abs(q.amount - e.amount) < 0.01 && (!standing || q.date === e.date)) { add2('dup:' + [q.id, e.id].sort().join(':'), q.date === e.date ? 'high' : 'medium', u ? '{type} of {x} for {unit} may be entered twice' : '{type} of {x} may be entered twice', { type: { t: e.type }, x: { m: e.amount }, unit: { u: u } }, 'The same amount is saved on {a} and {b}. Delete one if it is the same payment.', { a: { d: q.date }, b: { d: e.date } }, e.amount, ms, e.type); break; } }
+      if (isRent(e)) return; var old = opx.slice(0, i).filter(function (q) { return q.type === e.type && ((q.unit && keyOf[q.unit]) || null) === u; }).map(function (q) { return q.amount; }), md = old.length >= 3 ? median(old) : null;
+      if (md && e.amount > md * 2 && e.amount - md >= min && !out.some(function (x) { return x.id === 'up:' + ms + ':' + e.type; })) add2('big:' + e.id, 'medium', u ? '{type} of {x} for {unit} is much more than usual' : '{type} of {x} is much more than usual', { type: { t: e.type }, x: { m: e.amount }, unit: { u: u } }, 'It is saved on {a}. The middle amount before was {b}.', { a: { d: e.date }, b: { m: md } }, e.amount - md, ms, e.type);
+    });
+    look.concat(look.indexOf(thisMonth) < 0 ? [thisMonth] : []).forEach(function (ms) {
+      keys.forEach(function (k) { var L = leaseOf(k); if (!L || (isDate(L.start) && L.start > ms) || (isDate(L.end) && L.end < monthEnd(ms))) return; var paid = recorded(ms, k, isRent), more = paid - num(L.rent); if (more > 1 && !out.some(function (x) { return x.id.indexOf('dup:') === 0 && x.type === 'Rent' && x.month === ms && x.title.v.unit.u === k; })) add2('rent:' + ms + ':' + k, 'medium', 'Rent of {unit} in {month} is {x} above the lease', { unit: { u: k }, month: { mo: ms }, x: { m: more } }, '{a} is recorded and the unit file says {b}.', { a: { m: paid }, b: { m: num(L.rent) } }, more, ms, 'Rent'); });
+      var x = missing(ms), late = ms < thisMonth || +today.slice(8, 10) > (payDay || 7) + 2, us = Object.keys(x.units); if (late && x.total >= 1) add2('miss:' + ms, 'medium', '{x} of rent and bills for {month} is not recorded yet', { x: { m: x.total }, month: { mo: ms } }, 'Unit files that expect a payment: {units}. If you paid, add the expense; if not, pay it.', { units: { us: us } }, x.total, ms);
+    });
+    var W = { high: 0, medium: 1, low: 2 }, open = out.filter(function (x) { return !x.seen; }).sort(function (a, b) { return W[a.level] - W[b.level] || b.rm - a.rm; });
+    return (alertMemo = { open: open, away: out.filter(function (x) { return x.seen; }), sum: sum(open, function (x) { return x.rm; }), types: types, before: before(focus), pct: pct, min: min, bell: A.bell !== false });
+  }
+
   /* ---------------- guests who came back ----------------
      The same person = the same phone number or the same real e-mail (sure), or the same full name (likely: two people can share
      a name). The booking sites' own forwarding addresses say nothing about the person, so the caller leaves them out. A stay
@@ -730,6 +770,12 @@ function engine(X) {
       var noL = le.rows.filter(function (r) { return r.rent == null; }); if (noL.length) v.means.push(T('No lease is filed for {units}.', { units: { us: noL.map(function (r) { return r.unit; }) } }));
       if (!v.means.length) v.means.push(T('Before you renew, get it in writing that short stays are allowed.'));
       acts(function (a) { return /^lease/.test(a.id); }); v.sure = sure(['costs', 'missing', 'files', 'rent']);
+    } else if (id === 'alerts') {
+      var al = alerts(), hot = al.open.filter(function (x) { return x.level === 'high'; });
+      v.what.push(al.open.length ? T('Cost alerts to look at: {n}, together {x}.', { n: { n: al.open.length }, x: { m: al.sum } }) : T('No cost stands out right now.'));
+      if (hot[0]) v.what.push(hot[0].title); else if (al.open[0]) v.what.push(al.open[0].title);
+      v.why.push(al.before.length < 2 ? T('There are not two earlier months with costs yet, so nothing can be called unusual. Double entries and missing rent are checked already.') : T('Compared with the average of {n} earlier months. A cost counts as high from {p} and {x} above that.', { n: { n: al.before.length }, p: { p: al.pct }, x: { m: al.min } }));
+      v.means.push(al.open.length ? T('Look at the red ones first. Put an alert away when you know the reason.') : T('Record costs as they come in, and this report speaks up when one runs away.')); v.sure = sure(['costs', 'files', 'loose']);
     } else if (id === 'repeat') {
       var gu = guests(), fav = gu.back[0];
       v.what.push(gu.back.length ? T('Guests who came back or booked again: {n} of {m}, {p}.', { n: { n: gu.back.length }, m: { n: gu.all }, p: { p: gu.share } }) : T('No guest has come back yet, out of {m}.', { m: { n: gu.all } }));
@@ -858,7 +904,7 @@ function engine(X) {
   }
 
   return { today: today, thisMonth: thisMonth, first: first, focus: focus, months: months, units: units, unit: U, active: active, keys: keys, targets: targets, run: run, recur: recur, recent: recent, pl: pl, month: month, range: range, missing: missing, breakEven: breakEven, avail: avail,
-    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, leases: leases, guests: guests, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
+    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, leases: leases, guests: guests, alerts: alerts, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
 }
 
 module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };
