@@ -1,0 +1,44 @@
+# Business health reports
+
+The eleven reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+owed to you and what you owe, unit profit, demand ahead, booking sites, market position, what-if model, and improve or add
+units. The older reports sit below in the folded "Other reports".
+
+| Part | File |
+|---|---|
+| Figures, advice and sentences (pure functions) | `api/_lib/shared/finhealth.cjs`, `O.finhealth` in the app |
+| Screens, charts, CSV and PDF | `app/pages/healthreports.js` (one description per report feeds all three) |
+| Deposits, money owed, loans, own money, bank balance, settings | `app/pages/finitems.js`, table `finance_items` (migration 0037) |
+| Tests | `tests/finhealth.test.mjs`, `tests/sql/finance_items.sql`, `tests/health_reports_e2e.mjs` |
+
+**Who sees them:** account owners, and staff with "See business health reports" (`reports.finance`, off by default). The
+table checks the same permission. Downloads also need "Download reports".
+
+## How money is counted
+- Income after site fees = room + cleaning fee - platform fee, on the nights stayed; no tourism tax. Same as Financials.
+- Profit = that less running costs. Purchases (capex) stay out of profit. Deposits, loans and the owner's money are neither.
+- Rent and bills that are in a unit file but have no expense that month are added as an **estimate** and marked so. A rent
+  expense without a unit, of exactly a unit's rent, counts as that unit's.
+- What is missing is shown as missing (gaps, "Not known"), never as zero.
+- `paidAt` on a booking-site stay means the guest paid the site. Payouts count as received only up to the check-out date the
+  owner confirms per site (Owed report), with single stays marked as not paid.
+- Two unit records with the same building and unit number ("12-3", "12-3 (no aircon)") are one physical unit.
+- Cash forecast: 13 weeks, three cases. **Payment dates** sets when each site pays and, if wanted, one payment day a month.
+- Targets (margin 25%, cushion 25%, 3 months of cash, largest site 40%, rent 50%, rating 4.8) are Orbique's rules of thumb.
+
+## One more unit (`addUnit`)
+- Cost per night v = cleaning per stay / average stay. Month = 365/12 x occupancy x (take-home - v) - rent - bills.
+- Expected: median occupancy of the past months (at most 12) and the take-home of the newest month with 20 nights or more,
+  next month included. Bad: 15 points and 12% lower. Good: 15 points and 19% higher.
+- Loss = bad month x months until you can leave + deposit if lost + rent still owed + setup. Reward = 12 good months.
+- Favourable = expected above zero, reward at least 2 x loss, short stays allowed in writing, 3 months of costs left in the
+  bank. "Do not add" = not allowed in writing, or the present units do not cover their costs. Otherwise "Not yet".
+  Every figure and guide can be changed on the page and saved (`settings.addUnit`).
+
+## Competitors
+Only totals per night are shown (median of three or more live competitors); no single listing, as the data terms require.
+Prices older than 30 days are not used.
+
+## Advice
+Actions are ranked by money. Once a month the advice is saved (`settings.advice`, last six months) and the next month's
+report says what was done, got better or is still open.

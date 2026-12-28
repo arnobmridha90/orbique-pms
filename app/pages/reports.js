@@ -1182,12 +1182,24 @@
     return '<div class="card"><div class="card-body rl-start"><div class="tx"><b>Reports fill in as bookings, reviews, expenses and stock records come in.</b><div class="small muted" style="margin-top:2px">Start by adding your first property.</div></div>' +
       (canAdd ? '<button type="button" class="btn btn-primary" data-go="properties">' + O.icon('plus') + 'Add a unit</button>' : '') + '</div></div>';
   }
+  /* the business health reports (healthreports.js) come first for people who may see them; the reports below them fold away */
+  function health() { return O.healthReports && O.healthReports.can() && D.properties.length ? O.healthReports : null; }
+  function healthApi(root, ctx) { return { open: function (id) { st.hid = id; st.view = 'health'; render(root, ctx); window.scrollTo(0, 0); }, again: function () { render(root, ctx); } }; }
+  function renderHealth(root, ctx) {
+    var H = health(); ctx.setActions('');
+    root.innerHTML = '<div class="pg-reports">' + H.report(st.hid) + '</div>'; H.wire(root, healthApi(root, ctx));
+    root.onclick = function (e) {
+      if (e.target.closest('[data-lib]')) { st.view = 'library'; render(root, ctx); window.scrollTo(0, 0); return; }
+      if (H.click(e)) return; var t = e.target.closest('[data-go]'); if (t) O.go(t.dataset.go);
+    };
+  }
   function renderLibrary(root, ctx) {
-    ctx.setActions('');
+    ctx.setActions(''); var H = health(), shut = H && !st.others && !st.q;
     var b = libraryBody();
-    root.innerHTML = '<div class="pg-reports">' + startHTML() +
-      '<div class="rl-top"><label class="search">' + O.icon('search') + '<input type="search" data-q placeholder="Search reports" aria-label="Search reports" value="' + esc(st.q) + '" autocomplete="off"></label><span class="cnt" aria-live="polite">' + esc(b.cnt) + '</span></div>' +
-      '<div class="rl-body">' + b.grid + '</div></div>';
+    root.innerHTML = '<div class="pg-reports">' + startHTML() + (H ? H.hub() + '<button type="button" class="hr-other" data-others aria-expanded="' + !shut + '">' + O.icon('right') + '<span><h2>Other reports</h2><span class="sub">' + esc(b.cnt) + '</span></span></button>' : '') +
+      '<div data-lib-list' + (shut ? ' hidden' : '') + (H ? ' style="margin-top:14px"' : '') + '><div class="rl-top"><label class="search">' + O.icon('search') + '<input type="search" data-q placeholder="Search reports" aria-label="Search reports" value="' + esc(st.q) + '" autocomplete="off"></label><span class="cnt" aria-live="polite">' + esc(b.cnt) + '</span></div>' +
+      '<div class="rl-body">' + b.grid + '</div></div></div>';
+    if (H) H.wire(root, healthApi(root, ctx));
     var inp = O.$('[data-q]', root);
     inp.addEventListener('input', function () { st.q = inp.value; var x = libraryBody(); O.$('.rl-body', root).innerHTML = x.grid; O.$('.rl-top .cnt', root).textContent = x.cnt; });
     inp.addEventListener('keydown', function (e) {
@@ -1195,7 +1207,10 @@
       if (e.key === 'Escape' && inp.value) { inp.value = ''; inp.dispatchEvent(new Event('input')); }
     });
     root.onclick = function (e) {
-      var t = e.target.closest('[data-open]');
+      if (H && H.click(e)) return;
+      var t = e.target.closest('[data-others]');
+      if (t) { st.others = !st.others; if (!st.others) { st.q = ''; inp.value = ''; } O.$('[data-lib-list]', root).hidden = !st.others; t.setAttribute('aria-expanded', !!st.others); return; }
+      t = e.target.closest('[data-open]');
       if (t) { openReport(t.dataset.open, root, ctx); return; }
       t = e.target.closest('[data-go]');
       if (t) O.go(t.dataset.go);
@@ -1298,15 +1313,18 @@
   }
 
   function render(root, ctx) {
-    var p0 = ctx.params || {};
+    var p0 = ctx.params || {}; root.oninput = root.onchange = null;
+    if (!ctx._hrOn && ctx.on) { ctx._hrOn = 1; ['unitfiles', 'finitems'].forEach(function (n) { ctx.on(n, function () { if (st.view !== 'report' && health()) render(root, ctx); }); }); }
     if (!ctx._ufOn && ctx.on) { ctx._ufOn = 1; ctx.on('unitfiles', function () { if (st.view === 'report' && (st.report === 'costs' || st.report === 'owners')) render(root, ctx); }); }
     if (ctx.fresh) {
-      if (p0.report && REP[p0.report]) { st.report = p0.report; st.view = 'report'; if (p0.report === 'costs' && !st.costsOpened) { st.costsOpened = 1; var pm = U.preset('thisMonth'); st.from = pm.from; st.to = pm.to; st.preset = 'thisMonth'; } } else st.view = 'library';
+      if (p0.report && health() && O.healthReports.has(p0.report)) { st.hid = p0.report; st.view = 'health'; }
+      else if (p0.report && REP[p0.report]) { st.report = p0.report; st.view = 'report'; if (p0.report === 'costs' && !st.costsOpened) { st.costsOpened = 1; var pm = U.preset('thisMonth'); st.from = pm.from; st.to = pm.to; st.preset = 'thisMonth'; } } else st.view = 'library';
       if (p0.propertyId && D.propById[p0.propertyId]) { st.pid = p0.propertyId; if (!O.inCur(st.pid)) O.store.set('viewCur', O.curOf(st.pid)); } /* open in that unit's currency */
       ctx.fresh = false; /* internal re-renders reuse this ctx */
     }
     if (st.pid && (!D.propById[st.pid] || !O.inCur(st.pid))) st.pid = ''; /* the currency was switched: back to all units */
-    if (st.view === 'report') renderReport(root, ctx); else renderLibrary(root, ctx);
+    if (st.view === 'health' && !(health() && O.healthReports.has(st.hid))) st.view = 'library';
+    if (st.view === 'health') renderHealth(root, ctx); else if (st.view === 'report') renderReport(root, ctx); else renderLibrary(root, ctx);
   }
 
   O.page('reports', {

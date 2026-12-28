@@ -728,6 +728,7 @@
     setTimeout(function () { O.emit('data'); O.automation.run('seed'); }, 0);
     /* sample unit files (fake numbers only) go to their own table (0023), not with the synced data */
     if (O.unitFile) setTimeout(function () { O.unitFile.seedDemo().catch(function (e) { console.error('demo unit files', e); }); }, 0);
+    if (O.finItems) setTimeout(function () { O.finItems.seedDemo().catch(function (e) { console.error('demo finance records', e); }); }, 0); /* 0037 */
   }
   function showSeed() {
     var el = SEED.el = O.html('<div class="srv-seed" role="status" aria-live="polite"><div class="srv-seed-card"><div class="spinner"></div><b>Loading demo data…</b><div class="progress"><i style="width:2%"></i></div><div class="small muted srv-seed-n">Preparing sample units, bookings and guests</div></div></div>');
