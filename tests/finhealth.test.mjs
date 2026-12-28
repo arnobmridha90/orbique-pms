@@ -205,3 +205,11 @@ test('matched payouts: shared by what was expected, short ones stay owed, accept
   X.items[1].ok = true; E = F.engine(X); assert.equal(E.payouts.open.length, 0); assert.ok(E.actions.some((x) => x.id === 'short:trip'));
   assert.ok(E.view('payouts').what.length);
 });
+
+test('budget: plan against what happened, cost by cost, and a start from the records', () => {
+  const X = base(); X.items = [{ id: 'BUD-2027-02', kind: 'budget', month: '2027-02-01', nights: 22, income: 4000, costs: { Rent: 1900, Cleaning: 100 }, capex: 4000 }];
+  const E = F.engine(X), b = E.budget('2027-02-01'); /* today is the last day: nothing left to sell but tonight */
+  near(b.planProfit, 2000); near(b.income, 3800); near(b.cost, 2100); near(b.short, 200); near(b.lines.find((l) => l.type === 'Cleaning').diff, 100); assert.deepEqual(b.overs.map((l) => l.type), ['Cleaning']);
+  assert.ok(E.actions.some((a) => a.id === 'over:2027-02-01:Cleaning' && Math.abs(a.rm - 100) < 0.01)); assert.ok(E.view('budget', '2027-02-01', '2027-02-01').what.length);
+  const s = E.budgetStart('2027-03-01'); near(s.costs.Rent, 1900); near(s.costs.Cleaning, 200); assert.equal(s.nights, Math.round(62 * E.recent.occ)); assert.equal(E.budget('2027-03-01').plan, null);
+});

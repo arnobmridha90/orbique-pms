@@ -1,7 +1,7 @@
 # Business health reports
 
-The twelve reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
-owed to you and what you owe, payout matching, unit profit, demand ahead, booking sites, market position, what-if model, and improve or add
+The thirteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+owed to you and what you owe, payout matching, budget, unit profit, demand ahead, booking sites, market position, what-if model, and improve or add
 units. The older reports sit below in the folded "Other reports".
 
 | Part | File |
@@ -38,6 +38,14 @@ table checks the same permission. Downloads also need "Download reports".
 - Found by booking number or by an exact amount: ticked. A guess ("Please check") is not ticked. The same site, date and
   amount is not saved twice. Lines in another currency are left out: the amount that reached the bank counts.
 - The real fee per site = 1 - received / what guests paid, over matched stays only.
+
+## Budget
+- One finance record per month (kind `budget`, id `BUD-2027-01`): nights, income after site fees, running costs by type,
+  purchases. Form: `app/pages/monthbudget.js`; it can fill the rest of the year at once.
+- A new budget starts from the records: recent occupancy and take-home, fixed costs, and the average of the other costs.
+- Rent and bills in the unit files that nobody recorded count as spent. A line is "Over" above 5% and at least 20.
+- Month end (this month and later) = nights sold + open nights at the recent occupancy, less the larger of the costs so far and
+  the usual costs.
 
 ## One more unit (`addUnit`)
 - Cost per night v = cleaning per stay / average stay. Month = 365/12 x occupancy x (take-home - v) - rent - bills.
