@@ -819,6 +819,8 @@ O.I18N_IGNORE = [
   "receipt upload", "receipt files", "input, textarea", "Edited the expense",
   /* business health reports: sample records, ids, and lines only in the CSV and PDF files (always in English) */
   "id, data, updated_at",
+  "FI-PA",
+  "FI-PB",
   "FI-D1",
   "FI-D2",
   "Fibre provider (sample)",

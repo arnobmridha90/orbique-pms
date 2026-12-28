@@ -14,7 +14,7 @@ if (!url) { console.error('usage: node tests/health_reports_e2e.mjs <app url> [f
 const fails = [], errs = [];
 const check = (cond, what) => { if (cond) console.log('ok  ' + what); else { console.log('FAIL ' + what); fails.push(what); } };
 const jspdf = new URL('./vendor/jspdf.umd.min.js', import.meta.url).pathname;
-const IDS = ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'demand', 'sites', 'market', 'whatif', 'growth'];
+const IDS = ['health', 'invested', 'profit', 'cash', 'owed', 'payouts', 'units', 'demand', 'sites', 'market', 'whatif', 'growth'];
 const browser = await chromium.launch();
 async function open(viewport, mobile) {
   const ctx = await browser.newContext({ viewport, hasTouch: !!mobile, isMobile: !!mobile, reducedMotion: 'reduce' });
@@ -33,7 +33,7 @@ const text = (pg, s) => pg.locator(s).first().innerText();
 
 for (const [name, vp, mob] of [['web', { width: 1280, height: 860 }, false], ['phone', { width: 390, height: 844 }, true]]) {
   const pg = await open(vp, mob);
-  check(await pg.locator('.hr-tile').count() === 10, name + ': the ten report cards and the score are on top');
+  check(await pg.locator('.hr-tile').count() === 11, name + ': the eleven report cards and the score are on top');
   check(!(await pg.locator('[data-lib-list]').isVisible()), name + ': the other reports are folded');
   check(await wide(pg) <= 0, name + ': the first screen does not scroll sideways'); await shot(pg, name + '-hub');
   for (const id of IDS) {
@@ -66,11 +66,24 @@ for (const [k, v] of [['rent', '1200'], ['bills', '200'], ['clean', '50'], ['set
 await pg.selectOption('[data-af="allowed"]', 'no'); check(/Do not add/.test(await text(pg, '.hr-verd')), 'no written permission means do not add');
 await pg.selectOption('[data-af="allowed"]', 'yes'); check(!/Do not add on/.test(await text(pg, '.hr-verd')) && await pg.locator('[data-add-out] [data-hr-chart]').count() >= 1, 'the cases are drawn'); await shot(pg, 'web-growth-filled');
 await pg.click('[data-hr-asave]'); await pg.waitForFunction(() => (O.finItems.settings().addUnit || {}).rent === 1200); check(true, 'the figures for the new unit are saved');
+/* payout matching: by hand, then from a statement */
+const wait = await pg.evaluate(() => { const E = O.healthReports.engine(), s = E.payouts.open.filter((x) => x.site === 'airbnb' && x.out < O.data.TODAY)[0]; return s && { id: s.id, amount: s.amount, out: s.out, ref: (O.data.bookings.find((b) => b.id === s.id) || {}).reservationCode || null }; });
+await pg.evaluate(() => O.go('reports', { report: 'payouts' })); await pg.waitForSelector('[data-hr-add="payout"]');
+await pg.click('[data-hr-add="payout"]'); await pg.selectOption('#po-site', 'airbnb'); await pg.fill('#po-amount', wait.amount.toFixed(2)); await pg.locator('#po-amount').blur();
+check(await pg.locator('[data-st]:checked').count() >= 1, 'the stay behind an amount is found'); await shot(pg, 'web-payout-form');
+await pg.locator('.modal [data-st]:checked').evaluateAll((l) => l.forEach((x) => x.click())); await pg.locator(`.modal [data-st="${wait.id}"]`).check(); await pg.locator('.modal .btn-primary').click();
+await pg.waitForFunction((id) => !O.healthReports.engine().payouts.open.some((x) => x.id === id), wait.id); check(true, 'a matched stay is no longer waiting for money');
+const two = await pg.evaluate(() => { O.data.bookings.forEach((b, i) => { if (b.channel !== 'direct') b.reservationCode = 'HMTEST' + (1000 + i); }); const o = O.healthReports.engine().payouts.open.filter((x) => x.site === 'booking').slice(0, 2); return o.map((x) => [O.data.bookings.find((b) => b.id === x.id).reservationCode, x.amount.toFixed(2), x.id]); });
+await pg.click('[data-hr-read]'); await pg.fill('.po-box textarea', 'Reference,Payout date,Commission,Net amount\n' + two.map((x) => x[0] + ',2026-10-05,10.00,' + x[1]).join('\n') + '\n,2026-10-04,,55.00'); await pg.waitForSelector('.po-row');
+check(await pg.locator('.po-row').count() === 1 && /Matched by booking number/.test(await text(pg, '.po-row')), 'a site file is read: two stays, one payout'); await shot(pg, 'web-statement');
+await pg.locator('.modal .btn-primary').click(); await pg.waitForFunction((ids) => ids.every((id) => !O.healthReports.engine().payouts.open.some((x) => x.id === id)), two.map((x) => x[2])); check(true, 'its stays are matched');
+await pg.click('[data-hr-read]'); await pg.fill('.po-box textarea', 'Date,Description,Debit,Credit\n05/10/2026,BOOKING.COM BV,,' + (+two[0][1] + +two[1][1]).toFixed(2) + '\n05/10/2026,OFFICE RENT,900.00,'); await pg.waitForSelector('.po-row');
+check(/Already saved/.test(await text(pg, '.po-row')) && await pg.locator('.po-row input:checked').count() === 0, 'the same payout is not saved twice'); await shot(pg, 'web-statement-again'); await pg.locator('.modal .modal-x').click();
 /* files */
 await pg.addScriptTag({ path: jspdf });
 for (const id of IDS.concat('master')) {
   const r = await pg.evaluate(async (id) => { const x = await O.healthReports.makePDF(id); return { name: x.name, pages: x.doc.getNumberOfPages(), data: x.doc.output('datauristring').split(',')[1], rows: id === 'master' ? 1 : O.healthReports.csvRows(id).length }; }, id);
-  if (shots) fs.writeFileSync(`${shots}/${id}.pdf`, Buffer.from(r.data, 'base64')); check(r.pages >= (id === 'master' ? 11 : 1) && r.rows > 0, `${id}: PDF of ${r.pages} pages (${r.name}), CSV of ${r.rows} lines`);
+  if (shots) fs.writeFileSync(`${shots}/${id}.pdf`, Buffer.from(r.data, 'base64')); check(r.pages >= (id === 'master' ? 12 : 1) && r.rows > 0, `${id}: PDF of ${r.pages} pages (${r.name}), CSV of ${r.rows} lines`);
 }
 /* without the permission nothing of it shows */
 await pg.evaluate(() => { const c = O.can; O.can = (a) => a === 'reports.finance' ? false : c(a); O.go('dashboard'); O.go('reports'); }); await pg.waitForSelector('.rl-body');

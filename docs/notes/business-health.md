@@ -1,7 +1,7 @@
 # Business health reports
 
-The eleven reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
-owed to you and what you owe, unit profit, demand ahead, booking sites, market position, what-if model, and improve or add
+The twelve reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+owed to you and what you owe, payout matching, unit profit, demand ahead, booking sites, market position, what-if model, and improve or add
 units. The older reports sit below in the folded "Other reports".
 
 | Part | File |
@@ -9,7 +9,8 @@ units. The older reports sit below in the folded "Other reports".
 | Figures, advice and sentences (pure functions) | `api/_lib/shared/finhealth.cjs`, `O.finhealth` in the app |
 | Screens, charts, CSV and PDF | `app/pages/healthreports.js` (one description per report feeds all three) |
 | Deposits, money owed, loans, own money, bank balance, settings | `app/pages/finitems.js`, table `finance_items` (migration 0037) |
-| Tests | `tests/finhealth.test.mjs`, `tests/sql/finance_items.sql`, `tests/health_reports_e2e.mjs` |
+| Payout matching: form, statement reader, finding the stays | `app/pages/payouts.js`, `api/_lib/shared/payoutread.cjs` |
+| Tests | `tests/finhealth.test.mjs`, `tests/payoutread.test.mjs`, `tests/sql/finance_items.sql`, `tests/health_reports_e2e.mjs` |
 
 **Who sees them:** account owners, and staff with "See business health reports" (`reports.finance`, off by default). The
 table checks the same permission. Downloads also need "Download reports".
@@ -25,6 +26,18 @@ table checks the same permission. Downloads also need "Download reports".
 - Two unit records with the same building and unit number ("12-3", "12-3 (no aircon)") are one physical unit.
 - Cash forecast: 13 weeks, three cases. **Payment dates** sets when each site pays and, if wanted, one payment day a month.
 - Targets (margin 25%, cushion 25%, 3 months of cash, largest site 40%, rent 50%, rating 4.8) are Orbique's rules of thumb.
+
+## Payout matching
+- A payout is a finance record of kind `payout`: site, date, amount, and the stays it covers. A stay's own amount is kept when
+  the statement gave one; otherwise the payment is shared by what each stay was expected to bring (guest price less fee).
+- A stay counts as paid once at least 90% has arrived, or when the owner ticks "Nothing more is coming". The rest of a part
+  payment stays owed. Matched payouts win over the "paid for check-outs up to" date.
+- The statement is read in the browser and never sent or saved; long numbers (accounts) are cut from the kept note.
+- No fixed file layout is assumed: booking numbers are recognised against `reservationCode`, sites by name, columns by common
+  words, and the person can pick the amount column and the date order. Excel and PDF files: copy and paste the lines.
+- Found by booking number or by an exact amount: ticked. A guess ("Please check") is not ticked. The same site, date and
+  amount is not saved twice. Lines in another currency are left out: the amount that reached the bank counts.
+- The real fee per site = 1 - received / what guests paid, over matched stays only.
 
 ## One more unit (`addUnit`)
 - Cost per night v = cleaning per stay / average stay. Month = 365/12 x occupancy x (take-home - v) - rent - bills.
