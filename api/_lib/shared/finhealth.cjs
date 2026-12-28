@@ -710,6 +710,14 @@ function engine(X) {
       deposit: 2.5, advance: 1, exit: 3, lost: true, owed: 0, allowed: 'unknown', upOcc: 0.15, upPrice: 0.19, downOcc: 0.15, downPrice: 0.12, ratio: 2, reserve: targets.cashMonths };
     return { base: def, start: Object.assign({}, def, S2), stay: stay, priceMonth: price.ms, months: near, full: full, nights: all, take: full ? take / full : null, buildings: Object.keys(buildings).length };
   })();
+  /* flats on offer that were kept (kind 'offer'), the best first. Every one is judged by the same guides. */
+  var ASK = ['units', 'rent', 'bills', 'clean', 'setup', 'occ', 'each', 'deposit', 'advance', 'exit', 'owed', 'lost', 'allowed'];
+  function offers() {
+    var R = { yes: 0, wait: 1, no: 2 };
+    return items.filter(function (x) { return x.kind === 'offer'; }).map(function (x) { var g = {}; ASK.forEach(function (k) { if (x.in && k in x.in) g[k] = x.in[k]; }); var o = addUnit(g); return { id: x.id, name: x.name || '', in: g, o: o, known: !o.unknown.length }; }).sort(function (a, b) {
+      return R[a.o.verdict] - R[b.o.verdict] || (b.known ? 1 : 0) - (a.known ? 1 : 0) || (!a.known ? 0 : ((b.o.ratio == null ? 1e9 : b.o.ratio) - (a.o.ratio == null ? 1e9 : a.o.ratio)) || b.o.cases.expected.month - a.o.cases.expected.month) || (a.name < b.name ? -1 : 1);
+    });
+  }
   function addUnit(c) {
     var a = Object.assign({}, ADD.start, c || {}), days = 365 / 12, k = Math.max(1, Math.round(num(a.units))), o = { in: a, units: k, unknown: [] };
     ['rent', 'bills', 'clean', 'setup', 'occ', 'each'].forEach(function (f) { if (a[f] == null || a[f] === '') o.unknown.push(f); });
@@ -758,7 +766,7 @@ function engine(X) {
   }
 
   return { today: today, thisMonth: thisMonth, first: first, focus: focus, months: months, units: units, unit: U, active: active, keys: keys, targets: targets, run: run, recur: recur, recent: recent, pl: pl, month: month, range: range, missing: missing, breakEven: breakEven, avail: avail,
-    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
+    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
 }
 
 module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };

@@ -9837,5 +9837,23 @@ O.I18N.zh = {
 "The nights already booked reach the planned income.": "已預訂的晚數已達到計劃收入。",
 "Most over budget: {type}, by {x}.": "超支最多：{type}，超出 {x}。",
 "No cost is over its budget.": "沒有任何成本超出預算。",
-"No costs are recorded for {month} yet.": "{month} 尚未記錄任何成本。"
+"No costs are recorded for {month} yet.": "{month} 尚未記錄任何成本。",
+/* offers */
+"Your offers side by side": "並排比較您的物業報價",
+"The best first; all judged by the same guides": "最好的排在最前；全部用同一套標準評估",
+"Expected a month": "預計每月",
+"Must be sold": "必須售出",
+"Money to start": "啟動所需資金",
+"Not enough": "不足夠",
+"Reward to risk": "回報與風險比",
+"If you add more of the same": "如果增加更多相同的單位",
+"The same unit several times. More units may take guests from each other, which is not in these figures.": "同一單位增加數個。單位越多，可能會互相搶客人，這些數字並未計入這一點。",
+"Showing the offer {name}": "正在顯示報價 {name}",
+"Keep as a new offer": "另存為新報價",
+"Keep as an offer": "儲存為報價",
+"Use as my starting figures": "用作我的起始數字",
+"Keep each flat you are offered, then compare them side by side.": "把每個向您提供的單位保存下來，然後並排比較。",
+"Building, floor or agent": "大樓、樓層或仲介",
+"Give the offer a name": "請為此報價命名",
+"Delete this offer?": "要刪除此報價嗎？"
 };

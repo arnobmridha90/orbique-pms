@@ -86,7 +86,7 @@
 .hr-other{display:flex;align-items:center;gap:10px;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:13px 16px;font:inherit;color:inherit;text-align:left;margin-top:14px;} .hr-other h2{font-size:15px;font-weight:800;} .hr-other .sub{font-size:12px;color:var(--muted);} .hr-other svg{width:18px;height:18px;transition:transform .15s;} .hr-other[aria-expanded=true] svg{transform:rotate(90deg);}
 .hr-add{display:flex;gap:8px;flex-wrap:wrap;} .hr .chart text{font-family:var(--font-body);}
 .hr-gr{grid-template-columns:minmax(280px,340px) minmax(0,1fr);} .hr-gr .lb,.hr-more summary{font-size:11.5px;font-weight:700;color:var(--muted);margin:14px 0 4px;} .hr-gr .lb:first-child{margin-top:0;} .hr-more summary{cursor:pointer;padding:6px 0;} .hr-gr .hr-grid{grid-template-columns:minmax(0,1fr);} .hr-gr .kpis{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
-.hr .table th,.hr .table td{padding-left:9px;padding-right:9px;} .hr-af label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;padding:5px 0;} .hr-af small{display:block;color:var(--muted);font-size:11px;} .hr-af .input,.hr-af .select{width:104px;flex:none;text-align:right;} .hr-verd .pill{font-size:13px;padding:5px 12px;}
+.hr .table.hr-wrap th{white-space:normal;vertical-align:bottom;} .hr .table.hr-wrap td{white-space:nowrap;} .hr .table.hr-wrap td:first-child{white-space:normal;} .hr .table th,.hr .table td{padding-left:9px;padding-right:9px;} .hr-af label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;padding:5px 0;} .hr-af small{display:block;color:var(--muted);font-size:11px;} .hr-af .input,.hr-af .select{width:104px;flex:none;text-align:right;} .hr-verd .pill{font-size:13px;padding:5px 12px;}
 @media (max-width:1100px){.hr-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.hr-view .cols{grid-template-columns:minmax(0,1fr);}.hr-grid,.hr-wi{grid-template-columns:minmax(0,1fr);}}
 @media (max-width:640px){.hr-tiles{grid-template-columns:minmax(0,1fr);}.hr-tile .s{min-height:0;}.hr-hero{grid-template-columns:minmax(0,1fr);justify-items:center;padding:16px;}.hr-hero .tx{width:100%;}.hr-act{grid-template-columns:24px minmax(0,1fr);}.hr-act .r{grid-column:2;text-align:left;}.hr-act .r small{display:inline;margin-left:5px;}.hr-hb{grid-template-columns:minmax(70px,96px) minmax(0,1fr) auto;}.hr .btn,.hr .select{min-height:40px;}.hr-bar .ttl{order:3;flex-basis:100%;}}
 `);
@@ -284,15 +284,27 @@
       notes: [T('Starts from {month}: its price, occupancy and fees, and today’s rent and fixed costs. A higher price usually sells fewer nights; move both to see the balance. More units bring more rent, but purchases and deposits are not in this sum.', { month: { mo: E.whatifBase.ms } })] };
   };
   var VERD = { yes: ['Favourable', 'ok'], wait: ['Not yet', 'warn'], no: ['Do not add', 'bad'] }, STATE = { pass: ['Passes', 'ok'], fail: ['Fails', 'bad'], watch: ['Watch', 'warn'], unknown: ['Not known', 'neutral'] };
+  /* the kept offers side by side, and what adding more than one would ask of the bank balance */
+  function offerBlock(E) {
+    var l = E.offers(); if (!l.length) return [];
+    return [table('Your offers side by side', 'The best first; all judged by the same guides', [{ l: 'Offer', f: 't' }, { l: 'Answer', f: 'x' }, { l: 'Rent', f: 'm' }, { l: 'Expected a month', f: 'm' }, { l: 'Must be sold', f: 'p' }, { l: 'Highest sensible rent', f: 'm' }, { l: 'Money to start', f: 'm' }, { l: 'Reward to risk', f: 'v' }],
+      l.map(function (q) { var o = q.o, k = q.known; return [q.name, VERD[o.verdict][0], o.in.rent, k ? o.cases.expected.month : null, k ? o.needOcc : null, k ? o.fairRent : null, k ? o.cash : null, !k ? '–' : o.ratio == null ? O.tr('No loss') : fmt.num(o.ratio, 1) + ' : 1']; }), null, { wrap: true, gos: l.map(function (q) { return 'offer:' + q.id; }) })];
+  }
+  function moreBlock(E, a) {
+    var n = Math.max(1, Math.round(a.units || 1));
+    return table('If you add more of the same', 'The same unit several times. More units may take guests from each other, which is not in these figures.', [{ l: 'Units', f: 't' }, { l: 'Expected profit a year', f: 'm' }, { l: 'Money needed to start', f: 'm' }, { l: 'Loss if you leave early', f: 'm' }, { l: 'Months of costs left in the bank', f: 'v' }],
+      [n, n + 1, n + 2, n + 4].map(function (k) { var o = E.addUnit(Object.assign({}, a, { units: k })); return [String(k), o.cases.expected.year, o.cash, o.loss, o.reserve == null ? '–' : o.reserve < 0 ? O.tr('Not enough') : fmt.num(o.reserve, 1)]; }), null, { wrap: true });
+  }
   B.growth = function (E) {
     var o = E.addUnit(st.add), a = o.in, c = o.cases, un = o.unknown.length, m = function (v) { return un ? null : v; }, d13 = [], i;
     for (i = 0; i <= 12; i++) d13.push(i);
     function path(k) { return d13.map(function (i) { return m(-o.cash + c[k].month * i); }); }
     return { growth: true, o: o, view: Object.assign(E.growthView(o), { answer: true }), kpis: [ { l: 'Answer', v: VERD[o.verdict][0], f: 't', hl: true, sub: un ? 'some figures are missing' : null }, { l: 'Expected profit a year', v: m(c.expected.year), f: 'm', sub: T('{p} sold at {x} a night', { p: { p: c.expected.occ }, x: { m: c.expected.each } }) }, { l: 'Reward against risk', v: un ? null : o.ratio == null ? 'No loss' : fmt.num(o.ratio, 1) + ' : 1', f: 't', sub: T('guide: {g} to 1', { g: { n: +a.ratio, dp: 1 } }) }, { l: 'Highest sensible rent', v: m(o.fairRent), f: 'm', sub: 'passes both money tests' }, { l: 'Money needed to start', v: a.rent ? o.cash : null, f: 'm', sub: T('{x} of it is the deposit', { x: { m: o.depositSum } }) } ],
-      blocks: (un ? [] : [ chart('A year in three cases', 'Profit of the new unit after its own costs', { type: 'hbars', yf: 'm', rows: [['bad', 'Bad case', 'bad'], ['expected', 'Expected case', 'prev1'], ['good', 'Good case', 'brand']].map(function (k) { return { label: k[1], value: c[k[0]].year, tone: c[k[0]].year < 0 ? 'bad' : k[2] === 'bad' ? 'prev1' : k[2], sub: pct(c[k[0]].occ) }; }) }),
+      blocks: offerBlock(E).concat(un ? [] : [ chart('A year in three cases', 'Profit of the new unit after its own costs', { type: 'hbars', yf: 'm', rows: [['bad', 'Bad case', 'bad'], ['expected', 'Expected case', 'prev1'], ['good', 'Good case', 'brand']].map(function (k) { return { label: k[1], value: c[k[0]].year, tone: c[k[0]].year < 0 ? 'bad' : k[2] === 'bad' ? 'prev1' : k[2], sub: pct(c[k[0]].occ) }; }) }),
         chart('Your money in this unit, month by month', 'Starts with what you pay before the first guest; the deposit is still yours when the lease ends', { type: 'line', yf: 'm', labels: d13.map(String), titles: d13.map(function (i) { return 'Month ' + i; }), series: [{ name: 'Expected case', tone: 'brand', values: path('expected') }, { name: 'Good case', tone: 'accent', dash: true, values: path('good') }, { name: 'Bad case', tone: 'bad', dash: true, values: path('bad') }] }) ])
         .concat([{ kind: 'tests', title: 'Is the risk worth it?', sub: 'What is not known is never counted as a pass', rows: o.tests, wide: true }],
         un ? [] : [{ kind: 'table', cmp: true, wide: true, title: 'The working', sub: 'For one month, unless it says a year', cols: [{ l: 'Line', f: 'x' }, { l: 'Bad case', f: 'v' }, { l: 'Expected case', f: 'v' }, { l: 'Good case', f: 'v' }], rows: [['Occupancy', 'occ', 'p'], ['Take-home per night', 'each', 'm'], ['Nights sold', 'nights', 'n1'], ['Income after fees', 'income', 'm'], ['Rent, bills and cleaning', 'costs', 'm'], ['Profit a month', 'month', 'm'], ['Profit a year', 'year', 'm']].map(function (q) { return [q[0], f(c.bad[q[1]], q[2]), f(c.expected[q[1]], q[2]), f(c.good[q[1]], q[2])]; }).concat([['Loss if you leave early', f(o.loss, 'm'), '', '']]) }],
+        un ? [] : [moreBlock(E, a)],
         [{ kind: 'actions', title: 'What would make the business run better', sub: 'In your own units and records, ranked by what each one could bring or save', list: E.actions, wide: true }]),
       notes: [T('The loss in a bad case is the monthly loss until you can leave, the deposit if it is lost, any rent still owed, and the setup cost. The reward is the profit of a good year. Occupancy starts from the middle of your past months and the price from {month}. The guides are Orbique’s rules of thumb; change them to yours.', { month: { mo: E.add.priceMonth } })] };
   };
@@ -342,7 +354,7 @@
   }
   function tableHTML(b) {
     if (!b.rows.length) return U.empty(b.empty || 'Nothing to show for this range.');
-    return '<div class="table-wrap"><table class="table fit' + (b.cmp ? ' hr-cmp' : '') + '"><thead><tr>' + b.cols.map(function (c) { return '<th class="' + (isNum(c.f) || c.f === 'v' ? 'num' : '') + '">' + esc(c.l) + '</th>'; }).join('') + (b.gos ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    return '<div class="table-wrap"><table class="table fit' + (b.cmp ? ' hr-cmp' : '') + (b.wrap ? ' hr-wrap' : '') + '"><thead><tr>' + b.cols.map(function (c) { return '<th class="' + (isNum(c.f) || c.f === 'v' ? 'num' : '') + '">' + esc(c.l) + '</th>'; }).join('') + (b.gos ? '<th></th>' : '') + '</tr></thead><tbody>' +
       b.rows.map(function (r, i) { return '<tr' + (b.bold && b.bold.indexOf(i) >= 0 ? ' class="b"' : '') + (b.max && i >= b.max ? ' data-xtra style="display:none"' : '') + '>' + r.map(function (v, j) { return '<td class="' + (isNum(b.cols[j].f) || b.cols[j].f === 'v' ? 'num' : '') + '">' + cell(v, b.cols[j]) + '</td>'; }).join('') + (b.gos ? '<td class="right">' + (b.gos[i] ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-go="' + esc(b.gos[i]) + '">Open</button>' : '') + '</td>' : '') + '</tr>'; }).join('') + '</tbody>' +
       (b.foot ? '<tfoot><tr>' + b.foot.map(function (v, j) { return '<td class="' + (isNum(b.cols[j].f) ? 'num' : '') + '">' + (v == null || v === '' ? '' : j === 0 ? esc(O.tr(v)) : cell(v, b.cols[j])) + '</td>'; }).join('') + (b.gos ? '<td></td>' : '') + '</tr></tfoot>' : '') + '</table></div>' + (b.max && b.rows.length > b.max ? '<div style="padding:10px 14px"><button type="button" class="btn btn-ghost btn-sm" data-hr-all>' + esc(O.tpl('Show all {n}', { n: b.rows.length })) + '</button></div>' : '');
   }
@@ -421,7 +433,22 @@
       (x.growth ? growthHTML(x, E) : x.whatif ? '<div class="hr-wi"><div class="card"><div class="card-head"><div class="hd"><h3>Move the sliders</h3><div class="sub">Everything updates as you move</div></div><button type="button" class="btn btn-ghost btn-xs" data-hr-reset>Reset</button></div><div class="card-body">' + SL.map(function (s) { return '<div class="hr-sl"><div class="t"><label for="wi-' + s[0] + '">' + esc(s[1]) + '</label><span data-wv="' + s[0] + '"></span></div><input type="range" id="wi-' + s[0] + '" data-wi="' + s[0] + '" min="' + s[2] + '" max="' + s[3] + '" step="1" value="' + (+st.wi[s[0]] || 0) + '"></div>'; }).join('') + '</div></div><div class="hr" data-wi-out></div></div>' : '<div class="hr-grid">' + x.blocks.map(function (b) { return blockHTML(b, id); }).join('') + '</div>') +
       (x.notes || []).map(function (n) { return '<div class="note">' + esc(say(n)) + '</div>'; }).join('') + '</div>';
   };
-  function growthHTML(x, E) { return '<div class="hr-wi hr-gr"><div class="card"><div class="card-head"><div class="hd"><h3>About the new unit</h3><div class="sub">Starts from your own records; change anything</div></div><button type="button" class="btn btn-ghost btn-xs" data-hr-areset>Reset</button></div><div class="card-body">' + addForm(E) + (FI.canEdit() ? '<button type="button" class="btn btn-ghost btn-sm" style="margin-top:12px" data-hr-asave>Save these figures</button>' : '') + '</div></div><div class="hr" data-add-out></div></div>'; }
+  function offerNow(E) { return st.offer ? E.offers().filter(function (q) { return q.id === st.offer; })[0] || null : null; }
+  function offerBar(E) {
+    var now = offerNow(E);
+    return '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">' + (now ? '<div class="small" style="width:100%">' + esc(O.tpl('Showing the offer {name}', { name: now.name })) + '</div><button type="button" class="btn btn-primary btn-sm" data-hr-osave>Save changes</button>' : '') +
+      '<button type="button" class="btn btn-' + (now ? 'ghost' : 'primary') + ' btn-sm" data-hr-onew>' + (now ? 'Keep as a new offer' : 'Keep as an offer') + '</button>' + (now ? '<button type="button" class="btn btn-ghost btn-sm" data-hr-odel>Delete</button>' : '') +
+      '<button type="button" class="btn btn-ghost btn-sm" data-hr-asave>Use as my starting figures</button></div><div class="small muted" style="margin-top:8px">Keep each flat you are offered, then compare them side by side.</div>';
+  }
+  function saveOffer(name, id) {
+    var E = engine(), a = Object.assign({}, E.add.start, st.add), keep = {}, old = id && FI.list().filter(function (x) { return x.id === id; })[0]; E.askFields.forEach(function (k) { if (a[k] !== undefined) keep[k] = a[k]; });
+    return FI.save(Object.assign({}, old || {}, { kind: 'offer', name: name, date: D.TODAY, cur: O.viewCur(), in: keep }, old ? { id: id } : {})).then(function (x) { st.offer = x.id; U.toast('Saved'); api.again(); return true; }, function (e) { U.toast(FI.errorText(e), 'bad'); return false; });
+  }
+  function offerModal() {
+    U.modal({ title: 'Keep as an offer', body: '<div class="field"><label for="hr-oname">Name</label><input id="hr-oname" class="input" maxlength="60" placeholder="Building, floor or agent"></div>', actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: function (close, el) {
+      var v = O.$('#hr-oname', el).value.trim(); if (!v) { U.toast('Give the offer a name', 'bad'); return false; } if (el._busy) return false; el._busy = true; saveOffer(v).then(function (ok) { el._busy = false; if (ok) close(); }); return false; } }] });
+  }
+  function growthHTML(x, E) { return '<div class="hr-wi hr-gr"><div class="card"><div class="card-head"><div class="hd"><h3>About the new unit</h3><div class="sub">Starts from your own records; change anything</div></div><button type="button" class="btn btn-ghost btn-xs" data-hr-areset>Reset</button></div><div class="card-body">' + addForm(E) + (FI.canEdit() ? offerBar(E) : '') + '</div></div><div class="hr" data-add-out></div></div>'; }
   function paintAdd(root) {
     var out = O.$('[data-add-out]', root); if (!out) return; draws = []; var x = B.growth(engine());
     out.innerHTML = '<div class="hr-verd">' + U.pill(VERD[x.o.verdict][0], VERD[x.o.verdict][1]) + '</div>' + viewHTML(x.view, 'health') + kpisHTML(x.kpis) + '<div class="hr-grid">' + x.blocks.map(function (b) { return blockHTML(b, 'growth'); }).join('') + '</div>';
@@ -470,7 +497,9 @@
     if ((t = q('data-hr-go'))) { go(t.getAttribute('data-hr-go')); return true; }
     if ((t = q('data-hr-case'))) { st.kase = t.getAttribute('data-hr-case'); api.again(); return true; }
     if (q('data-hr-gaps')) { gapsModal(); return true; } if (q('data-hr-targets')) { targetsModal(); return true; } if (q('data-hr-sitepay')) { sitePayModal(); return true; }
-    if (q('data-hr-areset')) { st.add = Object.assign({}, engine().add.base); api.again(); return true; } if (q('data-hr-asave')) { var keep = Object.assign({}, engine().add.start, st.add); save(function (x) { x.addUnit = keep; }); return true; }
+    if (q('data-hr-onew')) { offerModal(); return true; } if (q('data-hr-osave')) { var ow = offerNow(engine()); if (ow) saveOffer(ow.name, ow.id); return true; }
+    if (q('data-hr-odel')) { U.confirm('Delete this offer?', 'Delete', 'danger').then(function (ok) { if (ok) FI.remove(st.offer).then(function () { st.offer = null; U.toast('Deleted'); api.again(); }, function (er) { U.toast(FI.errorText(er), 'bad'); }); }); return true; }
+    if (q('data-hr-areset')) { st.offer = null; st.add = Object.assign({}, engine().add.base); api.again(); return true; } if (q('data-hr-asave')) { var keep = Object.assign({}, engine().add.start, st.add); save(function (x) { x.addUnit = keep; }); return true; }
     if (q('data-hr-reset')) { st.wi = {}; api.again(); return true; } if (q('data-hr-retry')) { FI.load(true); if (O.unitFile && O.unitFile.allowed()) O.unitFile.load(true).catch(function () {}); return true; }
     if ((t = q('data-hr-csv'))) { if (!t.disabled) csv(t.getAttribute('data-hr-csv')); return true; }
     if ((t = q('data-hr-pdf'))) { if (!t.disabled) pdf(t.getAttribute('data-hr-pdf')); return true; }
@@ -480,6 +509,7 @@
     var i = x.indexOf(':'), k = x.slice(0, i), id = x.slice(i + 1);
     if (k === 'item') { var it = FI.list().filter(function (y) { return y.id === id; })[0]; if (it) FI.edit(it.kind, it); }
     else if (k === 'payout') { var po = FI.list().filter(function (y) { return y.id === id; })[0]; if (po) O.payouts.edit(po); }
+    else if (k === 'offer') { var of = engine().offers().filter(function (y) { return y.id === id; })[0]; if (of) { st.offer = id; st.add = Object.assign({}, of.in); api.again(); window.scrollTo(0, 0); } }
     else if (k === 'stay') { O.go('bookings', { bookingId: id }); }
     else if (k === 'file') O.go('properties', { propertyId: id }); else if (k === 'go') O.go(id); else if (k === 'site') siteModal(id);
   }

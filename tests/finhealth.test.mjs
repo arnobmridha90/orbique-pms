@@ -213,3 +213,11 @@ test('budget: plan against what happened, cost by cost, and a start from the rec
   assert.ok(E.actions.some((a) => a.id === 'over:2027-02-01:Cleaning' && Math.abs(a.rm - 100) < 0.01)); assert.ok(E.view('budget', '2027-02-01', '2027-02-01').what.length);
   const s = E.budgetStart('2027-03-01'); near(s.costs.Rent, 1900); near(s.costs.Cleaning, 200); assert.equal(s.nights, Math.round(62 * E.recent.occ)); assert.equal(E.budget('2027-03-01').plan, null);
 });
+
+test('kept offers: judged by the same guides, best first, and an incomplete one last', () => {
+  const X = base(), g = { bills: 200, clean: 10 * 23 / 4, setup: 3000, occ: 0.5, each: 110, deposit: 2, advance: 1, exit: 3, lost: true, owed: 0, allowed: 'yes' };
+  X.items = [{ id: 'b', kind: 'balance', amount: 50000, date: '2027-02-28' }, { id: 'o1', kind: 'offer', name: 'Dear', in: { ...g, rent: 1600, ratio: 99 } }, { id: 'o2', kind: 'offer', name: 'Cheap', in: { ...g, rent: 700 } }, { id: 'o3', kind: 'offer', name: 'No bills yet', in: { ...g, rent: 600, bills: null } }, { id: 'o4', kind: 'offer', name: 'Not allowed', in: { ...g, rent: 500, allowed: 'no' } }];
+  const E = F.engine(X), l = E.offers(); assert.deepEqual(l.map((x) => x.id), ['o2', 'o1', 'o3', 'o4']);
+  near(l[0].o.cases.expected.month, 365 / 12 * 0.5 * 100 - 900); assert.equal(l[1].o.in.ratio, E.add.start.ratio, 'an offer cannot bring its own guides');
+  const two = E.addUnit({ ...g, rent: 700, units: 2 }); near(two.cash, 2 * l[0].o.cash); near(two.cases.expected.year, 2 * l[0].o.cases.expected.year);
+});

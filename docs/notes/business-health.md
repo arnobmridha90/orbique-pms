@@ -55,6 +55,9 @@ table checks the same permission. Downloads also need "Download reports".
 - Favourable = expected above zero, reward at least 2 x loss, short stays allowed in writing, 3 months of costs left in the
   bank. "Do not add" = not allowed in writing, or the present units do not cover their costs. Otherwise "Not yet".
   Every figure and guide can be changed on the page and saved (`settings.addUnit`).
+- Kept offers (kind `offer`, `in` = the asked figures only) are compared side by side with the same guides, best first:
+  answer, then reward against risk, then the expected month. "If you add more of the same" repeats the unit; guests the new
+  units take from each other are not counted.
 
 ## Competitors
 Only totals per night are shown (median of three or more live competitors); no single listing, as the data terms require.
