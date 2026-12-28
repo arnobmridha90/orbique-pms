@@ -129,9 +129,10 @@ const sum = (a) => a.reduce((s, x) => s + x, 0);
 test('the score leaves out what is not known and says so', () => {
   const E = F.engine(base()), s = E.score('2027-02-01'), by = Object.fromEntries(s.parts.map((p) => [p.id, p]));
   near(by.profit.value, 1700 / 3800); assert.equal(by.profit.score, 100); /* 45% against a 25% target */
-  assert.equal(by.cash.score, null); assert.equal(by.rating.score, null);
+  assert.equal(by.cash, undefined, 'without a bank balance there is no cash part, and nothing asks for one'); assert.equal(by.rating.score, null);
+  assert.equal(s.parts.reduce((n, p) => n + p.weight, 0), 100); assert.ok(!E.gaps.some((g) => g.id === 'balance'));
   near(by.spread.value, -2500 / 3800); assert.equal(by.spread.score, Math.round((0.8 - 2500 / 3800) / 0.4 * 100));
-  assert.ok(s.total > 0 && s.total <= 100); assert.equal(s.weight, 80);
+  assert.ok(s.total > 0 && s.total <= 100); assert.equal(s.weight, 95);
   const empty = F.engine({ today: '2027-02-28', units: [], bookings: [], blocks: [], expenses: [], files: {}, items: [], settings: {}, reviews: [] });
   assert.equal(empty.score('2027-02-01').total, null); assert.equal(empty.run.known, false);
 });
@@ -163,7 +164,7 @@ test('what-if: no change gives the month back; a higher price moves profit by th
 
 test('every report has a view with sentences whose values are all given', () => {
   const E = F.engine(base({ items: [{ id: 'b', kind: 'balance', amount: 500, date: '2027-02-27' }] }));
-  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'demand', 'sites', 'market']) {
+  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'leases', 'demand', 'sites', 'market']) {
     const v = E.view(id); assert.ok(v.what.length, id); assert.ok(v.sure, id);
     for (const s of [...v.what, ...v.why, ...v.means, ...v.act.flatMap((a) => [a.title, a.why])]) for (const m of s.t.matchAll(/\{(\w+)\}/g)) {
       const x = s.v[m[1]]; assert.ok(x !== undefined && x !== null, id + ': ' + s.t);
@@ -181,7 +182,8 @@ test('one more unit: cases, the money at risk and the verdict, worked by hand', 
   near(o.cases.good.year, 12 * (d * 0.65 * (130.9 - 10) - 1200)); near(o.cases.bad.month, d * 0.35 * (96.8 - 10) - 1200);
   near(o.cash, 2000 + 1000 + 3000); near(o.loss, 3 * (1200 - d * 0.35 * 86.8) + 2000 + 3000);
   near(o.ratio, o.cases.good.year / o.loss); near(o.need, 12); near(o.maxRent, d * 0.5 * 100 - 200);
-  assert.equal(o.verdict, 'wait'); /* no bank balance: not known is not a pass */
+  near(o.pace, 1700); near(o.startMonths, 6000 / 1700); assert.equal(o.tests.find((t) => t.id === 'start').state, 'fail'); /* 3.5 months of profit, the guide is 3 */
+  assert.equal(o.verdict, 'wait'); assert.equal(E.addUnit({ ...c, setup: 1000 }).tests.find((t) => t.id === 'start').state, 'pass');
   const X = base(); X.items = [{ id: 'x', kind: 'balance', amount: 50000, date: '2027-02-28' }];
   o = F.engine(X).addUnit(c); assert.equal(o.verdict, o.ratio >= 2 ? 'yes' : 'wait'); near(o.reserve, (50000 - 6000) / (1900 + 1200));
   assert.equal(F.engine(X).addUnit({ ...c, allowed: 'no' }).verdict, 'no');
@@ -220,4 +222,23 @@ test('kept offers: judged by the same guides, best first, and an incomplete one 
   const E = F.engine(X), l = E.offers(); assert.deepEqual(l.map((x) => x.id), ['o2', 'o1', 'o3', 'o4']);
   near(l[0].o.cases.expected.month, 365 / 12 * 0.5 * 100 - 900); assert.equal(l[1].o.in.ratio, E.add.start.ratio, 'an offer cannot bring its own guides');
   const two = E.addUnit({ ...g, rent: 700, units: 2 }); near(two.cash, 2 * l[0].o.cash); near(two.cases.expected.year, 2 * l[0].o.cases.expected.year);
+});
+
+test('leases: the day to decide, the rent a unit can carry and the advice, worked by hand', () => {
+  const X = base(); X.files = { a: { lease: { rent: 1000, end: '2027-05-31', noticeMonths: 2 }, bills: [] }, b: { lease: { rent: 900, end: '2027-03-15' }, bills: [] } };
+  X.expenses.push(Ex('2027-02-15', null, 'Software & subscriptions', 100)); X.settings = { targets: { rentShare: 0.35 } };
+  const E = F.engine(X), l = E.leases(), a = l.rows.find((r) => r.unit === 'A'), b = l.rows.find((r) => r.unit === 'B');
+  assert.deepEqual(l.months, ['2027-02-01']); assert.deepEqual(l.rows.map((r) => r.unit), ['B', 'A']);
+  assert.equal(a.decide, '2027-03-31', 'two months before the end, on the last day of a shorter month'); assert.equal(b.decide, '2027-01-15'); assert.equal(b.noticeKnown, false);
+  const n = 28 / (365 / 12); near(a.carry, 2500 / n - 200 / n - 50); near(a.left, a.carry - 1000); /* half of the 100 shared cost each */
+  assert.equal(a.advice, 'lower'); assert.equal(a.ask, Math.floor(Math.max(0.35 * 2500 / n, 850) / 10) * 10); near(l.save, 1000 - a.ask + (b.save || 0));
+  near(b.carry, 1300 / n - 50); assert.equal(b.advice, 'lower'); assert.equal(b.ask, 760); /* 15% off 900 is 765 */
+  assert.ok(E.actions.some((x) => x.id === 'lease:B' && x.go === 'leases'));
+  X.files.b.lease.rent = 1700; assert.equal(F.engine(X).leases().rows.find((r) => r.unit === 'B').advice, 'leave');
+  X.settings = { targets: { rentShare: 0.9 } }; X.files.b.lease.rent = 900; assert.equal(F.engine(X).leases().rows.find((r) => r.unit === 'B').advice, 'keep');
+});
+
+test('cash without a bank balance: money in against money out, the weakest week, what is left', () => {
+  const c = F.engine(base()).cash, w = c.cases.cautious; assert.equal(c.start, null);
+  near(w.end, w.in - w.out); near(w.worst.v, Math.min(...w.line.map((x) => x.in - x.out))); assert.equal(w.worst.date, c.weeks[w.worst.i].from);
 });
