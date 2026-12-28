@@ -13,7 +13,7 @@ export const GUIDE_PAGES: Guide[] = [
     desc: 'How to fill in the free Malaysia Digital Arrival Card (MDAC) before you land, who is exempt, and how to avoid fake MDAC websites that charge a fee.',
     lede: 'Most foreign visitors must submit the free Malaysia Digital Arrival Card online before they land. It takes a few minutes, and the only real website ends in imi.gov.my.',
     photo: { key: 'premium-b/10-klcc-window-view', alt: 'The Petronas Twin Towers by day from a Kozi suite window', pos: '50% 24%' },
-    checked: 'October 2026',
+    checked: 'December 2026',
     html: `<h2>What the MDAC is</h2>
 <p>The Malaysia Digital Arrival Card (MDAC) is an online form from the Immigration Department of Malaysia. It replaces the paper arrival card. Most foreign visitors submit it before arriving by air, land or sea.</p>
 <div class="g-note"><b>The MDAC is free.</b> The official form is at <a href="https://imigresen-online.imi.gov.my/mdac/main" rel="noopener">imigresen-online.imi.gov.my/mdac/main</a>. Any site that asks you to pay is not the Immigration Department.</div>
@@ -33,13 +33,15 @@ export const GUIDE_PAGES: Guide[] = [
 <h2>Who doesn't need an MDAC</h2>
 <p>Singapore citizens are exempt, as reported in 2023. Other exemptions, such as for diplomatic passport holders and Malaysian permanent residents, differ between sources. If you're not sure, check the official portal before you travel.</p>
 <h2>Visas are a separate question</h2>
-<p>The MDAC is not a visa. Visa-free stays depend on your nationality. For example, Indian and Chinese citizens can visit visa-free for 30 days for tourism until 31 December 2026. Check your own country on the Immigration Department's website.</p>`,
+<p>The MDAC is not a visa. Visa-free stays depend on your nationality. Two rules worth knowing: the visa exemption for Indian citizens ends on 31 December 2026, so from 1 January 2027 they need an approved visa before they arrive. Chinese citizens can stay up to 30 days per visit without a visa, under an agreement in force since July 2025. Check your own country on the Immigration Department's website.</p>`,
     sources: [
       { name: 'Immigration Department of Malaysia: MDAC portal', url: 'https://imigresen-online.imi.gov.my/mdac/main' },
       { name: 'Bernama: Immigration Department warns of fake MDAC website', url: 'https://www.bernama.com/en/news.php?id=2379295' },
       { name: 'Malay Mail: Singaporeans not required to fill in the digital arrival card (2023)', url: 'https://www.malaymail.com/news/malaysia/2023/12/06/report-singaporeans-travelling-to-malaysia-not-required-to-fill-in-digital-arrival-card-says-saifuddin-nasution/106060' },
       { name: 'Wego: MDAC guide', url: 'https://blog.wego.com/mdac/' },
-      { name: 'EY: Malaysia extends visa exemption for India and China nationals', url: 'https://www.ey.com/en_gl/technical/tax-alerts/malaysia-extends-visa-exemption-period-for-india-and-china-nationals' },
+      { name: 'Immigration Department of Malaysia: MyVISA portal', url: 'https://malaysiavisa.imi.gov.my/' },
+      { name: 'Envoy Global: Malaysia ends visa exemption for Indian nationals from January 2027', url: 'https://www.envoyglobal.com/news-alert/malaysia-ends-visa-exemption-for-indian-nationals-effective-january-2027/' },
+      { name: 'The Star: Malaysia-China mutual visa-free travel (July 2025)', url: 'https://www.thestar.com.my/news/nation/2025/07/16/malaysia-china-mutual-visa-free-travel-begins-tomorrow' },
     ],
   },
   {
@@ -340,6 +342,59 @@ export const GUIDE_PAGES: Guide[] = [
       { name: 'SAYS: public holidays and long weekends in 2027', url: 'https://says.com/my/lifestyle/here-are-all-the-public-holidays-and-long-weekends-in-2027' },
       { name: 'The Star: what to do at Thean Hou Temple during Chinese New Year', url: 'https://www.thestar.com.my/lifestyle/travel/2020/01/23/what-to-do-at-thean-hou-temple-in-kl-during-chinese-new-year' },
       { name: 'The Star: painting the town red with CNY decorations (2023)', url: 'https://www.thestar.com.my/news/nation/2023/01/05/painting-the-town-red-with-cny-decorations' },
+    ],
+  },
+  {
+    slug: 'ramadan-kuala-lumpur-2027', tag: 'Ramadan',
+    title: 'Ramadan 2027 in Kuala Lumpur: dates, bazaars and tips for visitors',
+    h1: 'Ramadan <em>in KL.</em>',
+    desc: 'Ramadan 2027 is expected to start on Monday 8 February in Malaysia. When to go to the Ramadan bazaars in Kampung Baru and near Jalan TAR, how to get there from KLCC, what stays open and how to be a good guest.',
+    lede: 'Ramadan is a lovely time to eat in Kuala Lumpur. Every afternoon, streets fill with food stalls, and at sunset the whole city sits down together. In 2027 it is expected to start on Monday 8 February.',
+    photo: { key: 'superior/10-city-night-view', alt: 'Kuala Lumpur city lights at night from a Kozi suite' },
+    checked: 'December 2026',
+    html: `<h2>The 2027 dates</h2>
+<p>Ramadan 2027 is expected to begin on <b>Monday 8 February</b> and last 29 or 30 days, with Hari Raya Aidilfitri following around 10 March. The exact dates depend on the sighting of the moon and are announced officially shortly before, so they can move by a day.</p>
+<p>This year Ramadan starts right after the first days of <a href="/guides/chinese-new-year-kuala-lumpur-2027/">Chinese New Year</a> (6 and 7 February), so you may see red lanterns and Ramadan stalls in the same week. Nuzul Al-Quran, around 24 February, is a public holiday in Kuala Lumpur.</p>
+<h2>What happens each day</h2>
+<p>During Ramadan, Muslims fast from dawn to sunset, without food or water. The fast is broken at sunset, called <b>buka puasa</b> or iftar, at about 7.30 pm in Kuala Lumpur. The hour before is the busiest of the day for food stalls, roads and Grab rides.</p>
+<h2>The Ramadan bazaars</h2>
+<p>A Ramadan bazaar, or <b>bazar Ramadan</b>, is a street of food stalls that opens every afternoon of the month. People buy food to take home for sunset, and everyone is welcome. Kuala Lumpur had around 40 of them in 2026. Two are easy to reach from KLCC:</p>
+<ul>
+<li><b>Kampung Baru (Jalan Raja Alang):</b> one of the best-known, in the old Malay quarter close to the Twin Towers. In 2026 the street was closed to cars for it from 3 pm to 8 pm daily. Take the LRT one stop from KLCC to Kampung Baru station and walk.</li>
+<li><b>Jalan Tuanku Abdul Rahman (Jalan TAR) and Masjid India:</b> food plus festive shopping. As Hari Raya gets closer, stalls sell clothes, scarves and cookies late into the night. Masjid Jamek LRT station is close by.</li>
+</ul>
+<div class="g-note"><b>Go between about 4.30 and 6 pm.</b> Most stalls are ready by then, and the crowd peaks just before sunset. Kuala Lumpur City Hall (DBKL) sets the places and hours each year, so check the 2027 list nearer the time.</div>
+<h2>What to try</h2>
+<ul>
+<li><b>Bubur lambuk:</b> a savoury, spiced rice porridge linked with Ramadan. Some mosques give it out free.</li>
+<li><b>Murtabak:</b> stuffed, pan-fried flatbread with egg, onion and minced meat.</li>
+<li><b>Ayam percik:</b> grilled chicken in a spiced coconut sauce.</li>
+<li><b>Ikan bakar:</b> grilled fish, often stingray, with sambal.</li>
+<li><b>Kuih:</b> small, colourful sweets, many made with coconut and palm sugar.</li>
+</ul>
+<p>Bring small notes, buy a little from several stalls, and take it back to eat. Our guide to <a href="/guides/halal-food-near-klcc/">halal food near KLCC</a> covers the rest of the year.</p>
+<h2>What stays open</h2>
+<p>Malls, attractions, trains and most hotels run through Ramadan. Many Muslim-owned restaurants and stalls close in the day and open towards sunset. Other restaurants, food courts and hotel restaurants generally serve as usual. Mosques that take visitors may shorten their visiting hours, so check first.</p>
+<h2>Being a good guest</h2>
+<ul>
+<li>You are not expected to fast. It is polite not to eat, drink or smoke in the street in front of people who are fasting, so eat in a restaurant or in your suite.</li>
+<li>Dress a little more modestly than usual around mosques and bazaars.</li>
+<li>At a restaurant near sunset, book ahead. Popular buffets fill up, and tables turn all at once.</li>
+<li>Allow extra time for Grab between about 5 and 7.30 pm.</li>
+<li>Wish people <b>"Selamat berpuasa"</b> (happy fasting) during the month, and <b>"Selamat Hari Raya"</b> once it ends.</li>
+</ul>
+<h2>If you stay for Hari Raya</h2>
+<p>Many people leave Kuala Lumpur for their hometowns, so the city is quieter for a few days, while highways, trains and flights are busy just before and after. Some shops and restaurants close on the first two days. Book travel early.</p>
+<h2>A kitchen helps</h2>
+<p>Every Kozi suite has a full kitchen and a dining table, which makes it easy to bring a bazaar dinner home, or to prepare <b>sahur</b>, the meal before dawn, if you are fasting on your trip.</p>`,
+    sources: [
+      { name: 'Wego: Ramadan 2027 in Malaysia, dates and bazaars', url: 'https://blog.wego.com/ramadan-in-malaysia/' },
+      { name: 'Office Holidays: Hari Raya Aidilfitri in Kuala Lumpur, 2027', url: 'https://www.officeholidays.com/holidays/malaysia/kuala-lumpur/hari-raya-puasa' },
+      { name: 'Time and Date: Nuzul Al-Quran in Malaysia', url: 'https://timeanddate.com/holidays/malaysia/nuzul-al-quran' },
+      { name: 'DBKL: Jalan Raja Alang closure for the 2026 Ramadan bazaar', url: 'https://klccc.dbkl.gov.my/untuk-makluman-semua-acara-pada-minggu-ini-2/' },
+      { name: 'The Star: Ramadan and Aidilfitri bazaar lots in Kuala Lumpur (November 2025)', url: 'https://www.thestar.com.my/metro/metro-news/2025/11/30/up-to-3500-lots-available-for-next-year039s-ramadan-and-aidilfitri-bazaars' },
+      { name: 'Bernama: festive shopping at the Jalan TAR bazaar (March 2026)', url: 'https://bernama.com/en/general/news.php?id=2534483' },
+      { name: 'Wonderful Malaysia: visiting Malaysia during Ramadan', url: 'https://www.wonderfulmalaysia.com/tips/visit-malaysia-during-ramadan-read-our-tips.htm' },
     ],
   },
 ];

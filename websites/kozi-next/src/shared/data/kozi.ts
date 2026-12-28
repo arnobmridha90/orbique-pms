@@ -157,4 +157,5 @@ export const GUIDES = [
   { slug: 'rainy-day-kuala-lumpur', tag: 'Rainy day', title: 'A rainy day in KL', line: 'When the storms come, and what to do near KLCC while they pass.', photo: 'boutique/06-tv-klcc-view' },
   { slug: 'thaipusam-batu-caves-2027', tag: 'Festival', title: 'Thaipusam 2027 at Batu Caves', line: 'The date, how to get there and what to expect on the day.', photo: 'premium-a/10-kl-tower-view-night' },
   { slug: 'chinese-new-year-kuala-lumpur-2027', tag: 'Festival', title: 'Chinese New Year 2027 in KL', line: 'The dates, the lanterns and what stays open.', photo: 'premium-a/10-kl-tower-view-night' },
+  { slug: 'ramadan-kuala-lumpur-2027', tag: 'Ramadan', title: 'Ramadan 2027 in KL', line: 'The dates, the food bazaars and how to be a good guest.', photo: 'superior/10-city-night-view' },
 ];
