@@ -1,7 +1,7 @@
 # Business health reports
 
-The fifteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
-owed to you and what you owe, payout matching, budget, unit profit, lease renewals, repeat guests, demand ahead, booking sites, market position, what-if model, and improve or add
+The sixteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+owed to you and what you owe, payout matching, budget, unit profit, lease renewals, repeat guests, cost alerts, demand ahead, booking sites, market position, what-if model, and improve or add
 units. The older reports sit below in the folded "Other reports".
 
 | Part | File |
@@ -83,3 +83,12 @@ Prices older than 30 days are not used.
 ## Advice
 Actions are ranked by money. Once a month the advice is saved (`settings.advice`, last six months) and the next month's
 report says what was done, got better or is still open.
+
+## Cost alerts (`alerts()` in the engine, report `alerts`)
+Compares the month under review and this month with the average of up to three earlier months that have recorded costs (two at
+least). Costs that follow the nights are scaled up when more nights were sold. Also: the same type, unit and amount within seven
+days (a standing price used on more than three dates only counts on one and the same day), a single cost more than twice the
+middle amount of its kind, a dearer sold night, rent above the lease, and rent or bills from the unit files that are not recorded
+two days after the payment day (the 7th when none is set). Limits and the bell are in `settings.costAlerts` ({pct, min, bell});
+alerts put away are in `settings.costSeen` and dropped after 400 days. The bell shows them only to people with `reports.finance`,
+about twelve seconds after opening, because the finance records and unit files are read late on purpose.
