@@ -1,6 +1,7 @@
 /* Finance records for the business health reports: deposits paid, other money owed to the business, money it owes, loans,
    guest deposits held, the owner's money in and out and bank balances, plus one 'settings' record (targets, when each
-   booking site pays, how far each site has paid, last month's advice). Shown and edited in Reports
+   booking site pays, how far each site has paid, last month's advice), and the payouts booking sites sent ('payout':
+   app/pages/payouts.js). Shown and edited in Reports
    (app/pages/healthreports.js); the rules are in api/_lib/shared/finhealth.cjs; notes in docs/notes/business-health.md.
 
    Who: people with "See business health reports" (O.can('reports.finance')): account owners, and anyone an owner switches
@@ -74,6 +75,17 @@
     if (!x.createdAt) { x.createdAt = D.NOW; x.createdBy = O.state.viewer; } x.updatedBy = O.state.viewer;
     return serial(function () { return put(id, x); });
   };
+  /* several new records in one go (payouts read from a statement): all or none */
+  FI.addMany = function (list) {
+    var v = O.state.viewer, rows = list.map(function (x) { x = clone(x); x.id = O.uid('FI'); x.createdAt = D.NOW; x.createdBy = x.updatedBy = v; return x; });
+    return serial(function () {
+      check(); if (!FI.canEdit()) throw fail(FI.allowed() ? 'This workspace is paused, so nothing can be changed right now.' : 'Your access does not include the finance records.');
+      if (!live()) { rows.forEach(function (x) { S.rows[x.id] = { data: x, at: D.NOW }; }); O.store.set('finItems', S.rows); O.emit('finitems'); return rows; }
+      var key = S.org; return sb().from('finance_items').insert(rows.map(function (x) { return { org_id: key, id: x.id, data: x }; })).select('id, data, updated_at').then(function (r) {
+        if (r.error) throw r.error; if (S.org !== key) return rows; (r.data || []).forEach(function (x) { S.rows[x.id] = { data: Object.assign({}, x.data, { id: x.id }), at: x.updated_at }; }); O.emit('finitems'); return rows;
+      });
+    });
+  };
   FI.remove = function (id) {
     return serial(function () {
       check(); if (!FI.canEdit()) throw fail('Your access does not include the finance records.');
@@ -96,6 +108,7 @@
     held: { name: 'Guest deposit you hold', add: 'Add a guest deposit', what: 'Which stay or guest?', party: 'Guest', date: 'Received on', due: 'Give back on', help: 'Guest deposits are not income: you owe them back until the stay is over.' },
     ownerin: { name: 'Money you put in', add: 'Add money you put in', what: 'Note', party: 'From', date: 'Date', help: 'Your own or a partner’s money put into the business. It is not income.' },
     ownerout: { name: 'Money you took out', add: 'Add money you took out', what: 'Note', party: 'To', date: 'Date', help: 'Money taken out for yourself or a partner. It is not a cost.' },
+    payout: { name: 'Payout', add: 'Add a payout' }, /* its form: app/pages/payouts.js */
     balance: { name: 'Bank balance', add: 'Add the bank balance', date: 'Balance on', help: 'What the business account shows today. The cash forecast starts from the newest one.' }
   };
   function money(n) { return fmt.money(n, { dp: Math.round(n) === n ? 0 : 2 }); }
@@ -166,6 +179,10 @@
       { id: 'FI-D7', kind: 'ownerin', title: 'Start-up money', party: 'Owner', amount: 80000, date: a(-125) },
       { id: 'settings', paidUpto: { airbnb: a(-6), booking: a(-20) } }
     ];
+    /* payouts for some finished stays: Airbnb one by one, Booking.com several at once and a little short */
+    var done = function (c) { return D.bookings.filter(function (b) { return b.channel === c && b.status === 'checked_out' && b.checkOut <= a(-8) && b.checkOut >= a(-60) && +b.accommodation > 0; }).sort(function (x, y) { return x.checkOut < y.checkOut ? 1 : -1; }); }, net = function (b) { return (+b.accommodation || 0) + (+b.cleaningFee || 0) - (+b.platformFee || 0); }, two = function (v) { return Math.round(v * 100) / 100; };
+    done('airbnb').slice(0, 6).forEach(function (b, i) { out.push({ id: 'FI-PA' + i, kind: 'payout', site: 'airbnb', date: d.add(b.checkIn, 3), amount: two(net(b)), stays: [{ id: b.id, amount: null }] }); });
+    var few = done('booking').slice(0, 4); if (few.length) out.push({ id: 'FI-PB', kind: 'payout', site: 'booking', date: a(-3), amount: two(few.reduce(function (t, b) { return t + net(b); }, 0) * 0.965), stays: few.map(function (b) { return { id: b.id, amount: null }; }) });
     out.forEach(function (x) { if (x.kind) x.createdAt = D.NOW; }); return out;
   }
   FI.seedDemo = function () {

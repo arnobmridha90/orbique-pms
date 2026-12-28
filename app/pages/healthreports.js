@@ -1,4 +1,4 @@
-/* The business health reports: the ten reports at the top of Reports, for people with "See business health reports"
+/* The business health reports: the twelve reports at the top of Reports, for people with "See business health reports"
    (reports.finance; account owners always). The figures and the analyst's sentences come from O.finhealth
    (api/_lib/shared/finhealth.cjs); this file collects the records for it, draws the screens and makes the downloads.
    Each report is built once as {kpis, blocks}; the screen, the CSV and the PDF all read that, so they show the same numbers.
@@ -16,6 +16,7 @@
     { id: 'profit', name: 'Profit', icon: 'statistics', desc: 'From what guests paid to what is left', period: true },
     { id: 'cash', name: 'Cash forecast', icon: 'card', desc: 'The next 13 weeks in three cases' },
     { id: 'owed', name: 'Owed to you and what you owe', icon: 'invoices', desc: 'Receivables, payables, deposits, loans and site payouts' },
+    { id: 'payouts', name: 'Payout matching', icon: 'check', desc: 'What each booking site really paid, matched with its stays' },
     { id: 'units', name: 'Unit profit', icon: 'properties', desc: 'What each unit leaves after its own costs', period: true },
     { id: 'demand', name: 'Demand ahead', icon: 'calendar', desc: 'The next 90 nights: sold, open and how fast they sell' },
     { id: 'sites', name: 'Booking sites', icon: 'channels', desc: 'What a night leaves on each site, and how much you depend on it', period: true },
@@ -84,8 +85,8 @@
 .hr-other{display:flex;align-items:center;gap:10px;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:13px 16px;font:inherit;color:inherit;text-align:left;margin-top:14px;} .hr-other h2{font-size:15px;font-weight:800;} .hr-other .sub{font-size:12px;color:var(--muted);} .hr-other svg{width:18px;height:18px;transition:transform .15s;} .hr-other[aria-expanded=true] svg{transform:rotate(90deg);}
 .hr-add{display:flex;gap:8px;flex-wrap:wrap;} .hr .chart text{font-family:var(--font-body);}
 .hr-gr{grid-template-columns:minmax(280px,340px) minmax(0,1fr);} .hr-gr .lb,.hr-more summary{font-size:11.5px;font-weight:700;color:var(--muted);margin:14px 0 4px;} .hr-gr .lb:first-child{margin-top:0;} .hr-more summary{cursor:pointer;padding:6px 0;} .hr-gr .hr-grid{grid-template-columns:minmax(0,1fr);} .hr-gr .kpis{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));}
-.hr .table th,.hr .table td{padding-left:9px;padding-right:9px;} .hr-tile:last-child{grid-column:1/-1;}
-@media (max-width:1100px){.hr-tile:last-child{grid-column:auto;}}
+.hr .table th,.hr .table td{padding-left:9px;padding-right:9px;} .hr-tile:last-child{grid-column:span 2;}
+@media (max-width:1100px){.hr-tile:last-child{grid-column:1/-1;}}
 .hr-af label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;padding:5px 0;} .hr-af small{display:block;color:var(--muted);font-size:11px;} .hr-af .input,.hr-af .select{width:104px;flex:none;text-align:right;} .hr-verd .pill{font-size:13px;padding:5px 12px;}
 @media (max-width:1100px){.hr-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}.hr-view .cols{grid-template-columns:minmax(0,1fr);}.hr-grid,.hr-wi{grid-template-columns:minmax(0,1fr);}}
 @media (max-width:640px){.hr-tiles{grid-template-columns:minmax(0,1fr);}.hr-tile .s{min-height:0;}.hr-hero{grid-template-columns:minmax(0,1fr);justify-items:center;padding:16px;}.hr-hero .tx{width:100%;}.hr-act{grid-template-columns:24px minmax(0,1fr);}.hr-act .r{grid-column:2;text-align:left;}.hr-act .r small{display:inline;margin-left:5px;}.hr-hb{grid-template-columns:minmax(70px,96px) minmax(0,1fr) auto;}.hr .btn,.hr .select{min-height:40px;}.hr-bar .ttl{order:3;flex-basis:100%;}}
@@ -125,7 +126,7 @@
     var UF = O.unitFile, files = {}, read = !!(UF && UF.allowed()); if (read) units.forEach(function (p) { var f = UF.get(p.id); if (f) files[p.id] = f; });
     var X = { today: D.TODAY, filesRead: read, files: files, items: FI.list().filter(function (i) { return !O.multiCur() || !i.cur || i.cur === O.viewCur(); }), settings: FI.settings(),
       units: units.map(function (p) { return { id: p.id, key: unitKey(p), building: p.buildingId || null, name: p.name, short: p.unitNo || p.short || p.name, from: p.createdAt ? String(p.createdAt).slice(0, 10) : null, to: p.archived ? d.add(String(p.archivedAt || D.TODAY).slice(0, 10), -1) : null }; }),
-      bookings: D.bookings.filter(function (b) { return ids[b.propertyId] || (!b.propertyId && O.inCur(b)); }).map(function (b) { return { id: b.id, unit: b.propertyId, site: b.channel, in: b.checkIn, out: b.checkOut, nights: +b.nights || d.diff(b.checkIn, b.checkOut), gross: (+b.accommodation || 0) + (+b.cleaningFee || 0), fee: +b.platformFee || 0, tax: +b.tourismTax || 0, total: +b.total || 0, created: b.createdAt, live: M.live(b), kept: M.kept(b), paid: !!b.paidAt, guest: (b.guest && b.guest.name) || '' }; }),
+      bookings: D.bookings.filter(function (b) { return ids[b.propertyId] || (!b.propertyId && O.inCur(b)); }).map(function (b) { return { id: b.id, unit: b.propertyId, site: b.channel, in: b.checkIn, out: b.checkOut, nights: +b.nights || d.diff(b.checkIn, b.checkOut), gross: (+b.accommodation || 0) + (+b.cleaningFee || 0), fee: +b.platformFee || 0, feeEst: !!b.feeEstimated, tax: +b.tourismTax || 0, total: +b.total || 0, created: b.createdAt, live: M.live(b), kept: M.kept(b), paid: !!b.paidAt, guest: (b.guest && b.guest.name) || '' }; }),
       blocks: D.blocks.map(function (b) { return { unit: b.propertyId, start: b.start, end: b.end }; }),
       expenses: D.expenses.filter(function (e) { return e.date && e.claimStatus !== 'rejected' && O.inCur(e); }).map(function (e) { return { id: e.id, date: e.date.slice(0, 10), unit: e.propertyId || null, type: e.type || 'Others', cls: e.costClass || 'opex', kind: M.costKind(e), amount: +e.amount || 0, claim: e.claimStatus === 'pending' || e.claimStatus === 'approved', bill: e.source === 'unitfile' && e.type !== 'Rent' }; }),
       reviews: D.reviews.filter(function (r) { return ids[r.propertyId]; }).map(function (r) { return { date: r.date, stars: +r.stars }; }), market: marketDays(units.filter(function (p) { return !p.archived; })) };
@@ -160,7 +161,7 @@
   }
   function periodText(p) { return p.from === p.to ? monthLabel(p.from) : monthLabel(p.from) + ' – ' + monthLabel(p.to); }
 
-  /* ------------------------------------------------------------------ the ten reports: figures, charts and tables */
+  /* ------------------------------------------------------------------ the reports: figures, charts and tables */
   var B = {};
   function chart(title, sub, spec, wide) { return { kind: 'chart', title: title, sub: sub, spec: spec, wide: wide }; }
   function table(title, sub, cols, rows, foot, o) { return Object.assign({ kind: 'table', title: title, sub: sub, cols: cols, rows: rows, foot: foot, wide: true }, o || {}); }
@@ -216,9 +217,19 @@
     var cols = [{ l: 'What', f: 'x' }, { l: 'Kind', f: 'x' }, { l: 'Unit', f: 'uu' }, { l: 'Amount', f: 'm' }, { l: 'Due', f: 'd' }, { l: 'Days late', f: 'n' }];
     return { kpis: [ { l: 'Owed to you', v: o.receivable, f: 'm', hl: true, sub: 'without deposits' }, { l: 'Deposits out', v: o.depositsTotal, f: 'm', sub: T('{n} deposits', { n: { n: o.deposits.length } }) }, { l: 'Past due', v: o.overdue, f: 'm', sub: 'of what you are owed' }, { l: 'You owe', v: o.outTotal, f: 'm', sub: o.loanTotal ? T('{x} of it loans', { x: { m: o.loanTotal } }) : null }, { l: 'Difference', v: o.netPosition, f: 'm', sub: 'owed to you less what you owe' } ],
       blocks: [ chart('How late it is', 'Deposits are not in this chart', { type: 'bars', yf: 'm', labels: A.map(function (a) { return a[2]; }), titles: A.map(function (a) { return a[1]; }), series: [{ name: 'Owed to you', tone: 'brand', values: A.map(function (a) { return o.age[a[0]]; }) }, { name: 'You owe', tone: 'prev1', values: A.map(function (a) { return o.ageOut[a[0]]; }) }] }, true),
-        { kind: 'payouts', wide: true, title: 'Booking-site payouts', sub: 'Say up to which check-out each site has paid you; the rest is worked out', list: o.siteList },
+        { kind: 'payouts', wide: true, title: 'Booking-site payouts', sub: 'Matched payouts count by themselves. For the rest, say up to which check-out each site has paid you', list: o.siteList },
         table('Owed to you', 'Deposits come back when the lease or contract ends', cols, inn.map(function (x) { return x.r; }), ['Total', '', '', o.inTotal, '', ''], { gos: inn.map(function (x) { return x.go; }) }),
         table('What you owe', 'Loans show what is left to repay', cols, out.map(function (x) { return x.r; }), ['Total', '', '', o.outTotal, '', ''], { gos: out.map(function (x) { return x.go; }), empty: 'Nothing is recorded as owed.' }) ], add: ['deposit', 'receivable', 'payable', 'loan', 'held'], sitePay: true };
+  };
+  var PAY = { match: 'As expected', less: 'Less than expected', more: 'More than expected', none: 'No stay yet' };
+  B.payouts = function (E) {
+    var p = E.payouts, o = E.owed, s = p.sites;
+    return { kpis: [ { l: 'Arrived, last 90 days', v: p.recent, f: 'm', hl: true, sub: 'payouts written down' }, { l: 'Stays matched', v: p.matched, f: 'n', sub: T('{n} still to match', { n: { n: p.open.length } }) }, { l: 'Against the bookings', v: p.matched ? p.diff : null, f: 'm', sub: 'received less expected' }, { l: 'Past the payout date', v: o.late, f: 'm', sub: 'not matched yet' }, { l: 'On the way', v: o.soon, f: 'm', sub: o.unconfirmed ? T('{x} not confirmed', { x: { m: o.unconfirmed } }) : null } ],
+      blocks: (s.length ? [ chart('Expected against received', 'Only stays that are matched with a payout', { type: 'bars', yf: 'm', labels: s.map(function (r) { return U.platName(r.site); }), series: [{ name: 'Expected', tone: 'prev1', values: s.map(function (r) { return r.expected; }) }, { name: 'Received', tone: 'brand', values: s.map(function (r) { return r.paid; }) }] }, true),
+        table('What each site really kept', 'The real fee comes from the money that arrived', [{ l: 'Site', f: 's' }, { l: 'Stays', f: 'n' }, { l: 'Guests paid', f: 'm' }, { l: 'Expected', f: 'm' }, { l: 'Received', f: 'm' }, { l: 'Difference', f: 'm' }, { l: 'Fee in Orbique', f: 'p' }, { l: 'Real fee', f: 'p' }, { l: 'Days to pay', f: 'n' }], s.map(function (r) { return [r.site, r.stays, r.gross, r.expected, r.paid, r.diff, r.fee, r.realFee, r.day]; }), ['Total', p.matched, sumOf(s, function (r) { return r.gross; }), sumOf(s, function (r) { return r.expected; }), sumOf(s, function (r) { return r.paid; }), p.diff, null, null, null]) ] : [])
+        .concat([ table('Payouts that arrived', 'Newest first', [{ l: 'Date', f: 'd' }, { l: 'Site', f: 's' }, { l: 'Amount', f: 'm' }, { l: 'Stays', f: 'n' }, { l: 'Expected', f: 'm' }, { l: 'Difference', f: 'm' }, { l: 'Result', f: 'x' }], p.list.map(function (r) { return [r.date, r.site, r.amount, r.stays, r.expected, r.diff, PAY[r.state]]; }), null, { max: 10, gos: p.list.map(function (r) { return 'payout:' + r.id; }), empty: 'No payouts yet. Paste a bank statement or a site’s payout file, or add one by hand.' }),
+          table('Stays without a payout', 'Stays that have started; the newest check-out first', [{ l: 'Guest', f: 't' }, { l: 'Site', f: 's' }, { l: 'Unit', f: 'uu' }, { l: 'Check-in', f: 'd' }, { l: 'Check-out', f: 'd' }, { l: 'Usual payout', f: 'd' }, { l: 'Expected', f: 'm' }], p.open.slice(0, 100).map(function (r) { return [r.guest || r.id, r.site, r.unit, r.in, r.out, r.due, r.amount]; }), ['Total', '', '', '', '', '', sumOf(p.open.slice(0, 100), function (r) { return r.amount; })], { max: 10, gos: p.open.slice(0, 100).map(function (r) { return 'stay:' + r.id; }), empty: 'Every stay that has started is matched.' }) ]),
+      notes: p.open.length > 100 ? [T('The list shows the newest 100 of {n} stays.', { n: { n: p.open.length } })] : null, add: ['payout'], read: true, sitePay: true };
   };
   B.units = function (E, p) {
     var u = E.units(p.from, p.to), t = u.total, best = u.rows[0], lose = u.rows.filter(function (r) { return r.costKnown && r.left < 0; });
@@ -322,14 +333,14 @@
   function tableHTML(b) {
     if (!b.rows.length) return U.empty(b.empty || 'Nothing to show for this range.');
     return '<div class="table-wrap"><table class="table fit' + (b.cmp ? ' hr-cmp' : '') + '"><thead><tr>' + b.cols.map(function (c) { return '<th class="' + (isNum(c.f) || c.f === 'v' ? 'num' : '') + '">' + esc(c.l) + '</th>'; }).join('') + (b.gos ? '<th></th>' : '') + '</tr></thead><tbody>' +
-      b.rows.map(function (r, i) { return '<tr' + (b.bold && b.bold.indexOf(i) >= 0 ? ' class="b"' : '') + '>' + r.map(function (v, j) { return '<td class="' + (isNum(b.cols[j].f) || b.cols[j].f === 'v' ? 'num' : '') + '">' + cell(v, b.cols[j]) + '</td>'; }).join('') + (b.gos ? '<td class="right">' + (b.gos[i] ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-go="' + esc(b.gos[i]) + '">Open</button>' : '') + '</td>' : '') + '</tr>'; }).join('') + '</tbody>' +
-      (b.foot ? '<tfoot><tr>' + b.foot.map(function (v, j) { return '<td class="' + (isNum(b.cols[j].f) ? 'num' : '') + '">' + (v == null || v === '' ? '' : j === 0 ? esc(O.tr(v)) : cell(v, b.cols[j])) + '</td>'; }).join('') + (b.gos ? '<td></td>' : '') + '</tr></tfoot>' : '') + '</table></div>';
+      b.rows.map(function (r, i) { return '<tr' + (b.bold && b.bold.indexOf(i) >= 0 ? ' class="b"' : '') + (b.max && i >= b.max ? ' data-xtra style="display:none"' : '') + '>' + r.map(function (v, j) { return '<td class="' + (isNum(b.cols[j].f) || b.cols[j].f === 'v' ? 'num' : '') + '">' + cell(v, b.cols[j]) + '</td>'; }).join('') + (b.gos ? '<td class="right">' + (b.gos[i] ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-go="' + esc(b.gos[i]) + '">Open</button>' : '') + '</td>' : '') + '</tr>'; }).join('') + '</tbody>' +
+      (b.foot ? '<tfoot><tr>' + b.foot.map(function (v, j) { return '<td class="' + (isNum(b.cols[j].f) ? 'num' : '') + '">' + (v == null || v === '' ? '' : j === 0 ? esc(O.tr(v)) : cell(v, b.cols[j])) + '</td>'; }).join('') + (b.gos ? '<td></td>' : '') + '</tr></tfoot>' : '') + '</table></div>' + (b.max && b.rows.length > b.max ? '<div style="padding:10px 14px"><button type="button" class="btn btn-ghost btn-sm" data-hr-all>' + esc(O.tpl('Show all {n}', { n: b.rows.length })) + '</button></div>' : '');
   }
-  var GO = { owed: 'Open the list', demand: 'See open nights', market: 'Compare prices', units: 'See the unit', sites: 'Compare sites', cash: 'See the weeks' };
+  var GO = { owed: 'Open the list', payouts: 'See the payouts', demand: 'See open nights', market: 'Compare prices', units: 'See the unit', sites: 'Compare sites', cash: 'See the weeks' };
   function actHTML(a, i, here) { return '<div class="hr-act"><span class="i">' + (i + 1) + '</span><div><b>' + esc(say(a.title)) + '</b><div class="w">' + esc(say(a.why)) + '</div>' + (a.go && a.go !== here ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-open="' + a.go + '">' + esc(GO[a.go] || 'Open') + '</button>' : '') + '</div><div class="r">' + esc(fmt.money(a.rm)) + '<small>' + (a.per === 'month' ? 'a month' : 'once') + '</small></div></div>'; }
   var PILL = { high: ['High', 'bad'], medium: ['Medium', 'warn'], low: ['Low', 'neutral'] }, BAND = { strong: ['Strong', 'ok'], steady: ['Steady', 'info'], watch: ['Needs attention', 'warn'], risk: ['At risk', 'bad'] };
   function partTone(n) { return n >= 75 ? 'var(--ok)' : n >= 40 ? 'var(--warn)' : 'var(--c-bad)'; }
-  function gapAct(g) { return !g.go ? '' : g.go.indexOf('item:') === 0 ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-add="' + g.go.slice(5) + '">Add</button>' : g.go === 'owed' ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-open="owed">Open</button>' : O.allowed(g.go) ? '<button type="button" class="btn btn-ghost btn-xs" data-go="' + g.go + '">Open</button>' : ''; }
+  function gapAct(g) { return !g.go ? '' : g.go.indexOf('item:') === 0 ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-add="' + g.go.slice(5) + '">Add</button>' : BY[g.go] ? '<button type="button" class="btn btn-ghost btn-xs" data-hr-open="' + g.go + '">Open</button>' : O.allowed(g.go) ? '<button type="button" class="btn btn-ghost btn-xs" data-go="' + g.go + '">Open</button>' : ''; }
   function blockHTML(b, id) {
     if (b.kind === 'chart') { if (b.spec.type === 'hbars') return cardOf(b, hbHTML(b.spec)); draws.push(b.spec); return cardOf(b, '<div data-hr-chart="' + (draws.length - 1) + '" style="min-height:240px"></div>' + legend(b.spec)); }
     if (b.kind === 'table') return cardOf(b, tableHTML(b), true);
@@ -374,6 +385,7 @@
       tile('profit', s.profit == null ? '–' : fmt.money(s.profit), s.margin == null ? 'Record the running costs to see the profit' : T('profit in {month}, {p} of the income', { month: mon, p: { p: s.margin } }), spark(l6.map(function (x) { return [x.recorded ? x.adj : 0]; }), 1)),
       tile('cash', fmt.money(c.cases.cautious.low.v), c.start == null ? 'lowest point in 13 weeks, counted from zero: add the bank balance' : T('lowest point in 13 weeks if nothing more sells, week to {date}', { date: { d: c.cases.cautious.low.date } }), spark(c.cases.expected.line.map(function (x) { return x.close; }))),
       tile('owed', fmt.money(o.inTotal), T('owed to you with deposits; you owe {x}', { x: { m: o.outTotal } }), spark([[o.staysTotal], [o.late + o.soon], [o.otherTotal], [o.depositsTotal], [-o.outTotal]], 1)),
+      tile('payouts', fmt.money(E.payouts.recent), E.payouts.list.length ? T('arrived in the last 90 days; {n} stays still to match', { n: { n: E.payouts.open.length } }) : 'no payouts written down yet; read a statement to start', spark(E.payouts.sites.map(function (r) { return [r.paid]; }), 1)),
       tile('units', u.rows[0] ? uname(u.rows[0].unit) : '–', u.rows[0] ? T('leaves the most in {month}: {x}', { month: mon, x: { m: u.rows[0].left } }) : 'No stays yet', spark(u.rows.slice(0, 16).map(function (r) { return [r.left]; }), 1)),
       tile('demand', pct(q.n30.occ), T('of the next 30 nights sold; {n} open', { n: { n: q.n30.open } }), spark(q.weeks.map(function (x) { return [x.nights, x.open]; }), 1)),
       tile('sites', si.top ? U.platName(si.top.site) : '–', si.top ? T('brings {p} of the income in {month}', { p: { p: si.top.share }, month: mon }) : 'No stays yet', spark(si.rows.filter(function (r) { return r.net > 0; }).map(function (r) { return [r.net]; }), 1)),
@@ -391,7 +403,7 @@
     if (w) return '<div class="hr">' + head + '</div></div>' + wait(w);
     var x = build(id), E = engine();
     head += '<select class="select" data-hr-switch aria-label="Switch to another report">' + TOP.map(function (t) { return '<option value="' + t.id + '"' + (t.id === id ? ' selected' : '') + '>' + esc(O.tr(t.name)) + '</option>'; }).join('') + '</select>' + (r.period ? periodSelect(id) : '') + O.curSwitchHTML() + dl(id) + '</div>';
-    var bar = (x.kase ? U.seg(FH.CASES.map(function (c) { return [c, O.tr(CASE[c][0])]; }), st.kase, 'data-hr-case') : '') + (FI.canEdit() ? (x.add || []).map(function (k) { return '<button type="button" class="btn btn-ghost btn-sm" data-hr-add="' + k + '">' + O.icon('plus') + esc(FI.KINDS[k].add) + '</button>'; }).join('') + (x.sitePay ? '<button type="button" class="btn btn-ghost btn-sm" data-hr-sitepay>Payment dates</button>' : '') : '');
+    var bar = (x.kase ? U.seg(FH.CASES.map(function (c) { return [c, O.tr(CASE[c][0])]; }), st.kase, 'data-hr-case') : '') + (FI.canEdit() ? (x.add || []).map(function (k) { return '<button type="button" class="btn btn-ghost btn-sm" data-hr-add="' + k + '">' + O.icon('plus') + esc(FI.KINDS[k].add) + '</button>'; }).join('') + (x.read ? '<button type="button" class="btn btn-primary btn-sm" data-hr-read>' + O.icon('upload') + 'Read a statement</button>' : '') + (x.sitePay ? '<button type="button" class="btn btn-ghost btn-sm" data-hr-sitepay>Payment dates</button>' : '') : '');
     var est = E.gaps.filter(function (g) { return g.id === 'files'; })[0];
     return '<div class="hr">' + head + (id === 'health' ? '<section class="card hr-hero">' + ringHTML(E.score(period().to)) + '<div class="tx">' + heroText(x, E.score(period().to)) + '</div></section>' : x.view && !x.growth ? viewHTML(x.view, id) : '') + (est ? '<div class="note warn">' + esc(say(est.text)) + '</div>' : '') + (bar ? '<div class="hr-add">' + bar + '</div>' : '') + (x.growth ? '' : kpisHTML(x.kpis)) +
       (x.growth ? growthHTML(x, E) : x.whatif ? '<div class="hr-wi"><div class="card"><div class="card-head"><div class="hd"><h3>Move the sliders</h3><div class="sub">Everything updates as you move</div></div><button type="button" class="btn btn-ghost btn-xs" data-hr-reset>Reset</button></div><div class="card-body">' + SL.map(function (s) { return '<div class="hr-sl"><div class="t"><label for="wi-' + s[0] + '">' + esc(s[1]) + '</label><span data-wv="' + s[0] + '"></span></div><input type="range" id="wi-' + s[0] + '" data-wi="' + s[0] + '" min="' + s[2] + '" max="' + s[3] + '" step="1" value="' + (+st.wi[s[0]] || 0) + '"></div>'; }).join('') + '</div></div><div class="hr" data-wi-out></div></div>' : '<div class="hr-grid">' + x.blocks.map(function (b) { return blockHTML(b, id); }).join('') + '</div>') +
@@ -439,7 +451,9 @@
   HR.click = function (e) {
     var q = function (s) { return e.target.closest('[' + s + ']'); }, t;
     if ((t = q('data-hr-open'))) { api.open(t.getAttribute('data-hr-open')); return true; }
-    if ((t = q('data-hr-add'))) { if (FI.canEdit()) FI.edit(t.getAttribute('data-hr-add')); return true; }
+    if ((t = q('data-hr-add'))) { if (FI.canEdit()) { var kd = t.getAttribute('data-hr-add'); if (kd === 'payout') O.payouts.edit(); else FI.edit(kd); } return true; }
+    if ((t = q('data-hr-all'))) { O.$$('[data-xtra]', t.closest('.card')).forEach(function (x) { x.style.display = ''; }); t.parentNode.remove(); return true; }
+    if (q('data-hr-read')) { O.payouts.read(); return true; }
     if ((t = q('data-hr-go'))) { go(t.getAttribute('data-hr-go')); return true; }
     if ((t = q('data-hr-case'))) { st.kase = t.getAttribute('data-hr-case'); api.again(); return true; }
     if (q('data-hr-gaps')) { gapsModal(); return true; } if (q('data-hr-targets')) { targetsModal(); return true; } if (q('data-hr-sitepay')) { sitePayModal(); return true; }
@@ -452,6 +466,7 @@
   function go(x) {
     var i = x.indexOf(':'), k = x.slice(0, i), id = x.slice(i + 1);
     if (k === 'item') { var it = FI.list().filter(function (y) { return y.id === id; })[0]; if (it) FI.edit(it.kind, it); }
+    else if (k === 'payout') { var po = FI.list().filter(function (y) { return y.id === id; })[0]; if (po) O.payouts.edit(po); }
     else if (k === 'stay') { O.go('bookings', { bookingId: id }); }
     else if (k === 'file') O.go('properties', { propertyId: id }); else if (k === 'go') O.go(id); else if (k === 'site') siteModal(id);
   }
@@ -460,7 +475,7 @@
     var s = engine().owed.sites[site]; if (!s) return; var S = FI.settings(), un = S.unpaid || {}, l = s.list.slice().sort(function (a, b) { return a.out < b.out ? 1 : -1; });
     U.modal({ title: O.tpl('{site} payouts', { site: U.platName(site) }), size: 'wide', body: '<div class="note" style="margin-bottom:10px">Tick a stay the site has still not paid, even though it is before the date you confirmed.</div>' + (l.length ? '<div class="table-wrap"><table class="table"><thead><tr><th>Stay</th><th>Usual payout</th><th class="num">Amount</th><th>Not paid</th></tr></thead><tbody>' + l.map(function (x) { return '<tr><td>' + esc(x.guest || x.id) + '<div class="small muted">' + d.fmtRange(x.in, x.out) + '</div></td><td>' + d.fmt(x.due) + '</td><td class="num">' + fmt.money(x.amount) + '</td><td><input type="checkbox" data-bk="' + esc(x.id) + '"' + (un[x.id] ? ' checked' : '') + ' aria-label="Not paid"></td></tr>'; }).join('') + '</tbody></table></div>' : U.empty('No stays waiting for a payout.')) + '<div style="margin-top:10px"><label class="small">Add a stay that is before the date: booking number <input class="input" data-extra style="width:190px"></label></div>',
       actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: function (close, el) {
-        var ex = O.$('[data-extra]', el).value.trim(), hit = ex ? D.bookings.filter(function (b) { return b.id === ex || b.otaRef === ex || b.ref === ex; })[0] : null; if (ex && !hit) { U.toast('No booking has that number', 'bad'); return false; }
+        var ex = O.$('[data-extra]', el).value.trim(), hit = ex ? D.bookings.filter(function (b) { return b.id === ex || String(b.reservationCode || '').toUpperCase() === ex.toUpperCase(); })[0] : null; if (ex && !hit) { U.toast('No booking has that number', 'bad'); return false; }
         var on = {}; O.$$('[data-bk]', el).forEach(function (c) { on[c.dataset.bk] = c.checked; }); if (hit) on[hit.id] = true;
         save(function (x) { x.unpaid = x.unpaid || {}; Object.keys(on).forEach(function (k) { if (on[k]) x.unpaid[k] = true; else delete x.unpaid[k]; }); });
       } }] });

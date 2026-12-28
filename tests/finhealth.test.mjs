@@ -194,3 +194,14 @@ test('a payment day moves the monthly payments in the forecast to that date', ()
   const X = base({ settings: { payDay: 7 } }); const E = F.engine(X); /* today 28 Feb: 7 March is in the second week */
   near(E.cash.weeks[1].rent, 1900); near(E.cash.weeks[0].rent, 0);
 });
+
+test('matched payouts: shared by what was expected, short ones stay owed, accepted ones do not', () => {
+  const X = base(), [a, t, j] = X.bookings; X.settings = { paidUpto: { airbnb: '2027-01-01', trip: '2027-01-01' } };
+  X.items = [{ id: 'p1', kind: 'payout', site: 'airbnb', date: '2027-02-12', amount: 3038, stays: [{ id: a.id }, { id: j.id }] }, { id: 'p2', kind: 'payout', site: 'trip', date: '2027-02-24', amount: 500, stays: [{ id: t.id, amount: 500 }] }, { id: 'p3', kind: 'payout', site: 'agoda', date: '2027-02-20', amount: 70, stays: [] }];
+  let E = F.engine(X), p = E.payouts; /* airbnb expected 2500 + 600 = 3100: 62 less, 2% */
+  assert.equal(p.list.find((x) => x.id === 'p1').state, 'less'); near(p.list.find((x) => x.id === 'p1').diff, -62); near(p.spare, 70); near(p.recent, 3608);
+  assert.deepEqual(p.open.map((x) => x.id), [t.id]); near(p.open[0].amount, 300); /* 800 - 500 */ near(E.owed.sites.trip.late + E.owed.sites.trip.soon, 300);
+  assert.equal(E.owed.sites.airbnb.late, 0); const s = p.sites.find((x) => x.site === 'airbnb'); assert.equal(s.stays, 2); near(s.realFee, 1 - 3038 / 3600); near(s.fee, 500 / 3600);
+  X.items[1].ok = true; E = F.engine(X); assert.equal(E.payouts.open.length, 0); assert.ok(E.actions.some((x) => x.id === 'short:trip'));
+  assert.ok(E.view('payouts').what.length);
+});
