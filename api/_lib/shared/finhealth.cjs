@@ -474,6 +474,32 @@ function engine(X) {
     return { ms: ms, total: total, band: total == null ? null : total >= 75 ? 'strong' : total >= 50 ? 'steady' : total >= 25 ? 'watch' : 'risk', parts: parts, weight: w, margin: costs ? margin : null, profit: costs ? profit : null, be: be, month: m };
   }
 
+  /* ---------------- budget: one record per month (kind 'budget': month, nights, income, costs by type, capex) ---------------- */
+  var budgets = {}; items.forEach(function (it) { if (it.kind === 'budget' && isDate(it.month)) budgets[monthStart(it.month)] = it; });
+  function daysOf(ms) { return diff(ms, monthEnd(ms)) + 1; }
+  /* a first budget from the records: recent occupancy and take-home, the fixed costs, and other costs as in the last months */
+  function budgetStart(ms) {
+    var p = pl(ms, monthEnd(ms)), n = Math.max(p.nights, Math.round(active.length * daysOf(ms) * recent.occ)), c = {}, k = last3.length;
+    recur.forEach(function (x) { if (x.kind === 'rent' && ((x.end && x.end < ms) || (x.start && x.start > monthEnd(ms)))) return; var t = x.kind === 'bill' && x.src === 'file' ? 'Utilities' : x.type; c[t] = (c[t] || 0) + x.amount; });
+    last3.forEach(function (m) { X.expenses.forEach(function (e) { if (e.cls === 'capex' || e.kind === 'fixed' || e.date < m || e.date > monthEnd(m)) return; c[e.type] = (c[e.type] || 0) + e.amount / k; }); });
+    Object.keys(c).forEach(function (t) { c[t] = Math.round(c[t]); });
+    return { month: ms, nights: n, income: Math.round(n * (recent.perNight || 0)), costs: c, capex: 0 };
+  }
+  function budget(ms) {
+    var b = budgets[ms] || null, me = monthEnd(ms), p = pl(ms, me), x = missing(ms), act = {}, t, o = { ms: ms, plan: b, state: ms === thisMonth ? 'now' : ms < thisMonth ? 'past' : 'future', nights: p.nights, income: p.net, capex: p.capex, recorded: p.costs > 0, lines: [] };
+    for (t in p.byType) act[t] = p.byType[t]; if (x.rent) act.Rent = (act.Rent || 0) + x.rent; if (x.bills) act.Utilities = (act.Utilities || 0) + x.bills;
+    o.cost = p.opex + x.total; o.profit = o.income - o.cost; o.passed = o.state === 'past' ? 1 : o.state === 'now' ? +today.slice(8, 10) / daysOf(ms) : 0;
+    /* where the month should end: nights already sold, open nights at the recent occupancy, fixed costs still to come */
+    var left = o.state === 'past' ? 0 : open(o.state === 'now' ? today : ms, me), sell = left * recent.occ; o.open = left;
+    o.endIncome = o.income + sell * (recent.perNight || 0); o.endCost = o.state === 'past' ? o.cost : Math.max(o.cost, run.fixed + run.varPerNight * (o.nights + sell)); o.end = o.endIncome - o.endCost;
+    if (!b) return o;
+    var pc = b.costs || {}; o.planCost = sum(Object.keys(pc), function (k) { return num(pc[k]); }); o.planIncome = num(b.income); o.planNights = num(b.nights); o.planProfit = o.planIncome - o.planCost; o.planCapex = num(b.capex);
+    Object.keys(pc).concat(Object.keys(act).filter(function (k) { return pc[k] == null; })).forEach(function (k) { var a = act[k] || 0, q = num(pc[k]); if (!a && !q) return; o.lines.push({ type: k, plan: q, actual: a, diff: a - q, over: a - q > Math.max(20, q * 0.05), planned: pc[k] != null }); });
+    o.lines.sort(function (y, z) { return z.plan - y.plan || z.actual - y.actual; }); o.overs = o.lines.filter(function (l) { return l.over; }).sort(function (y, z) { return z.diff - y.diff; });
+    o.short = o.planIncome - o.income; o.need = o.short > 0 && recent.perNight ? Math.ceil(o.short / recent.perNight) : 0;
+    return o;
+  }
+
   /* ---------------- what to do next, largest effect first ---------------- */
   var KV = { netNight: recent.perNight, occ: recent.occ, openNext30: demand.n30.open, unpaidStays: owed.staysTotal, siteLate: owed.late, marketLow: market.low, marketHigh: market.high };
   var actions = (function () {
@@ -482,6 +508,7 @@ function engine(X) {
     if (owed.staysTotal > 0) a('stays', 'Collect {x} from {n} direct stays that show as unpaid', { x: { m: owed.staysTotal }, n: { n: owed.stays.length } }, 'The guests have already checked in. If the money did arrive, mark the stays as paid so the reports are right.', {}, owed.staysTotal, 'once', 'owed', 'unpaidStays', 'down');
     if (owed.late > 0) a('late', 'Ask the booking sites for {x} of late payouts', { x: { m: owed.late } }, 'These stays are past their usual payout date and are not covered by the dates you confirmed.', {}, owed.late, 'once', 'payouts', 'siteLate', 'down');
     payouts.sites.forEach(function (r) { if (r.diff < -Math.max(20, r.expected * 0.02)) a('short:' + r.site, 'Find out why {site} paid {x} less than expected', { site: { s: r.site }, x: { m: -r.diff } }, r.est ? 'It kept {p} of what guests paid, against {q} in Orbique. For {n} of these stays Orbique only estimated the fee, so check the fee first.' : 'It kept {p} of what guests paid, against {q} in Orbique. Check the statement for extra charges.', { p: { p: r.realFee, dp: 1 }, q: { p: r.fee, dp: 1 }, n: { n: r.est } }, -r.diff, 'once', 'payouts'); });
+    [thisMonth].concat(focus !== thisMonth ? [focus] : []).forEach(function (m) { if (!budgets[m]) return; budget(m).overs.slice(0, 2).forEach(function (l) { a('over:' + m + ':' + l.type, l.planned ? '{type}: {x} over the budget of {month}' : '{type}: {x} spent in {month} that was not in the budget', { type: { w: l.type }, x: { m: l.diff }, month: { mo: m } }, 'The budget was {a} and {b} is recorded. Find out whether it comes back every month.', { a: { m: l.plan }, b: { m: l.actual } }, l.diff, 'once', 'budget'); }); });
     if (demand.n30.open > 0 && each > 0) { var q = Math.max(1, Math.round(demand.n30.open / 4)); a('fill', 'Sell {n} more of the {m} open nights in the next 30 days', { n: { n: q }, m: { n: demand.n30.open } }, '{n} nights at {x} each after site fees and per-night costs. One night in four is an assumption, not a forecast.', { n: { n: q }, x: { m: each } }, q * each, 'month', 'demand', 'openNext30', 'down'); }
     if (market.state === 'live' && market.low >= 3) a('raise', 'Raise {n} open nights that sit well below the competitors', { n: { n: market.low } }, 'They are more than 10% under the competitors’ middle price. Going to 5% under it adds {x} if they all sell, {h} if half do.', { x: { m: market.gapRM }, h: { m: market.gapRM / 2 } }, market.gapRM / 2, 'once', 'market', 'marketLow', 'down');
     if (market.state === 'live' && market.high >= 3 && each > 0) a('lower', 'Check {n} open nights priced well above the competitors', { n: { n: market.high } }, 'They are more than 10% over the competitors’ middle price. Selling a quarter of them at {y} after fees brings {x}.', { y: { m: each * 0.9 }, x: { m: market.high / 4 * each * 0.9 } }, market.high / 4 * each * 0.9, 'once', 'market', 'marketHigh', 'down');
@@ -591,6 +618,18 @@ function engine(X) {
       if (owed.tax > 0) v.why.push(T('{x} of tourism tax was charged to guests in {month}. If it is not paid to Customs yet, set it aside.', { x: { m: owed.tax }, month: { mo: owed.taxMonth } }));
       v.means.push(owed.receivable >= owed.outTotal ? T('What you can collect covers what you owe.') : T('What you owe is {x} more than you can collect.', { x: { m: owed.outTotal - owed.receivable } }));
       acts(function (a) { return /^(stays|late|dep)/.test(a.id); }); v.sure = sure(['payouts', 'deposits', 'files']);
+    } else if (id === 'budget') {
+      p = budget(to); var mv = { mo: to };
+      if (!p.plan) { v.what.push(T('There is no budget for {month} yet.', { month: mv })); v.means.push(T('Start from your own records: Orbique fills in the usual nights, income and costs, and you change what you want.')); }
+      else {
+        if (p.state === 'past' && !p.recorded) { v.what.push(T(p.income >= p.planIncome ? 'Income was {x} above the plan.' : 'Income was {x} below the plan.', { x: { m: Math.abs(p.income - p.planIncome) } })); v.why.push(T('No running costs are recorded for {month}, so its profit is not known.', { month: mv })); }
+        else if (p.state === 'past') v.what.push(T(p.profit >= p.planProfit ? '{month} made {x}, {y} more than planned.' : '{month} made {x}, {y} less than planned.', { month: mv, x: { m: p.profit }, y: { m: Math.abs(p.profit - p.planProfit) } }));
+        else v.what.push(T('{x} of the {y} planned income for {month} is already booked.', { x: { m: p.income }, y: { m: p.planIncome }, month: mv }), T(p.end >= p.planProfit ? 'At the recent pace the month ends at a profit of about {x}, {y} above the plan.' : 'At the recent pace the month ends at a profit of about {x}, {y} below the plan.', { x: { m: p.end }, y: { m: Math.abs(p.end - p.planProfit) } }));
+        if (p.state === 'past') { if (p.recorded) v.why.push(T(p.income >= p.planIncome ? 'Income was {x} above the plan.' : 'Income was {x} below the plan.', { x: { m: Math.abs(p.income - p.planIncome) } }), T(p.cost <= p.planCost ? 'Costs were {x} under the budget.' : 'Costs were {x} over the budget.', { x: { m: Math.abs(p.cost - p.planCost) } })); }
+        else if (p.need) v.why.push(T(p.need <= p.open ? 'Reaching the planned income takes about {n} more nights; {m} are still open.' : 'Reaching the planned income takes about {n} more nights, but only {m} are still open.', { n: { n: p.need }, m: { n: p.open } })); else v.why.push(T('The nights already booked reach the planned income.'));
+        if (p.overs.length) v.means.push(T('Most over budget: {type}, by {x}.', { type: { w: p.overs[0].type }, x: { m: p.overs[0].diff } })); else if (p.recorded) v.means.push(T('No cost is over its budget.')); if (!p.recorded && p.state !== 'past') v.means.push(T('No costs are recorded for {month} yet.', { month: mv }));
+      }
+      acts(function (a) { return /^(over:|fill)/.test(a.id); }); v.sure = sure(['costs', 'missing', 'rent']);
     } else if (id === 'payouts') {
       var wait = owed.late + owed.soon + owed.unconfirmed;
       if (payouts.list.length) v.what.push(T('{n} stays are matched with money that arrived, {x} in the last 90 days.', { n: { n: payouts.matched }, x: { m: payouts.recent } })); else v.what.push(T('No payouts are written down yet, so nobody can say which stays the sites have paid.'));
@@ -719,7 +758,7 @@ function engine(X) {
   }
 
   return { today: today, thisMonth: thisMonth, first: first, focus: focus, months: months, units: units, unit: U, active: active, keys: keys, targets: targets, run: run, recur: recur, recent: recent, pl: pl, month: month, range: range, missing: missing, breakEven: breakEven, avail: avail,
-    owed: owed, payouts: payouts, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
+    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
 }
 
 module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };

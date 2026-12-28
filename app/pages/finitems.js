@@ -1,7 +1,7 @@
 /* Finance records for the business health reports: deposits paid, other money owed to the business, money it owes, loans,
    guest deposits held, the owner's money in and out and bank balances, plus one 'settings' record (targets, when each
    booking site pays, how far each site has paid, last month's advice), and the payouts booking sites sent ('payout':
-   app/pages/payouts.js). Shown and edited in Reports
+   app/pages/payouts.js) and one budget per month ('budget': app/pages/monthbudget.js). Shown and edited in Reports
    (app/pages/healthreports.js); the rules are in api/_lib/shared/finhealth.cjs; notes in docs/notes/business-health.md.
 
    Who: people with "See business health reports" (O.can('reports.finance')): account owners, and anyone an owner switches
