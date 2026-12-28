@@ -1276,7 +1276,7 @@
 
   /* for unit requests (app/pages/unitreq.js) and the booking drawer (core.js): who a new task goes to, the photo
      compressor, the task detail and the new-task form (preset: {propertyId, bookingId, assigneeIds}) */
-  O.taskHelpers = { suggestFor: suggestFor, compressPhoto: compressPhoto, detail: detail, newTask: newTask };
+  O.taskHelpers = { suggestFor: suggestFor, compressPhoto: compressPhoto, detail: detail, newTask: newTask, assignable: assignable, missingRequired: missingRequired, dismiss: dismiss };
 
   /* ===================================================================
      PAGE

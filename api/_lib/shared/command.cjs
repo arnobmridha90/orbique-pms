@@ -19,14 +19,17 @@
  *
  * risky: the owner taps Confirm first (cancellations, date changes that move money, prices over more than 7 nights or
  * more than 30% away from today's price, cuts of the open nights, stopping sales). Everything else is applied straight away and can be undone.
+ * Tasks, requests, expenses, payments, stock, percentage price changes and numbers are in command-more.cjs.
  * Guest messages are never part of a plan: the owner sends those by hand.
  */
 'use strict';
 
-const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'];
+/* tasks, requests, expenses, payments, stock, numbers: the second half of the steps, in its own file */
+const MORE = (typeof window !== 'undefined' && window.O && window.O.command_more) ? window.O.command_more : require('./command-more.cjs');
+
+const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'].concat(MORE.ACTIONS);
 const MAX_BOOKING_NIGHTS = 60;   /* one direct booking, as in the New booking form; longer stays are split (split: 'monthly') */
 const MAX_SPLIT_NIGHTS = 366;
-const SOURCES = ['direct', 'website'];
 const MAX_STEPS = 20;
 const MAX_NIGHTS = 366;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,7 +37,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n || 200) : '');
-const iso = (v) => (typeof v === 'string' && ISO.test(v.trim()) && !isNaN(Date.parse(v.trim() + 'T00:00:00Z')) ? v.trim() : '');
+const iso = (v) => { const d = typeof v === 'string' ? v.trim() : '', t = ISO.test(d) ? Date.parse(d + 'T00:00:00Z') : NaN; return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === d ? d : ''; }; /* a real day: not 31 February */
 function toUTC(d) { const p = d.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
 function addDays(d, n) { return new Date(toUTC(d) + n * 864e5).toISOString().slice(0, 10); }
 function diff(a, b) { return Math.round((toUTC(b) - toUTC(a)) / 864e5); }
@@ -60,18 +63,19 @@ function normalize(raw) {
   if (num(raw.percent) !== null) s.percent = Math.round(num(raw.percent) * 100) / 100;
   if (num(raw.total) !== null) s.total = Math.round(num(raw.total) * 100) / 100;
   const cc = str(raw.country, 2).toUpperCase(); if (/^[A-Z]{2}$/.test(cc)) s.country = cc;
-  if (SOURCES.indexOf(raw.source) >= 0) s.source = raw.source;
+  const srcId = str(raw.source, 20); if (/^[a-z]+$/.test(srcId)) s.source = srcId; /* direct, website or a booking site's id */
   if (raw.split === 'monthly') s.split = 'monthly';
   if (isObj(raw.part) && Number.isInteger(raw.part.n) && Number.isInteger(raw.part.of) && raw.part.n >= 1 && raw.part.n <= raw.part.of && raw.part.of <= 24) s.part = { n: raw.part.n, of: raw.part.of, group: str(raw.part.group, 40) };
   if (num(raw.guests) !== null) s.guests = Math.round(num(raw.guests));
   if (num(raw.min_stay) !== null) s.min_stay = Math.round(num(raw.min_stay));
-  if (typeof raw.stop_sell === 'boolean') s.stop_sell = raw.stop_sell;
+  if (num(raw.max_stay) !== null) s.max_stay = Math.round(num(raw.max_stay)); /* 0 = no maximum */
+  ['stop_sell', 'closed_to_arrival', 'closed_to_departure'].forEach((k) => { if (typeof raw[k] === 'boolean') s[k] = raw[k]; });
   const gn = str(raw.guest_name, 120); if (gn) s.guest_name = gn;
   const ph = str(raw.phone, 40); if (ph) s.phone = ph;
   const em = str(raw.email, 120); if (em) s.email = em;
   if (typeof raw.note === 'string') s.note = raw.note.trim().slice(0, 1000);
   ['arrival_time', 'departure_time'].forEach((k) => { const v = str(raw[k], 5); if (TIME.test(v)) s[k] = v; });
-  return s;
+  return MORE.normalize(raw, s);
 }
 
 /* ---------- lookups ---------- */
@@ -132,11 +136,15 @@ function expand(steps) {
   return out.slice(0, MAX_STEPS);
 }
 
+/* what command-more.cjs uses from here */
+const HELP = { fmt, fmtRange, fmtRangeY, money, DOW, addDays, diff, nightsIn, unitLabel, findUnit, findType, findBooking };
+
 /* ---------- one step ---------- */
 function check(step, w) {
   const r = { ok: true, problems: [], warn: [], risky: false, text: '', step: step };
   const no = (m) => { r.ok = false; r.problems.push(m); };
   if (!step || ACTIONS.indexOf(step.action) < 0) { no('Orbique cannot do this step.'); return r; }
+  if (MORE.ACTIONS.indexOf(step.action) >= 0) return MORE.check(step, w, r, HELP);
   const today = w.today;
   const bookingFor = (key, label) => {
     const b = findBooking(w, key);
@@ -248,18 +256,30 @@ function check(step, w) {
       const email = step.email !== undefined ? step.email : (g.email || '');
       const phone = step.phone !== undefined ? step.phone : (g.phone || '');
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) no('The email address does not look right.');
+      const src_ = step.source || 'direct', site = src_ !== 'direct' && src_ !== 'website' ? (w.channels && w.channels[src_]) || null : null;
+      if (src_ !== 'direct' && src_ !== 'website' && !site) no('The booking site ' + src_ + ' was not found.');
+      let fee = null;
+      if (site) { /* copied by hand from a booking site: what the guest paid there, its commission included */
+        if (step.total === undefined) no('Say the total the guest paid on ' + site.name + '.');
+        else {
+          fee = step.fee !== undefined ? step.fee : Math.round(step.total * (site.feePct || 0) * 100) / 100;
+          if (fee < 0 || fee > step.total) no('The commission should be between 0 and what the guest paid.');
+          else r.warn.push('Commission ' + money(fee) + (step.fee === undefined ? ' (estimated at ' + Math.round((site.feePct || 0) * 100) + '%)' : '') + ', so you get ' + money(step.total - fee) + '.');
+        }
+        r.warn.push('If ' + site.name + ' is connected to Orbique, its bookings arrive by themselves: add one by hand only when it did not.');
+      }
       const hasTotal = step.total !== undefined, hasPrice = step.price !== undefined;
       if (hasTotal && hasPrice) no('Give the nightly price or the total, not both.');
       else if (hasTotal ? !(step.total > 0) : !(step.price > 0)) no('Say the price: a nightly price, or the total the guest pays for this booking.');
       const money_ = hasTotal ? money(step.total) + ' in total (' + money(Math.round(step.total / nights * 100) / 100) + ' a night)' : hasPrice ? money(step.price) + ' a night (' + money(step.price * nights) + ' before cleaning and tax)' : '';
       const part = step.part ? ' – part ' + step.part.n + ' of ' + step.part.of : '';
-      r.text = 'New ' + (step.source === 'website' ? 'website' : 'direct') + ' booking' + part + ': ' + (name || 'guest') + ', ' + (u ? unitLabel(u) : (t ? 'any ' + t.name : '')) + ', ' + fmtRange(ci, addDays(co, -1)) + ' (check-out ' + fmt(co) + ', ' + nights + (nights === 1 ? ' night' : ' nights') + '), ' + guests + (guests === 1 ? ' guest' : ' guests') + (money_ ? ', ' + money_ : '');
+      r.text = 'New ' + (site ? site.name : src_ === 'website' ? 'website' : 'direct') + ' booking' + part + ': ' + (name || 'guest') + ', ' + (u ? unitLabel(u) : (t ? 'any ' + t.name : '')) + ', ' + fmtRange(ci, addDays(co, -1)) + ' (check-out ' + fmt(co) + ', ' + nights + (nights === 1 ? ' night' : ' nights') + '), ' + guests + (guests === 1 ? ' guest' : ' guests') + (money_ ? ', ' + money_ : '');
       if (hasPrice && step.price > 0 && (step.price < 50 || step.price > 5000)) r.warn.push('Check the amount: ' + money(step.price) + ' a night.');
       if (step.part && nights < 28) r.warn.push('This part is ' + nights + ' nights, shorter than a month, at the same amount.');
       if (!phone && !email) r.warn.push('No phone or email: add one so the invoice can be sent.');
       if (src) r.warn.push('Guest details copied from ' + gname(src) + "'s booking " + fmtRange(src.checkIn, src.checkOut) + '.');
       if (r.ok && u) w.bookings.push({ id: '_new' + w.bookings.length, guest: { name: name }, propertyId: u.id, unitTypeId: u.unitTypeId, checkIn: ci, checkOut: co, status: 'confirmed', channel: 'direct' });
-      r.resolved = { unitId: step.unit && u ? u.id : null, typeId: !step.unit && t ? t.id : null, name: name, phone: phone, email: email, country: step.country || g.country || '', guests: guests, nights: nights };
+      r.resolved = { unitId: step.unit && u ? u.id : null, typeId: !step.unit && t ? t.id : null, name: name, phone: phone, email: email, country: step.country || g.country || '', guests: guests, nights: nights, fee: fee };
       break;
     }
     case 'set_price': case 'reset_price': case 'set_restrictions': {
@@ -295,7 +315,10 @@ function check(step, w) {
         const bits = [];
         if (step.min_stay !== undefined) { if (step.min_stay < 1 || step.min_stay > 30) no('Minimum stay must be 1 to 30 nights.'); else bits.push('minimum stay ' + step.min_stay + (step.min_stay === 1 ? ' night' : ' nights')); }
         if (step.stop_sell !== undefined) { bits.push(step.stop_sell ? 'stop selling (closed on every site)' : 'open for sale again'); if (step.stop_sell) r.risky = true; }
-        if (!bits.length) no('Say what to change: minimum stay, or open / close for sale.');
+        if (step.max_stay !== undefined) { if (step.max_stay < 0 || step.max_stay > 365 || (step.max_stay && step.min_stay > step.max_stay)) no('Maximum stay must be 0 (no maximum) to 365 nights, and not below the minimum stay.'); else bits.push(step.max_stay ? 'maximum stay ' + step.max_stay + (step.max_stay === 1 ? ' night' : ' nights') : 'no maximum stay'); }
+        if (step.closed_to_arrival !== undefined) bits.push(step.closed_to_arrival ? 'no check-in on these days' : 'check-in allowed again');
+        if (step.closed_to_departure !== undefined) bits.push(step.closed_to_departure ? 'no check-out on these days' : 'check-out allowed again');
+        if (!bits.length) no('Say what to change: minimum or maximum stay, check-in or check-out days, or open / close for sale.');
         r.text = t.name + ': ' + bits.join(', ') + ' for ' + when;
       }
       break;
@@ -374,12 +397,12 @@ function checkPlan(steps, w0) {
   const w = Object.assign({}, w0, {
     bookings: (w0.bookings || []).map((b) => Object.assign({}, b)),
     blocks: (w0.blocks || []).map((b) => Object.assign({}, b))
-  });
+  }, MORE.copy(w0));
   const list = expand(steps).slice(0, MAX_STEPS);
   const out = list.map((s) => check(s, w));
   const problems = [];
   out.forEach((r) => r.problems.forEach((p) => problems.push(p)));
-  return { ok: out.length > 0 && problems.length === 0, steps: out, risky: out.some((r) => r.risky), problems: problems };
+  return { ok: out.length > 0 && problems.length === 0, steps: out, risky: out.some((r) => r.risky), readOnly: out.length > 0 && out.every((r) => MORE.READ_ONLY.indexOf(r.step.action) >= 0), problems: problems };
 }
 
-module.exports = { ACTIONS, MAX_STEPS, MAX_BOOKING_NIGHTS, normalize, expand, monthlyParts, check, checkPlan, findUnit, findType, findBooking, nightsIn, otaLocked, addDays };
+module.exports = { ACTIONS, READ_ONLY: MORE.READ_ONLY, MAX_STEPS, MAX_BOOKING_NIGHTS, normalize, expand, monthlyParts, check, checkPlan, findUnit, findType, findBooking, nightsIn, otaLocked, addDays };
