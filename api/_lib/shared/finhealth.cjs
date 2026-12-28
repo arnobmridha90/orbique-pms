@@ -406,6 +406,28 @@ function engine(X) {
     return o;
   }
 
+  /* ---------------- leases: renew, ask for less or leave ----------------
+     A month = the last (at most three) finished months with costs, per night the unit was there. carry = the highest rent the
+     unit can pay with its share of the company costs before it loses money. The ask is never more than 15% off. */
+  function shift(s, n) { var m = addMonths(s, n), e = monthEnd(m), q = m.slice(0, 8) + s.slice(8, 10); return q > e ? e : q; }
+  var leaseMemo = null;
+  function leases() {
+    if (leaseMemo) return leaseMemo; var mon = 365 / 12, live = active, u = last3.length ? units(last3[0], last3[last3.length - 1]) : null, share = u && live.length ? Math.max(0, u.general) / last3.length / live.length : 0;
+    var rows = live.map(function (k) {
+      var L = leaseOf(k), r = u && u.rows.filter(function (x) { return x.unit === k; })[0], o = { unit: k, file: U[k].ids.filter(function (id) { return L && files[id] && files[id].lease === L; })[0] || null, rent: L ? num(L.rent) : null, start: L && isDate(L.start) ? L.start : null, end: L && isDate(L.end) ? L.end : null, noticeKnown: !!(L && num(L.noticeMonths)), notice: L ? num(L.noticeMonths) || 2 : null, deposit: L ? num(L.deposit) + num(L.utilityDeposit) : 0, share: share, state: 'none', advice: 'unknown', income: null, other: null, left: null, carry: null, ask: null };
+      if (L) { if (!o.end) o.state = 'open'; else { o.days = diff(today, o.end); o.decide = shift(o.end, -o.notice); o.state = o.end < today ? 'ended' : diff(today, o.decide) <= 30 ? 'now' : diff(today, o.decide) <= 120 ? 'soon' : 'later'; } }
+      var n = r && r.avail ? r.avail / mon : 0; if (n < 0.9) return o;
+      o.months = n; o.income = r.net / n; o.other = r.other / n; o.occ = r.occ; o.carry = o.income - o.other - share; o.bare = !(o.other > 0); if (!L) return o;
+      o.left = o.carry - o.rent; o.rentShare = o.income > 0 ? o.rent / o.income : null; var guide = o.income * targets.rentShare;
+      if (o.left >= 0 && o.rent <= guide) o.advice = 'keep';
+      else if (o.carry < o.rent * 0.85) o.advice = 'leave';
+      else { o.advice = 'lower'; o.ask = Math.floor(Math.max(Math.min(guide, o.carry), o.rent * 0.85) / 10) * 10; o.save = o.rent - o.ask; }
+      return o;
+    }).sort(function (a, b) { var x = a.end || '9999', y = b.end || '9999'; return x < y ? -1 : x > y ? 1 : 0; });
+    var L2 = rows.filter(function (r) { return r.rent != null; }), next = L2.filter(function (r) { return r.decide && r.end >= today; }).sort(function (a, b) { return a.decide < b.decide ? -1 : 1; })[0] || null;
+    return (leaseMemo = { rows: rows, months: last3, next: next, rent: sum(L2, function (r) { return r.rent; }), deposits: sum(L2, function (r) { return r.deposit; }), soon: L2.filter(function (r) { return r.end && r.end >= today && r.days <= 183; }), ended: L2.filter(function (r) { return r.state === 'ended'; }), save: sum(L2, function (r) { return r.save || 0; }) });
+  }
+
   /* ---------------- booking sites ---------------- */
   function sitesNow(from, to) {
     var end = monthEnd(to), p = pl(from, end), out = {};
@@ -520,8 +542,13 @@ function engine(X) {
     var s = sites(f3, focus), top = s.top;
     if (top && top.share > targets.topSite && top.nights >= 10) { var tn = Math.round(top.nights / ((diff(f3, monthEnd(focus)) + 1) / 30.44) * 0.1), save = tn * (top.fees / Math.max(1, top.nights));
       a('site:' + top.site, 'Move one in ten {site} nights to direct bookings', { site: { s: top.site } }, '{site} brings {p} of the income and takes {f} a night in fees. {n} nights a month booked direct would keep that fee.', { site: { s: top.site }, p: { p: top.share }, f: { m: top.fees / top.nights }, n: { n: tn } }, save, 'month', 'sites'); if (!(save > 0)) out.pop(); }
-    active.forEach(function (k) { var L = leaseOf(k); if (!L || !isDate(L.end) || L.end < today) return; var left = diff(today, L.end), notice = (num(L.noticeMonths) || 2) * 30 + 45; if (left > notice) return; var r = units(focus, focus).rows.filter(function (x) { return x.unit === k; })[0], good5 = num(L.rent) * 0.05;
-      a('lease:' + k, 'Decide on the lease of {unit} before {date}', { unit: { u: k }, date: { d: L.end } }, 'Rent was {x} of what it earned after fees. 5% off the rent saves {y} a month.', { x: r && r.rentShare != null ? { p: r.rentShare } : { w: 'an unknown share' }, y: { m: good5 } }, good5, 'month', 'units'); });
+    leases().rows.forEach(function (x) {
+      if (!x.end || x.end < today || x.days > x.notice * 30 + 45) return; var amt = x.advice === 'lower' ? x.save : x.advice === 'leave' ? Math.max(0, -x.left) : x.rent * 0.05, t = 'Decide on the lease of {unit} before {date}', v = { unit: { u: x.unit }, date: { d: x.decide < today ? x.end : x.decide } };
+      if (x.advice === 'lower') a('lease:' + x.unit, t, v, 'Ask for {a} instead of {b}: it can carry {c} at most.', { a: { m: x.ask }, b: { m: x.rent }, c: { m: x.carry } }, amt, 'month', 'leases');
+      else if (x.advice === 'leave' && x.carry < x.rent / 2) a('lease:' + x.unit, t, v, 'It loses {y} a month at this rent, more than a lower rent is likely to fix.', { y: { m: -x.left } }, amt, 'month', 'leases');
+      else if (x.advice === 'leave') a('lease:' + x.unit, t, v, 'It loses {y} a month at this rent. Leave, unless the rent drops to {c}.', { y: { m: -x.left }, c: { m: x.carry } }, amt, 'month', 'leases');
+      else a('lease:' + x.unit, t, v, 'Rent was {x} of what it earned after fees. 5% off the rent saves {y} a month.', { x: x.rentShare != null ? { p: x.rentShare } : { w: 'an unknown share' }, y: { m: amt } }, amt, 'month', 'leases');
+    });
     owed.deposits.forEach(function (x) { if (x.status === 'ended' || x.status === 'requested' || (x.due && x.due < today)) a('dep:' + x.id, 'Get back {x}: {what}', { x: { m: x.left }, what: x.title }, 'The date it should have come back has passed, or you already asked for it.', {}, x.left, 'once', 'owed'); });
     if (cash.start != null && cash.cases.cautious.low.v < 0) a('cash', 'Hold purchases until {date}: cash runs short in the cautious case', { date: { d: cash.cases.cautious.low.date } }, 'With only the nights already booked, the balance would reach {x} that week.', { x: { m: cash.cases.cautious.low.v } }, -cash.cases.cautious.low.v, 'once', 'cash');
     return out.sort(function (x, y) { return y.rm - x.rm; });
@@ -650,6 +677,24 @@ function engine(X) {
       v.means.push(lose.length ? T('{n} units did not cover their own costs.', { n: { n: lose.length } }) : T('Every unit with known costs covered them.'));
       if (u.general > 0) v.means.push(T('{x} of company costs still has to come out of what the units leave.', { x: { m: u.general } }));
       acts(function (a) { return /^(unit|lease|fill)/.test(a.id); }); v.sure = sure(['costs', 'missing', 'files', 'rent', 'loose']);
+    } else if (id === 'leases') {
+      var le = leases(), withL = le.rows.filter(function (r) { return r.rent != null; }), nx = le.next;
+      if (!withL.length) v.what.push(T('No lease is written in the unit files yet.'));
+      else {
+        v.what.push(nx ? T(nx.decide < today ? 'The lease of {unit} ends on {end}, and the day to give notice was {date}.' : 'The next lease to decide on is {unit}: by {date}, because it ends on {end}.', { unit: { u: nx.unit }, date: { d: nx.decide }, end: { d: nx.end } }) : T('No end date is written down for a running lease.'));
+        if (le.soon.length) v.what.push(T('Leases ending in the next six months: {n}.', { n: { n: le.soon.length } }));
+      }
+      var lv = withL.filter(function (r) { return r.advice === 'leave'; }), lw = withL.filter(function (r) { return r.advice === 'lower'; });
+      if (lv.length) v.why.push(T('Cannot carry the present rent, even at 15% less: {units}.', { units: { us: lv.map(function (r) { return r.unit; }) } }));
+      if (lw.length) v.why.push(T('Rent above your guide of {p} of the income, or above what the unit can carry: {units}.', { units: { us: lw.map(function (r) { return r.unit; }) }, p: { p: targets.rentShare } }));
+      if (withL.length && !lv.length && !lw.length && withL.some(function (r) { return r.advice === 'keep'; })) v.why.push(T('Every unit with known figures can carry its rent.'));
+      if (withL.some(function (r) { return r.bare && r.income != null; })) v.why.push(T('Only the rent is known, so the result looks too good: {units}.', { units: { us: withL.filter(function (r) { return r.bare && r.income != null; }).map(function (r) { return r.unit; }) } }));
+      if (le.months.length && le.months.length < 3) v.why.push(T('Only {n} finished months with costs are behind this. A very busy or quiet month tilts the advice.', { n: { n: le.months.length } }));
+      if (le.save > 0) v.means.push(T('Asking for the lower rents could save {x} a month, {y} a year.', { x: { m: le.save }, y: { m: le.save * 12 } }));
+      if (le.ended.length) v.means.push(T('Lease ended according to the unit file: {units}. Sign a new one or write in the new dates.', { units: { us: le.ended.map(function (r) { return r.unit; }) } }));
+      var noL = le.rows.filter(function (r) { return r.rent == null; }); if (noL.length) v.means.push(T('No lease is filed for {units}.', { units: { us: noL.map(function (r) { return r.unit; }) } }));
+      if (!v.means.length) v.means.push(T('Before you renew, get it in writing that short stays are allowed.'));
+      acts(function (a) { return /^lease/.test(a.id); }); v.sure = sure(['costs', 'missing', 'files', 'rent']);
     } else if (id === 'demand') {
       var d = demand; v.what.push(T('{p} of the next 30 nights are sold, {q} of the 30 after that.', { p: { p: d.n30.occ || 0 }, q: { p: d.n60.occ || 0 } }));
       if (d.wasOcc != null && d.wasNights) v.what.push(T('30 days ago the next 30 nights stood at {p}.', { p: { p: d.wasOcc } }));
@@ -766,7 +811,7 @@ function engine(X) {
   }
 
   return { today: today, thisMonth: thisMonth, first: first, focus: focus, months: months, units: units, unit: U, active: active, keys: keys, targets: targets, run: run, recur: recur, recent: recent, pl: pl, month: month, range: range, missing: missing, breakEven: breakEven, avail: avail,
-    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
+    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, leases: leases, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
 }
 
 module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };

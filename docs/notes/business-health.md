@@ -1,7 +1,7 @@
 # Business health reports
 
-The thirteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
-owed to you and what you owe, payout matching, budget, unit profit, demand ahead, booking sites, market position, what-if model, and improve or add
+The fourteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+owed to you and what you owe, payout matching, budget, unit profit, lease renewals, demand ahead, booking sites, market position, what-if model, and improve or add
 units. The older reports sit below in the folded "Other reports".
 
 | Part | File |
@@ -46,6 +46,12 @@ table checks the same permission. Downloads also need "Download reports".
 - Rent and bills in the unit files that nobody recorded count as spent. A line is "Over" above 5% and at least 20.
 - Month end (this month and later) = nights sold + open nights at the recent occupancy, less the larger of the costs so far and
   the usual costs.
+
+## Lease renewals (`leases`)
+- Per unit, the average of the last three finished months with costs. Can carry = income after site fees - the unit's other
+  costs - its share of the company costs. Decide by = end of the lease less the notice (two months when none is filed).
+- Renew: the rent is within the carry and the rent guide. Leave: the carry is more than 15% below the rent. Otherwise ask for
+  the smaller of guide and carry, never more than 15% off. The landlord message is only copied, never sent.
 
 ## One more unit (`addUnit`)
 - Cost per night v = cleaning per stay / average stay. Month = 365/12 x occupancy x (take-home - v) - rent - bills.

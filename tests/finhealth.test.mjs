@@ -163,7 +163,7 @@ test('what-if: no change gives the month back; a higher price moves profit by th
 
 test('every report has a view with sentences whose values are all given', () => {
   const E = F.engine(base({ items: [{ id: 'b', kind: 'balance', amount: 500, date: '2027-02-27' }] }));
-  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'demand', 'sites', 'market']) {
+  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'leases', 'demand', 'sites', 'market']) {
     const v = E.view(id); assert.ok(v.what.length, id); assert.ok(v.sure, id);
     for (const s of [...v.what, ...v.why, ...v.means, ...v.act.flatMap((a) => [a.title, a.why])]) for (const m of s.t.matchAll(/\{(\w+)\}/g)) {
       const x = s.v[m[1]]; assert.ok(x !== undefined && x !== null, id + ': ' + s.t);
@@ -220,4 +220,18 @@ test('kept offers: judged by the same guides, best first, and an incomplete one 
   const E = F.engine(X), l = E.offers(); assert.deepEqual(l.map((x) => x.id), ['o2', 'o1', 'o3', 'o4']);
   near(l[0].o.cases.expected.month, 365 / 12 * 0.5 * 100 - 900); assert.equal(l[1].o.in.ratio, E.add.start.ratio, 'an offer cannot bring its own guides');
   const two = E.addUnit({ ...g, rent: 700, units: 2 }); near(two.cash, 2 * l[0].o.cash); near(two.cases.expected.year, 2 * l[0].o.cases.expected.year);
+});
+
+test('leases: the day to decide, the rent a unit can carry and the advice, worked by hand', () => {
+  const X = base(); X.files = { a: { lease: { rent: 1000, end: '2027-05-31', noticeMonths: 2 }, bills: [] }, b: { lease: { rent: 900, end: '2027-03-15' }, bills: [] } };
+  X.expenses.push(Ex('2027-02-15', null, 'Software & subscriptions', 100)); X.settings = { targets: { rentShare: 0.35 } };
+  const E = F.engine(X), l = E.leases(), a = l.rows.find((r) => r.unit === 'A'), b = l.rows.find((r) => r.unit === 'B');
+  assert.deepEqual(l.months, ['2027-02-01']); assert.deepEqual(l.rows.map((r) => r.unit), ['B', 'A']);
+  assert.equal(a.decide, '2027-03-31', 'two months before the end, on the last day of a shorter month'); assert.equal(b.decide, '2027-01-15'); assert.equal(b.noticeKnown, false);
+  const n = 28 / (365 / 12); near(a.carry, 2500 / n - 200 / n - 50); near(a.left, a.carry - 1000); /* half of the 100 shared cost each */
+  assert.equal(a.advice, 'lower'); assert.equal(a.ask, Math.floor(Math.max(0.35 * 2500 / n, 850) / 10) * 10); near(l.save, 1000 - a.ask + (b.save || 0));
+  near(b.carry, 1300 / n - 50); assert.equal(b.advice, 'lower'); assert.equal(b.ask, 760); /* 15% off 900 is 765 */
+  assert.ok(E.actions.some((x) => x.id === 'lease:B' && x.go === 'leases'));
+  X.files.b.lease.rent = 1700; assert.equal(F.engine(X).leases().rows.find((r) => r.unit === 'B').advice, 'leave');
+  X.settings = { targets: { rentShare: 0.9 } }; X.files.b.lease.rent = 900; assert.equal(F.engine(X).leases().rows.find((r) => r.unit === 'B').advice, 'keep');
 });
