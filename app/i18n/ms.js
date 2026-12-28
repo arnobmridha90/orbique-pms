@@ -9837,5 +9837,23 @@ O.I18N.ms = {
 "The nights already booked reach the planned income.": "Malam yang sudah ditempah mencapai pendapatan dirancang.",
 "Most over budget: {type}, by {x}.": "Paling melebihi belanjawan: {type}, sebanyak {x}.",
 "No cost is over its budget.": "Tiada kos yang melebihi belanjawan.",
-"No costs are recorded for {month} yet.": "Belum ada kos direkodkan untuk {month}."
+"No costs are recorded for {month} yet.": "Belum ada kos direkodkan untuk {month}.",
+/* offers */
+"Your offers side by side": "Tawaran anda sebelah-menyebelah",
+"The best first; all judged by the same guides": "Yang terbaik dahulu; semuanya dinilai dengan panduan yang sama",
+"Expected a month": "Jangkaan sebulan",
+"Must be sold": "Mesti terjual",
+"Money to start": "Wang untuk bermula",
+"Not enough": "Tidak mencukupi",
+"Reward to risk": "Ganjaran berbanding risiko",
+"If you add more of the same": "Jika anda menambah lagi unit yang sama",
+"The same unit several times. More units may take guests from each other, which is not in these figures.": "Unit yang sama beberapa kali. Lebih banyak unit mungkin mengambil tetamu antara satu sama lain; ini tidak termasuk dalam angka ini.",
+"Showing the offer {name}": "Memaparkan tawaran {name}",
+"Keep as a new offer": "Simpan sebagai tawaran baharu",
+"Keep as an offer": "Simpan sebagai tawaran",
+"Use as my starting figures": "Guna sebagai angka permulaan saya",
+"Keep each flat you are offered, then compare them side by side.": "Simpan setiap unit yang ditawarkan kepada anda, kemudian bandingkan sebelah-menyebelah.",
+"Building, floor or agent": "Bangunan, tingkat atau ejen",
+"Give the offer a name": "Beri nama kepada tawaran ini",
+"Delete this offer?": "Padam tawaran ini?"
 };

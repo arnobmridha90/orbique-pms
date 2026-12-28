@@ -9837,5 +9837,23 @@ O.I18N.bn = {
 "The nights already booked reach the planned income.": "বুক হওয়া রাতগুলোতেই পরিকল্পিত আয় পূরণ হয়।",
 "Most over budget: {type}, by {x}.": "বাজেটের সবচেয়ে বেশি উপরে: {type}, {x} বেশি।",
 "No cost is over its budget.": "কোনো খরচ বাজেট ছাড়ায়নি।",
-"No costs are recorded for {month} yet.": "{month}-এর কোনো খরচ এখনো রেকর্ড হয়নি।"
+"No costs are recorded for {month} yet.": "{month}-এর কোনো খরচ এখনো রেকর্ড হয়নি।",
+/* offers */
+"Your offers side by side": "আপনার প্রস্তাবগুলো পাশাপাশি",
+"The best first; all judged by the same guides": "সবচেয়ে ভালোটি আগে; সবগুলো একই মাপকাঠিতে বিচার করা",
+"Expected a month": "মাসে প্রত্যাশিত",
+"Must be sold": "যতটা বিক্রি হতেই হবে",
+"Money to start": "শুরু করার টাকা",
+"Not enough": "যথেষ্ট নয়",
+"Reward to risk": "ঝুঁকির তুলনায় লাভ",
+"If you add more of the same": "একই রকম আরও ইউনিট নিলে",
+"The same unit several times. More units may take guests from each other, which is not in these figures.": "একই ইউনিট কয়েকটি। বেশি ইউনিট একে অন্যের অতিথি নিয়ে নিতে পারে, যা এই হিসাবে ধরা হয়নি।",
+"Showing the offer {name}": "{name} প্রস্তাবটি দেখানো হচ্ছে",
+"Keep as a new offer": "নতুন প্রস্তাব হিসেবে রাখুন",
+"Keep as an offer": "প্রস্তাব হিসেবে রাখুন",
+"Use as my starting figures": "আমার শুরুর হিসাব হিসেবে ব্যবহার করুন",
+"Keep each flat you are offered, then compare them side by side.": "আপনাকে দেওয়া প্রতিটি ফ্ল্যাটের প্রস্তাব রাখুন, তারপর পাশাপাশি তুলনা করুন।",
+"Building, floor or agent": "ভবন, তলা বা এজেন্ট",
+"Give the offer a name": "প্রস্তাবটির একটি নাম দিন",
+"Delete this offer?": "এই প্রস্তাবটি মুছবেন?"
 };

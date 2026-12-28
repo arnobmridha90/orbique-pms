@@ -66,6 +66,11 @@ for (const [k, v] of [['rent', '1200'], ['bills', '200'], ['clean', '50'], ['set
 await pg.selectOption('[data-af="allowed"]', 'no'); check(/Do not add/.test(await text(pg, '.hr-verd')), 'no written permission means do not add');
 await pg.selectOption('[data-af="allowed"]', 'yes'); check(!/Do not add on/.test(await text(pg, '.hr-verd')) && await pg.locator('[data-add-out] [data-hr-chart]').count() >= 1, 'the cases are drawn'); await shot(pg, 'web-growth-filled');
 await pg.click('[data-hr-asave]'); await pg.waitForFunction(() => (O.finItems.settings().addUnit || {}).rent === 1200); check(true, 'the figures for the new unit are saved');
+const keepOffer = async (name) => { await pg.click('[data-hr-onew]'); await pg.fill('#hr-oname', name); await pg.locator('.modal .btn-primary').click(); await pg.waitForFunction((n) => O.healthReports.engine().offers().some((x) => x.name === n), name); await pg.waitForSelector('.modal', { state: 'detached' }); };
+await keepOffer('Tower B'); await pg.fill('[data-af="rent"]', '3900'); await keepOffer('Tower C');
+const off = await pg.locator('.card', { hasText: 'Your offers side by side' }).innerText(); check(off.indexOf('Tower B') > 0 && off.indexOf('Tower B') < off.indexOf('Tower C'), 'two offers stand side by side, the better one first'); await shot(pg, 'web-growth-offers');
+await pg.locator('tr', { hasText: 'Tower B' }).locator('[data-hr-go]').click(); await pg.waitForFunction(() => document.querySelector('[data-af="rent"]').value === '1200'); check(true, 'opening an offer brings its figures back');
+await pg.fill('[data-af="rent"]', '1300'); await pg.click('[data-hr-osave]'); await pg.waitForFunction(() => O.healthReports.engine().offers().find((x) => x.name === 'Tower B').in.rent === 1300); check(true, 'an offer can be changed');
 /* payout matching: by hand, then from a statement */
 const wait = await pg.evaluate(() => { const E = O.healthReports.engine(), s = E.payouts.open.filter((x) => x.site === 'airbnb' && x.out < O.data.TODAY)[0]; return s && { id: s.id, amount: s.amount, out: s.out, ref: (O.data.bookings.find((b) => b.id === s.id) || {}).reservationCode || null }; });
 await pg.evaluate(() => O.go('reports', { report: 'payouts' })); await pg.waitForSelector('[data-hr-add="payout"]');
