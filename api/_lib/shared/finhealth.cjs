@@ -354,13 +354,13 @@ function engine(X) {
     owed.loans.forEach(function (x) { var pay = num(x.item.monthly), left = x.left; if (!pay) { if (x.due) put(x.due > today ? x.due : today, 'payable', left); return; } for (var m = thisMonth; m <= end && left > 0; m = addMonths(m, 1)) { var due = onDay(m, +x.item.day || 1); if (due < today || due > end) continue; var a = Math.min(pay, left); put(due, 'payable', a); left -= a; } });
     var o = { weeks: W, start: balance ? num(balance.amount) : null, at: balance ? balance.date : null, stale: !!(balance && diff(balance.date, today) > 10), cases: {} };
     CASES.forEach(function (c) {
-      var v = o.start || 0, line = [], low = null, inn = 0, out = 0;
+      var v = o.start || 0, line = [], low = null, worst = null, inn = 0, out = 0;
       W.forEach(function (w, i) {
         var a = w.booked + (c === 'cautious' ? 0 : w.owed) + (c === 'expected' ? w.salesExp : c === 'strong' ? w.salesStr : 0);
         var z = w.rent + w.bills + w.other + w.payable + w.varBooked + (c === 'expected' ? w.varExp : c === 'strong' ? w.varStr : 0);
-        v += a - z; inn += a; out += z; line.push({ in: a, out: z, close: v }); if (!low || v < low.v) low = { v: v, i: i, date: w.to };
+        v += a - z; inn += a; out += z; line.push({ in: a, out: z, close: v }); if (!low || v < low.v) low = { v: v, i: i, date: w.to }; if (!worst || a - z < worst.v) worst = { v: a - z, i: i, date: w.from };
       });
-      o.cases[c] = { line: line, low: low, end: v, in: inn, out: out };
+      o.cases[c] = { line: line, low: low, worst: worst, end: v, in: inn, out: out };
     });
     return o;
   })();
@@ -463,7 +463,7 @@ function engine(X) {
     var bare = active.filter(function (k) { return !leaseOf(k) && !(baseMonth && recorded(baseMonth, k, isRent) > 0); });
     if (bare.length && X.filesRead !== false) g('rent', 'No rent is known for {units}. Add it to the unit file, or ignore this if you own the unit.', { units: { us: bare } }, 'properties', 1);
     var loose = X.expenses.filter(function (e) { return isRent(e) && !(e.unit && keyOf[e.unit]) && e.date >= addMonths(thisMonth, -2); }); if (loose.length) g('loose', 'Rent of {x} is saved without a unit, so it cannot be counted against one.', { x: { m: sum(loose, function (e) { return e.amount; }) } }, 'expenses', 1);
-    if (!balance) g('balance', 'No bank balance is written down, so the cash forecast starts from zero.', {}, 'item:balance', 2); else if (cash.stale) g('balance', 'The bank balance is from {date}. Add today’s for a better forecast.', { date: { d: balance.date } }, 'item:balance', 1);
+    if (cash.stale) g('balance', 'The bank balance is from {date}. Add today’s for a better forecast.', { date: { d: balance.date } }, 'item:balance', 1);
     if (!owed.deposits.length) g('deposits', 'No deposits are recorded. Add the security and utility deposits you paid.', {}, 'item:deposit', 1);
     if (owed.unconfirmed > 0) g('payouts', '{x} of booking-site payouts from the last 60 days is not confirmed as received.', { x: { m: owed.unconfirmed } }, 'payouts', 1);
     if (market.state !== 'live') g('market', market.state === 'old' ? 'The competitor prices are more than 30 days old, so they are not used.' : 'No live competitor prices are connected, so your market position is not known.', {}, 'pricing', 1);
@@ -484,14 +484,15 @@ function engine(X) {
     var months3 = balance && run.fixed ? num(balance.amount) / run.fixed : null, top = st.top ? st.top.share : null, booked = cost30 ? demand.n30.nights / cost30 : null;
     function part(id, name, weight, v, lo, hi, text) { return { id: id, name: name, weight: weight, value: v, score: v == null ? null : Math.round(clamp((v - lo) / (hi - lo), 0, 1) * 100), text: text }; }
     var parts = [
-      part('profit', 'Profitability', 25, costs ? margin : null, 0, targets.margin, margin == null || !costs ? T('Needs the running costs of the month.') : T('{x} of the income after site fees is left once running costs are paid. Target {t}.', { x: { p: margin }, t: { p: targets.margin } })),
-      part('cushion', 'Break-even cushion', 20, be.cushion, 0, targets.cushion, be.cushion == null ? T('Needs the rent and other fixed costs.') : T('Costs are covered at {a} nights and {b} were sold. Target: {t} spare.', { a: { n: Math.ceil(be.need) }, b: { n: m.nights }, t: { p: targets.cushion } })),
-      part('cash', 'Cash cover', 15, months3, 0, targets.cashMonths, months3 == null ? T('Needs a bank balance and the fixed costs.') : T('The bank balance covers {x} months of fixed costs. Target {t}.', { x: { n: months3, dp: 1 }, t: { n: targets.cashMonths, dp: 0 } })),
+      part('profit', 'Profitability', balance ? 25 : 30, costs ? margin : null, 0, targets.margin, margin == null || !costs ? T('Needs the running costs of the month.') : T('{x} of the income after site fees is left once running costs are paid. Target {t}.', { x: { p: margin }, t: { p: targets.margin } })),
+      part('cushion', 'Break-even cushion', balance ? 20 : 25, be.cushion, 0, targets.cushion, be.cushion == null ? T('Needs the rent and other fixed costs.') : T('Costs are covered at {a} nights and {b} were sold. Target: {t} spare.', { a: { n: Math.ceil(be.need) }, b: { n: m.nights }, t: { p: targets.cushion } })),
+      part('cash', 'Cash cover', 15, months3, 0, targets.cashMonths, months3 == null ? T('Needs the rent and other fixed costs.') : T('The bank balance covers {x} months of fixed costs. Target {t}.', { x: { n: months3, dp: 1 }, t: { n: targets.cashMonths, dp: 0 } })),
       part('collect', 'Collections', 10, late == null ? null : -late, -0.2, 0, late == null ? T('Needs a month with stays.') : T('{x} is past due, {p} of a month’s income after fees. Target: nothing past due.', { x: { m: owed.overdue }, p: { p: late } })),
-      part('demand', 'Bookings ahead', 15, booked, 0, 1, booked == null ? T('Needs the fixed costs and recent stays.') : T('{a} nights are booked for the next 30 days and {b} cover the fixed costs.', { a: { n: demand.n30.nights }, b: { n: Math.ceil(cost30) } })),
+      part('demand', 'Bookings ahead', balance ? 15 : 20, booked, 0, 1, booked == null ? T('Needs the fixed costs and recent stays.') : T('{a} nights are booked for the next 30 days and {b} cover the fixed costs.', { a: { n: demand.n30.nights }, b: { n: Math.ceil(cost30) } })),
       part('spread', 'Spread across sites', 10, top == null ? null : -top, -0.8, -targets.topSite, top == null ? T('Needs a month with stays.') : T('{site} brings {x} of the income. Target: no site above {t}.', { site: { s: st.top.site }, x: { p: top }, t: { p: targets.topSite } })),
       part('rating', 'Guest rating', 5, rating, 4, targets.rating, rating == null ? T('Needs guest reviews.') : T('Guests give {x} out of 5. Target {t}.', { x: { n: rating, dp: 2 }, t: { n: targets.rating, dp: 1 } }))
     ];
+    if (!balance) parts = parts.filter(function (p) { return p.id !== 'cash'; }); /* its weight goes to profit, break-even and bookings */  /* the bank balance is optional: never asked for, never counted as missing */
     var have = parts.filter(function (p) { return p.score != null; }), w = sum(have, function (p) { return p.weight; }), total = w >= 40 ? Math.round(sum(have, function (p) { return p.score * p.weight; }) / w) : null;
     return { ms: ms, total: total, band: total == null ? null : total >= 75 ? 'strong' : total >= 50 ? 'steady' : total >= 25 ? 'watch' : 'risk', parts: parts, weight: w, margin: costs ? margin : null, profit: costs ? profit : null, be: be, month: m };
   }
@@ -631,11 +632,16 @@ function engine(X) {
       acts(function (a) { return /^(fill|unit|site|raise|lower)/.test(a.id); }); v.sure = sure(['costs', 'missing', 'files', 'rent']);
     } else if (id === 'cash') {
       var c = cash.cases;
-      v.what.push(cash.start == null ? T('Without a bank balance this shows only how cash moves: {x} over 13 weeks in the expected case.', { x: { m: c.expected.end } }) : T('From {a} in the bank, the expected case reaches {b} in 13 weeks.', { a: { m: cash.start }, b: { m: c.expected.end } }));
-      v.what.push(T('The lowest point is {x} in the week to {date} if only the nights already booked are sold.', { x: { m: c.cautious.low.v }, date: { d: c.cautious.low.date } }));
+      if (cash.start == null) {
+        v.what.push(T('In the expected case {a} comes in and {b} goes out over 13 weeks, which leaves {x}.', { a: { m: c.expected.in }, b: { m: c.expected.out }, x: { m: c.expected.end } }));
+        v.what.push(T('The weakest week starts on {date}: {x}.', { date: { d: c.expected.worst.date }, x: { m: c.expected.worst.v } }));
+      } else {
+        v.what.push(T('From {a} in the bank, the expected case reaches {b} in 13 weeks.', { a: { m: cash.start }, b: { m: c.expected.end } }));
+        v.what.push(T('The lowest point is {x} in the week to {date} if only the nights already booked are sold.', { x: { m: c.cautious.low.v }, date: { d: c.cautious.low.date } }));
+      }
       v.why.push(T('{a} comes from nights already booked. {b} goes out on rent, bills and other fixed costs.', { a: { m: sum(cash.weeks, function (w) { return w.booked; }) }, b: { m: sum(cash.weeks, function (w) { return w.rent + w.bills + w.other; }) } }));
       if (cash.start != null) v.means.push(c.cautious.low.v < 0 ? T('In the cautious case the bank account runs out. Keep purchases on hold until more nights are sold.') : c.cautious.low.v < run.fixed ? T('Even the cautious case stays above zero, but below one month of fixed costs ({x}).', { x: { m: run.fixed } }) : T('Even if nothing more is sold, more than one month of fixed costs ({x}) stays in the bank.', { x: { m: run.fixed } }));
-      else v.means.push(T('Add the bank balance to see whether there is a week when it runs short.'));
+      else v.means.push(c.cautious.end < 0 ? T('The nights already booked do not pay for the next 13 weeks yet. {x} still has to come from new bookings.', { x: { m: -c.cautious.end } }) : T('The nights already booked pay for the next 13 weeks, with {x} to spare.', { x: { m: c.cautious.end } }));
       acts(function (a) { return /^(cash|stays|late|fill|dep)/.test(a.id); }); v.sure = sure(['balance', 'costs', 'missing', 'files', 'rent', 'payouts']);
     } else if (id === 'owed') {
       v.what.push(T('You are owed {a} from stays, booking sites and others, and hold {b} in deposits with owners and suppliers.', { a: { m: owed.receivable }, b: { m: owed.depositsTotal } }));
@@ -752,7 +758,7 @@ function engine(X) {
       units: 1, rent: ru.length ? Math.round(sum(ru) / ru.length) : null, bills: Object.keys(bu).length ? Math.round(sum(bills, function (r) { return r.amount; }) / Object.keys(bu).length) : null,
       clean: run.varPerNight > 0 && stay ? Math.round(run.varPerNight * stay) : null, setup: invest.capex > 0 && n ? Math.round(invest.capex / n) : null,
       occ: near.length ? Math.round(median(near.map(function (m) { return Math.min(1, month(m).occ || 0); })) * 100) / 100 : null, each: price.v == null ? null : Math.round(price.v),
-      deposit: 2.5, advance: 1, exit: 3, lost: true, owed: 0, allowed: 'unknown', upOcc: 0.15, upPrice: 0.19, downOcc: 0.15, downPrice: 0.12, ratio: 2, reserve: targets.cashMonths };
+      deposit: 2.5, advance: 1, exit: 3, lost: true, owed: 0, allowed: 'unknown', upOcc: 0.15, upPrice: 0.19, downOcc: 0.15, downPrice: 0.12, ratio: 2, reserve: targets.cashMonths, startMonths: 3 };
     return { base: def, start: Object.assign({}, def, S2), stay: stay, priceMonth: price.ms, months: near, full: full, nights: all, take: full ? take / full : null, buildings: Object.keys(buildings).length };
   })();
   /* flats on offer that were kept (kind 'offer'), the best first. Every one is judged by the same guides. */
@@ -785,7 +791,9 @@ function engine(X) {
     test('expected', 'It pays for itself', un ? 'unknown' : ex > 0 ? 'pass' : 'fail', o.need == null ? T('A night leaves nothing after its own costs.') : T('In the expected case it makes {x} a month. It needs {n} nights a month to cover its own costs.', { x: { m: ex }, n: { n: bareMin } }));
     test('ratio', 'Reward against risk', un ? 'unknown' : o.ratio == null || o.ratio >= num(a.ratio) ? 'pass' : 'fail', o.ratio == null ? T('A bad case would not lose money.') : T('A good year brings {a}; a bad case with leaving early costs {b}. That is {r} to 1, and the guide is {g} to 1.', { a: { m: o.reward }, b: { m: o.loss }, r: { n: o.ratio, dp: 1 }, g: { n: num(a.ratio), dp: 1 } }));
     test('allowed', 'Short stays allowed in writing', a.allowed === 'yes' ? 'pass' : a.allowed === 'no' ? 'fail' : 'unknown', T(a.allowed === 'yes' ? 'You marked that the agreement allows short stays.' : a.allowed === 'no' ? 'Without written permission the landlord or the building can stop the business.' : 'Not known yet. Read the agreement and the building’s rules before you sign.'));
-    test('reserve', 'Cash left in the bank', o.reserve == null ? 'unknown' : o.reserve >= num(a.reserve) ? 'pass' : 'fail', o.reserve == null ? T('No bank balance is written down, so this is not known.') : T('After paying {c} to start, the bank balance covers {x} months of fixed costs. The guide is {g}.', { c: { m: o.cash }, x: { n: o.reserve, dp: 1 }, g: { n: num(a.reserve), dp: 1 } }));
+    o.pace = invest.pace; o.startMonths = o.pace > 0 ? o.cash / o.pace : null;
+    if (!balance) test('start', 'Your profit can pay the start', un || o.pace == null ? 'unknown' : o.pace <= 0 ? 'fail' : o.startMonths <= num(a.startMonths) ? 'pass' : 'fail', o.pace == null ? T('Needs a finished month with recorded costs.') : o.pace <= 0 ? T('Your units make no profit now, so nothing pays for the start.') : T('Starting costs {c}, which is {x} months of your present profit of {p} a month. The guide is {g} at most.', { c: { m: o.cash }, x: { n: o.startMonths, dp: 1 }, p: { m: o.pace }, g: { n: num(a.startMonths), dp: 1 } }));
+    else test('reserve', 'Cash left in the bank', o.reserve == null ? 'unknown' : o.reserve >= num(a.reserve) ? 'pass' : 'fail', o.reserve == null ? T('Needs the rent and other fixed costs.') : T('After paying {c} to start, the bank balance covers {x} months of fixed costs. The guide is {g}.', { c: { m: o.cash }, x: { n: o.reserve, dp: 1 }, g: { n: num(a.reserve), dp: 1 } }));
     test('own', 'Your units cover their costs now', be.cushion == null ? 'unknown' : be.cushion >= 0 ? 'pass' : 'fail', be.cushion == null ? T('Needs the rent and other fixed costs.') : T('In {month} you sold {b} nights and needed {a}.', { month: { mo: focus }, a: { n: Math.ceil(be.need) }, b: { n: be.nights } }));
     test('guests', 'Enough guests for one more', o.floor == null || !ADD.nights ? 'unknown' : o.floor >= o.fixed ? 'pass' : 'watch', T('Every unit was sold on {a} of {b} nights. On the other nights a new unit may take guests from your own units.', { a: { n: ADD.full }, b: { n: ADD.nights } }));
     test('sites', 'Spread across sites', st2.length ? (st2[0].share > targets.topSite ? 'watch' : 'pass') : 'unknown', st2.length ? T('Your two largest booking sites bring {p} of the income. One more unit adds to that dependence.', { p: { p: Math.min(1, two) } }) : T('Needs a month with stays.'));
@@ -793,7 +801,7 @@ function engine(X) {
     test('history', 'Enough history to judge', ADD.months.length >= 6 ? 'pass' : 'watch', T('{n} months of stays are on record. Six or more show the quiet months too.', { n: { n: ADD.months.length } }));
     if (num(a.bills) > 0) test('swing', 'If the bills are different', o.swing[1] > 0 ? 'pass' : 'watch', T('With bills 40% lower it makes {a} a month; with bills 50% higher, {b}.', { a: { m: o.swing[0] * k }, b: { m: o.swing[1] * k } }));
     o.tests = T2; var by = {}; T2.forEach(function (t) { by[t.id] = t.state; });
-    o.verdict = by.allowed === 'fail' || by.own === 'fail' ? 'no' : by.expected === 'pass' && by.ratio === 'pass' && by.allowed === 'pass' && by.reserve === 'pass' ? 'yes' : 'wait';
+    o.verdict = by.allowed === 'fail' || by.own === 'fail' ? 'no' : by.expected === 'pass' && by.ratio === 'pass' && by.allowed === 'pass' && (by.reserve || by.start) === 'pass' ? 'yes' : 'wait';
     o.fill10 = recent.perNight == null ? null : 10 * (Math.min(recent.perNight, num(a.each) || recent.perNight) - run.varPerNight); o.empty = demand.n30.open;
     /* the highest rent that passes both money tests, to the nearest 10 */
     if (!c || !c._in) { var lo = 0, hi = Math.max(1000, num(a.rent) * 4), good2 = function (r) { var q = addUnit(Object.assign({}, a, { rent: r, _in: 1 })); return q.cases.expected.month > 0 && (q.ratio == null || q.ratio >= num(a.ratio)); }; if (!un && good2(1)) { for (var i = 0; i < 24; i++) { var mid = (lo + hi) / 2; if (good2(mid)) lo = mid; else hi = mid; } o.fairRent = Math.floor(lo / 10) * 10; } else o.fairRent = null; }

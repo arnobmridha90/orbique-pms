@@ -9925,5 +9925,24 @@ O.I18N.ms = {
 "Asking for the lower rents could save {x} a month, {y} a year.": "Meminta sewa yang lebih rendah boleh menjimatkan {x} sebulan, {y} setahun.",
 "Lease ended according to the unit file: {units}. Sign a new one or write in the new dates.": "Sewaan telah tamat mengikut fail unit: {units}. Tandatangani yang baharu atau tulis tarikh baharu.",
 "No lease is filed for {units}.": "Tiada sewaan difailkan untuk {units}.",
-"Before you renew, get it in writing that short stays are allowed.": "Sebelum memperbaharui, dapatkan kebenaran bertulis untuk penginapan jangka pendek."
+"Before you renew, get it in writing that short stays are allowed.": "Sebelum memperbaharui, dapatkan kebenaran bertulis untuk penginapan jangka pendek.",
+/* cash */
+"Left over after 13 weeks": "Baki selepas 13 minggu",
+"Weakest week": "Minggu paling lemah",
+"from {date}": "dari {date}",
+"What is left, added up over 13 weeks": "Baki terkumpul sepanjang 13 minggu",
+"Money in less money out, counted from today": "Wang masuk tolak wang keluar, dikira dari hari ini",
+"Left so far": "Baki setakat ini",
+"Months of your profit to pay the start": "Bulan keuntungan anda untuk membayar kos permulaan",
+"Months of profit to pay the start, at most": "Bulan keuntungan untuk membayar kos permulaan, paling banyak",
+"left over in the next 13 weeks in the expected case": "baki dalam 13 minggu akan datang bagi keadaan jangkaan",
+"Start the forecast from a bank balance (optional)": "Mulakan ramalan daripada baki bank (pilihan)",
+"In the expected case {a} comes in and {b} goes out over 13 weeks, which leaves {x}.": "Dalam keadaan jangkaan, {a} masuk dan {b} keluar sepanjang 13 minggu, meninggalkan {x}.",
+"The weakest week starts on {date}: {x}.": "Minggu paling lemah bermula pada {date}: {x}.",
+"The nights already booked do not pay for the next 13 weeks yet. {x} still has to come from new bookings.": "Malam yang sudah ditempah belum menampung kos 13 minggu akan datang. {x} masih perlu datang daripada tempahan baharu.",
+"The nights already booked pay for the next 13 weeks, with {x} to spare.": "Malam yang sudah ditempah menampung 13 minggu akan datang, dengan lebihan {x}.",
+"Your profit can pay the start": "Keuntungan anda mampu membayar kos permulaan",
+"Needs a finished month with recorded costs.": "Memerlukan satu bulan lengkap dengan kos direkodkan.",
+"Your units make no profit now, so nothing pays for the start.": "Unit anda tidak untung sekarang, jadi tiada yang dapat membayar kos permulaan.",
+"Starting costs {c}, which is {x} months of your present profit of {p} a month. The guide is {g} at most.": "Kos permulaan ialah {c}, iaitu {x} bulan daripada keuntungan semasa anda {p} sebulan. Panduannya paling banyak {g}."
 };

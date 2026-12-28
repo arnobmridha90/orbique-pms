@@ -47,6 +47,11 @@ table checks the same permission. Downloads also need "Download reports".
 - Month end (this month and later) = nights sold + open nights at the recent occupancy, less the larger of the costs so far and
   the usual costs.
 
+## No bank balance needed
+- The reports rest on income, profit and costs. A bank balance is optional (Payment dates) and never asked for or counted as a
+  gap. Without one the score has six parts (profit 30, break-even 25, bookings 20, collections 10, sites 10, rating 5), and the
+  13 weeks show money in less money out from today. With one, "Cash cover" (15) and the lowest bank balance come back.
+
 ## Lease renewals (`leases`)
 - Per unit, the average of the last three finished months with costs. Can carry = income after site fees - the unit's other
   costs - its share of the company costs. Decide by = end of the lease less the notice (two months when none is filed).
@@ -58,8 +63,8 @@ table checks the same permission. Downloads also need "Download reports".
 - Expected: median occupancy of the past months (at most 12) and the take-home of the newest month with 20 nights or more,
   next month included. Bad: 15 points and 12% lower. Good: 15 points and 19% higher.
 - Loss = bad month x months until you can leave + deposit if lost + rent still owed + setup. Reward = 12 good months.
-- Favourable = expected above zero, reward at least 2 x loss, short stays allowed in writing, 3 months of costs left in the
-  bank. "Do not add" = not allowed in writing, or the present units do not cover their costs. Otherwise "Not yet".
+- Favourable = expected above zero, reward at least 2 x loss, short stays allowed in writing, and the start costs at
+  most 3 months of the present profit (with a bank balance: 3 months of costs left after paying). "Do not add" = not allowed in writing, or the present units do not cover their costs. Otherwise "Not yet".
   Every figure and guide can be changed on the page and saved (`settings.addUnit`).
 - Kept offers (kind `offer`, `in` = the asked figures only) are compared side by side with the same guides, best first:
   answer, then reward against risk, then the expected month. "If you add more of the same" repeats the unit; guests the new

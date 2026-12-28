@@ -53,8 +53,8 @@ check(same.every(([, net, opex, capex, b]) => { return Math.abs(net - (b.revenue
 await pg.click('[data-others]'); check(await pg.locator('[data-lib-list] .rl-item').first().isVisible(), 'the other reports open');
 await pg.locator('[data-lib-list] .rl-item').first().click(); check(await pg.locator('.rp-head').isVisible(), 'an older report still opens'); await pg.click('[data-lib]'); await pg.waitForSelector('.hr-hero');
 /* a balance changes the forecast */
-await pg.evaluate(() => O.go('reports', { report: 'cash' })); await pg.waitForSelector('[data-hr-add="balance"]');
-await pg.click('[data-hr-add="balance"]'); await pg.waitForSelector('.modal'); await shot(pg, 'web-form');
+await pg.evaluate(() => O.go('reports', { report: 'cash' })); await pg.waitForSelector('[data-hr-sitepay]');
+check(!/bank/i.test(await text(pg, '.hr')), 'the cash report does not ask for a bank balance'); await pg.click('[data-hr-sitepay]'); await pg.click('[data-bal]'); await pg.waitForFunction(() => document.querySelectorAll('.modal').length === 1); await pg.waitForSelector('.modal'); await shot(pg, 'web-form');
 const amount = pg.locator('.modal input[type=number], .modal input[inputmode=decimal]').first(); await amount.fill('43210'); await pg.locator('.modal .btn-primary').click();
 await pg.waitForFunction(() => /43,210/.test(document.querySelector('.hr .kpis').innerText)); check(true, 'a new bank balance shows in the forecast at once');
 await pg.click('[data-hr-sitepay]'); await pg.fill('#hr-payday', '7'); await pg.locator('.modal .btn-primary').click(); await pg.waitForFunction(() => O.healthReports.engine().payDay === 7); check(true, 'the payment day is saved');

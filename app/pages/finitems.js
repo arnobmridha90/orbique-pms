@@ -170,7 +170,6 @@
   function demo(t) {
     var a = function (n) { return d.add(t, n); }, p = function (id) { return D.propById[id] ? id : null; };
     var out = [
-      { id: 'FI-D1', kind: 'balance', amount: 48500, date: a(-2) },
       { id: 'FI-D2', kind: 'deposit', title: 'Internet deposit', party: 'Fibre provider (sample)', unit: p('kls'), amount: 300, date: a(-120), due: null, parts: [] },
       { id: 'FI-D3', kind: 'receivable', title: 'Broken lamp, damage claim', party: 'Booking site (sample)', unit: p('or4'), amount: 420, date: a(-40), due: a(-12), parts: [] },
       { id: 'FI-D4', kind: 'payable', title: 'New sofa, second half', party: 'Furniture shop (sample)', unit: p('bf3b'), amount: 1900, date: a(-9), due: a(12), parts: [] },

@@ -9925,5 +9925,24 @@ O.I18N.bn = {
 "Asking for the lower rents could save {x} a month, {y} a year.": "কম ভাড়া চাইলে মাসে {x}, বছরে {y} বাঁচতে পারে।",
 "Lease ended according to the unit file: {units}. Sign a new one or write in the new dates.": "ইউনিট ফাইল অনুযায়ী লিজ শেষ: {units}। নতুন লিজ সই করুন বা নতুন তারিখ লিখুন।",
 "No lease is filed for {units}.": "{units}-এর কোনো লিজ রাখা নেই।",
-"Before you renew, get it in writing that short stays are allowed.": "নবায়নের আগে স্বল্পমেয়াদি থাকার অনুমতি লিখিতভাবে নিন।"
+"Before you renew, get it in writing that short stays are allowed.": "নবায়নের আগে স্বল্পমেয়াদি থাকার অনুমতি লিখিতভাবে নিন।",
+/* cash */
+"Left over after 13 weeks": "১৩ সপ্তাহ পরে যা থাকে",
+"Weakest week": "সবচেয়ে দুর্বল সপ্তাহ",
+"from {date}": "{date} থেকে",
+"What is left, added up over 13 weeks": "১৩ সপ্তাহে মোট যা থাকে",
+"Money in less money out, counted from today": "আসা টাকা থেকে যাওয়া টাকা বাদে, আজ থেকে হিসাব",
+"Left so far": "এ পর্যন্ত যা থাকে",
+"Months of your profit to pay the start": "শুরুর খরচ তুলতে আপনার কত মাসের মুনাফা লাগে",
+"Months of profit to pay the start, at most": "শুরুর খরচ তুলতে সর্বোচ্চ যত মাসের মুনাফা",
+"left over in the next 13 weeks in the expected case": "প্রত্যাশিত অবস্থায় আগামী ১৩ সপ্তাহে যা থাকে",
+"Start the forecast from a bank balance (optional)": "ব্যাংক ব্যালেন্স থেকে পূর্বাভাস শুরু করুন (ঐচ্ছিক)",
+"In the expected case {a} comes in and {b} goes out over 13 weeks, which leaves {x}.": "প্রত্যাশিত অবস্থায় ১৩ সপ্তাহে {a} আসে ও {b} যায়, থাকে {x}।",
+"The weakest week starts on {date}: {x}.": "সবচেয়ে দুর্বল সপ্তাহ শুরু {date}: {x}।",
+"The nights already booked do not pay for the next 13 weeks yet. {x} still has to come from new bookings.": "বুক হওয়া রাতগুলো এখনো আগামী ১৩ সপ্তাহের খরচ মেটায় না। নতুন বুকিং থেকে আরও {x} আসতে হবে।",
+"The nights already booked pay for the next 13 weeks, with {x} to spare.": "বুক হওয়া রাতগুলোতেই আগামী ১৩ সপ্তাহের খরচ মিটে যায়, বাড়তি থাকে {x}।",
+"Your profit can pay the start": "আপনার মুনাফা শুরুর খরচ মেটাতে পারে",
+"Needs a finished month with recorded costs.": "খরচ লেখা আছে এমন একটি শেষ হওয়া মাস দরকার।",
+"Your units make no profit now, so nothing pays for the start.": "আপনার ইউনিটগুলোতে এখন মুনাফা নেই, তাই শুরুর খরচ মেটানোর কিছু নেই।",
+"Starting costs {c}, which is {x} months of your present profit of {p} a month. The guide is {g} at most.": "শুরুর খরচ {c}, যা আপনার এখনকার মাসিক মুনাফা {p}-এর {x} মাসের সমান। সীমা সর্বোচ্চ {g}।"
 };

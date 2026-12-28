@@ -9925,5 +9925,24 @@ O.I18N.zh = {
 "Asking for the lower rents could save {x} a month, {y} a year.": "提出較低的租金每月可節省 {x}，每年 {y}。",
 "Lease ended according to the unit file: {units}. Sign a new one or write in the new dates.": "根據單位檔案，租約已到期：{units}。請簽新約或填入新日期。",
 "No lease is filed for {units}.": "{units} 沒有租約記錄。",
-"Before you renew, get it in writing that short stays are allowed.": "續約前，請取得允許短租的書面同意。"
+"Before you renew, get it in writing that short stays are allowed.": "續約前，請取得允許短租的書面同意。",
+/* cash */
+"Left over after 13 weeks": "13 週後的結餘",
+"Weakest week": "最弱的一週",
+"from {date}": "從 {date} 起",
+"What is left, added up over 13 weeks": "13 週累計結餘",
+"Money in less money out, counted from today": "收入減支出，從今天算起",
+"Left so far": "目前累計結餘",
+"Months of your profit to pay the start": "以您的利潤支付啟動費用所需月數",
+"Months of profit to pay the start, at most": "以利潤支付啟動費用的月數上限",
+"left over in the next 13 weeks in the expected case": "預期情況下未來 13 週的結餘",
+"Start the forecast from a bank balance (optional)": "以銀行餘額作為預測起點（可選）",
+"In the expected case {a} comes in and {b} goes out over 13 weeks, which leaves {x}.": "預期情況下，13 週內收入 {a}、支出 {b}，結餘 {x}。",
+"The weakest week starts on {date}: {x}.": "最弱的一週從 {date} 開始：{x}。",
+"The nights already booked do not pay for the next 13 weeks yet. {x} still has to come from new bookings.": "已預訂的晚數尚不足以支付未來 13 週的開支，還需要從新訂單賺取 {x}。",
+"The nights already booked pay for the next 13 weeks, with {x} to spare.": "已預訂的晚數足以支付未來 13 週的開支，還餘 {x}。",
+"Your profit can pay the start": "您的利潤足以支付啟動費用",
+"Needs a finished month with recorded costs.": "需要一個有成本記錄的完整月份。",
+"Your units make no profit now, so nothing pays for the start.": "您的單位目前沒有利潤，因此無法支付啟動費用。",
+"Starting costs {c}, which is {x} months of your present profit of {p} a month. The guide is {g} at most.": "啟動費用為 {c}，相當於您目前每月利潤 {p} 的 {x} 個月。標準為最多 {g} 個月。"
 };

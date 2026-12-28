@@ -129,9 +129,10 @@ const sum = (a) => a.reduce((s, x) => s + x, 0);
 test('the score leaves out what is not known and says so', () => {
   const E = F.engine(base()), s = E.score('2027-02-01'), by = Object.fromEntries(s.parts.map((p) => [p.id, p]));
   near(by.profit.value, 1700 / 3800); assert.equal(by.profit.score, 100); /* 45% against a 25% target */
-  assert.equal(by.cash.score, null); assert.equal(by.rating.score, null);
+  assert.equal(by.cash, undefined, 'without a bank balance there is no cash part, and nothing asks for one'); assert.equal(by.rating.score, null);
+  assert.equal(s.parts.reduce((n, p) => n + p.weight, 0), 100); assert.ok(!E.gaps.some((g) => g.id === 'balance'));
   near(by.spread.value, -2500 / 3800); assert.equal(by.spread.score, Math.round((0.8 - 2500 / 3800) / 0.4 * 100));
-  assert.ok(s.total > 0 && s.total <= 100); assert.equal(s.weight, 80);
+  assert.ok(s.total > 0 && s.total <= 100); assert.equal(s.weight, 95);
   const empty = F.engine({ today: '2027-02-28', units: [], bookings: [], blocks: [], expenses: [], files: {}, items: [], settings: {}, reviews: [] });
   assert.equal(empty.score('2027-02-01').total, null); assert.equal(empty.run.known, false);
 });
@@ -181,7 +182,8 @@ test('one more unit: cases, the money at risk and the verdict, worked by hand', 
   near(o.cases.good.year, 12 * (d * 0.65 * (130.9 - 10) - 1200)); near(o.cases.bad.month, d * 0.35 * (96.8 - 10) - 1200);
   near(o.cash, 2000 + 1000 + 3000); near(o.loss, 3 * (1200 - d * 0.35 * 86.8) + 2000 + 3000);
   near(o.ratio, o.cases.good.year / o.loss); near(o.need, 12); near(o.maxRent, d * 0.5 * 100 - 200);
-  assert.equal(o.verdict, 'wait'); /* no bank balance: not known is not a pass */
+  near(o.pace, 1700); near(o.startMonths, 6000 / 1700); assert.equal(o.tests.find((t) => t.id === 'start').state, 'fail'); /* 3.5 months of profit, the guide is 3 */
+  assert.equal(o.verdict, 'wait'); assert.equal(E.addUnit({ ...c, setup: 1000 }).tests.find((t) => t.id === 'start').state, 'pass');
   const X = base(); X.items = [{ id: 'x', kind: 'balance', amount: 50000, date: '2027-02-28' }];
   o = F.engine(X).addUnit(c); assert.equal(o.verdict, o.ratio >= 2 ? 'yes' : 'wait'); near(o.reserve, (50000 - 6000) / (1900 + 1200));
   assert.equal(F.engine(X).addUnit({ ...c, allowed: 'no' }).verdict, 'no');
@@ -234,4 +236,9 @@ test('leases: the day to decide, the rent a unit can carry and the advice, worke
   assert.ok(E.actions.some((x) => x.id === 'lease:B' && x.go === 'leases'));
   X.files.b.lease.rent = 1700; assert.equal(F.engine(X).leases().rows.find((r) => r.unit === 'B').advice, 'leave');
   X.settings = { targets: { rentShare: 0.9 } }; X.files.b.lease.rent = 900; assert.equal(F.engine(X).leases().rows.find((r) => r.unit === 'B').advice, 'keep');
+});
+
+test('cash without a bank balance: money in against money out, the weakest week, what is left', () => {
+  const c = F.engine(base()).cash, w = c.cases.cautious; assert.equal(c.start, null);
+  near(w.end, w.in - w.out); near(w.worst.v, Math.min(...w.line.map((x) => x.in - x.out))); assert.equal(w.worst.date, c.weeks[w.worst.i].from);
 });
