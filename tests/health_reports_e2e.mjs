@@ -14,7 +14,7 @@ if (!url) { console.error('usage: node tests/health_reports_e2e.mjs <app url> [f
 const fails = [], errs = [];
 const check = (cond, what) => { if (cond) console.log('ok  ' + what); else { console.log('FAIL ' + what); fails.push(what); } };
 const jspdf = new URL('./vendor/jspdf.umd.min.js', import.meta.url).pathname;
-const IDS = ['health', 'invested', 'profit', 'cash', 'owed', 'payouts', 'budget', 'units', 'leases', 'demand', 'sites', 'market', 'whatif', 'growth'];
+const IDS = ['health', 'invested', 'profit', 'cash', 'owed', 'payouts', 'budget', 'units', 'leases', 'repeat', 'demand', 'sites', 'market', 'whatif', 'growth'];
 const browser = await chromium.launch();
 async function open(viewport, mobile) {
   const ctx = await browser.newContext({ viewport, hasTouch: !!mobile, isMobile: !!mobile, reducedMotion: 'reduce' });
@@ -33,7 +33,7 @@ const text = (pg, s) => pg.locator(s).first().innerText();
 
 for (const [name, vp, mob] of [['web', { width: 1280, height: 860 }, false], ['phone', { width: 390, height: 844 }, true]]) {
   const pg = await open(vp, mob);
-  check(await pg.locator('.hr-tile').count() === 13, name + ': the thirteen report cards and the score are on top');
+  check(await pg.locator('.hr-tile').count() === 14, name + ': the fourteen report cards and the score are on top');
   check(!(await pg.locator('[data-lib-list]').isVisible()), name + ': the other reports are folded');
   check(await wide(pg) <= 0, name + ': the first screen does not scroll sideways'); await shot(pg, name + '-hub');
   for (const id of IDS) {
@@ -73,6 +73,8 @@ await pg.locator('tr', { hasText: 'Tower B' }).locator('[data-hr-go]').click(); 
 await pg.fill('[data-af="rent"]', '1300'); await pg.click('[data-hr-osave]'); await pg.waitForFunction(() => O.healthReports.engine().offers().find((x) => x.name === 'Tower B').in.rent === 1300); check(true, 'an offer can be changed');
 await pg.evaluate(() => O.go('reports', { report: 'leases' })); await pg.locator('[data-hr-go^="lease:"]').first().click(); await pg.waitForSelector('#hr-letter');
 check(/short stays remain allowed|deposit will be returned/.test(await pg.inputValue('#hr-letter')), 'a message to the landlord is ready to copy'); await shot(pg, 'web-lease-letter'); await pg.locator('.modal .btn', { hasText: 'Close' }).click(); await pg.waitForSelector('.modal', { state: 'detached' });
+await pg.evaluate(() => { const b = O.data.bookings.filter((x) => x.status === 'checked_out' && x.checkOut < '2026-09-20')[0]; b.guest.name = 'Test Visitor'; b.guest.phone = '+60 11-9999 0000'; b.guest.email = ''; O.emit('data'); O.go('reports', { report: 'repeat' }); }); await pg.locator('[data-hr-go^="invite:"]').first().click(); await pg.waitForSelector('#hr-letter');
+check(/Thank you for staying/.test(await pg.inputValue('#hr-letter')), 'a message to an earlier guest is ready to copy'); await shot(pg, 'web-guest-letter'); await pg.locator('.modal .btn', { hasText: 'Close' }).click(); await pg.waitForSelector('.modal', { state: 'detached' });
 /* payout matching: by hand, then from a statement */
 const wait = await pg.evaluate(() => { const E = O.healthReports.engine(), s = E.payouts.open.filter((x) => x.site === 'airbnb' && x.out < O.data.TODAY)[0]; return s && { id: s.id, amount: s.amount, out: s.out, ref: (O.data.bookings.find((b) => b.id === s.id) || {}).reservationCode || null }; });
 await pg.evaluate(() => O.go('reports', { report: 'payouts' })); await pg.waitForSelector('[data-hr-add="payout"]');
@@ -95,7 +97,7 @@ await pg.evaluate(() => { O.data.expenses.unshift({ id: 'EX-T1', date: O.data.TO
 await pg.addScriptTag({ path: jspdf });
 for (const id of IDS.concat('master')) {
   const r = await pg.evaluate(async (id) => { const x = await O.healthReports.makePDF(id); return { name: x.name, pages: x.doc.getNumberOfPages(), data: x.doc.output('datauristring').split(',')[1], rows: id === 'master' ? 1 : O.healthReports.csvRows(id).length }; }, id);
-  if (shots) fs.writeFileSync(`${shots}/${id}.pdf`, Buffer.from(r.data, 'base64')); check(r.pages >= (id === 'master' ? 14 : 1) && r.rows > 0, `${id}: PDF of ${r.pages} pages (${r.name}), CSV of ${r.rows} lines`);
+  if (shots) fs.writeFileSync(`${shots}/${id}.pdf`, Buffer.from(r.data, 'base64')); check(r.pages >= (id === 'master' ? 15 : 1) && r.rows > 0, `${id}: PDF of ${r.pages} pages (${r.name}), CSV of ${r.rows} lines`);
 }
 /* without the permission nothing of it shows */
 await pg.evaluate(() => { const c = O.can; O.can = (a) => a === 'reports.finance' ? false : c(a); O.go('dashboard'); O.go('reports'); }); await pg.waitForSelector('.rl-body');

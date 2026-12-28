@@ -428,6 +428,35 @@ function engine(X) {
     return (leaseMemo = { rows: rows, months: last3, next: next, rent: sum(L2, function (r) { return r.rent; }), deposits: sum(L2, function (r) { return r.deposit; }), soon: L2.filter(function (r) { return r.end && r.end >= today && r.days <= 183; }), ended: L2.filter(function (r) { return r.state === 'ended'; }), save: sum(L2, function (r) { return r.save || 0; }) });
   }
 
+  /* ---------------- guests who came back ----------------
+     The same person = the same phone number or the same real e-mail (sure), or the same full name (likely: two people can share
+     a name). The booking sites' own forwarding addresses say nothing about the person, so the caller leaves them out. A stay
+     that touches the last one (extended, or two units at once) is the same visit. */
+  var guestMemo = null;
+  function nameKey(n) { n = String(n || '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim(); var cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(n), w = n.split(' ').filter(function (x) { return x.length > 1; }); return cjk ? (n.replace(/ /g, '').length >= 2 ? n.replace(/ /g, '') : '') : w.length >= 2 ? n.split(' ').sort().join(' ') : ''; }
+  function guests() {
+    if (guestMemo) return guestMemo; var up = {}, by = {}, L = X.bookings.filter(function (b) { return b.live && b.guest; }).slice().sort(function (a, b) { return a.in < b.in ? -1 : a.in > b.in ? 1 : 0; });
+    function root(x) { while (up[x] !== x) x = up[x]; return x; }
+    L.forEach(function (b) { up[b.id] = b.id; });
+    var links = L.map(function (b) { var ph = String(b.phone || '').replace(/\D/g, ''); return { b: b, ks: [ph.length >= 8 ? 'p' + ph.slice(-9) : null, b.email ? 'e' + b.email.toLowerCase() : null], nk: nameKey(b.guest) }; });
+    links.forEach(function (l) { l.ks.forEach(function (k) { if (!k) return; if (by[k]) up[root(l.b.id)] = root(by[k]); else by[k] = l.b.id; }); });
+    var sure = {}; L.forEach(function (b) { sure[b.id] = root(b.id); }); by = {};
+    links.forEach(function (l) { if (!l.nk) return; if (by[l.nk]) up[root(l.b.id)] = root(by[l.nk]); else by[l.nk] = l.b.id; });
+    var P = {}; L.forEach(function (b) { var r = root(b.id); (P[r] || (P[r] = [])).push(b); });
+    var all = Object.keys(P).map(function (r) {
+      var l = P[r], o = { id: l[l.length - 1].id, name: l[l.length - 1].guest, stays: l, visits: [], nights: 0, net: 0, fees: 0, laterFees: 0, laterNet: 0, sites: [], sure: l.every(function (b) { return sure[b.id] === sure[l[0].id]; }) };
+      l.forEach(function (b) {
+        var v = o.visits[o.visits.length - 1]; if (!v || b.in > v.out) { v = { in: b.in, out: b.out, site: b.site, list: [] }; o.visits.push(v); } else if (b.out > v.out) v.out = b.out; v.list.push(b);
+        o.nights += b.nights; o.net += b.gross - b.fee; o.fees += b.fee; if (o.visits.length > 1) { o.laterFees += b.fee; o.laterNet += b.gross - b.fee; } if (o.sites.indexOf(b.site) < 0) o.sites.push(b.site);
+      });
+      var past = o.visits.filter(function (v) { return v.in <= today; }); o.last = past[past.length - 1] || null; o.next = o.visits.filter(function (v) { return v.in > today; })[0] || null; return o;
+    });
+    var back = all.filter(function (g) { return g.visits.length > 1; }).sort(function (a, b) { return b.visits.length - a.visits.length || b.net - a.net; });
+    var been = all.filter(function (g) { return g.last; });
+    var invite = been.filter(function (g) { return !g.next && g.last.out <= add(today, -14) && g.last.out >= add(today, -365); }).sort(function (a, b) { return b.visits.length - a.visits.length || b.net - a.net; }).slice(0, 15);
+    return (guestMemo = { all: all.length, been: been.length, back: back, share: all.length ? back.length / all.length : null, net: sum(back, function (g) { return g.laterNet; }), fees: sum(back, function (g) { return g.laterFees; }), invite: invite, likely: back.filter(function (g) { return !g.sure; }).length });
+  }
+
   /* ---------------- booking sites ---------------- */
   function sitesNow(from, to) {
     var end = monthEnd(to), p = pl(from, end), out = {};
@@ -701,6 +730,16 @@ function engine(X) {
       var noL = le.rows.filter(function (r) { return r.rent == null; }); if (noL.length) v.means.push(T('No lease is filed for {units}.', { units: { us: noL.map(function (r) { return r.unit; }) } }));
       if (!v.means.length) v.means.push(T('Before you renew, get it in writing that short stays are allowed.'));
       acts(function (a) { return /^lease/.test(a.id); }); v.sure = sure(['costs', 'missing', 'files', 'rent']);
+    } else if (id === 'repeat') {
+      var gu = guests(), fav = gu.back[0];
+      v.what.push(gu.back.length ? T('Guests who came back or booked again: {n} of {m}, {p}.', { n: { n: gu.back.length }, m: { n: gu.all }, p: { p: gu.share } }) : T('No guest has come back yet, out of {m}.', { m: { n: gu.all } }));
+      if (gu.net > 0) v.what.push(T('Their later visits brought {x} after site fees.', { x: { m: gu.net } }));
+      if (fav) v.why.push(T('The most loyal guest came {n} times and stayed {x} nights.', { n: { n: fav.visits.length }, x: { n: fav.nights } }));
+      if (gu.likely) v.why.push(T('{n} of them are matched by name only, so check before you greet them as an old guest.', { n: { n: gu.likely } }));
+      if (months.length < 6) v.why.push(T('{n} months of stays are on record. Most guests need longer than that to come back.', { n: { n: months.length } }));
+      if (gu.fees > 0) v.means.push(T('The sites kept {x} on those later visits.', { x: { m: gu.fees } }));
+      if (gu.invite.length) v.means.push(T('Earlier guests with no new booking: {n}. They are listed below, the best first, and a short message costs nothing.', { n: { n: gu.invite.length } }));
+      if (!v.means.length) v.means.push(T('Ask every happy guest for a WhatsApp number, so that you can write to them later.')); v.sure = { level: gu.likely * 2 > gu.back.length ? 'medium' : 'high', gaps: [] };
     } else if (id === 'demand') {
       var d = demand; v.what.push(T('{p} of the next 30 nights are sold, {q} of the 30 after that.', { p: { p: d.n30.occ || 0 }, q: { p: d.n60.occ || 0 } }));
       if (d.wasOcc != null && d.wasNights) v.what.push(T('30 days ago the next 30 nights stood at {p}.', { p: { p: d.wasOcc } }));
@@ -819,7 +858,7 @@ function engine(X) {
   }
 
   return { today: today, thisMonth: thisMonth, first: first, focus: focus, months: months, units: units, unit: U, active: active, keys: keys, targets: targets, run: run, recur: recur, recent: recent, pl: pl, month: month, range: range, missing: missing, breakEven: breakEven, avail: avail,
-    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, leases: leases, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
+    owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, leases: leases, guests: guests, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
 }
 
 module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };

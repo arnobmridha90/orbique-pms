@@ -164,7 +164,7 @@ test('what-if: no change gives the month back; a higher price moves profit by th
 
 test('every report has a view with sentences whose values are all given', () => {
   const E = F.engine(base({ items: [{ id: 'b', kind: 'balance', amount: 500, date: '2027-02-27' }] }));
-  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'leases', 'demand', 'sites', 'market']) {
+  for (const id of ['health', 'invested', 'profit', 'cash', 'owed', 'units', 'leases', 'repeat', 'demand', 'sites', 'market']) {
     const v = E.view(id); assert.ok(v.what.length, id); assert.ok(v.sure, id);
     for (const s of [...v.what, ...v.why, ...v.means, ...v.act.flatMap((a) => [a.title, a.why])]) for (const m of s.t.matchAll(/\{(\w+)\}/g)) {
       const x = s.v[m[1]]; assert.ok(x !== undefined && x !== null, id + ': ' + s.t);
@@ -241,4 +241,20 @@ test('leases: the day to decide, the rent a unit can carry and the advice, worke
 test('cash without a bank balance: money in against money out, the weakest week, what is left', () => {
   const c = F.engine(base()).cash, w = c.cases.cautious; assert.equal(c.start, null);
   near(w.end, w.in - w.out); near(w.worst.v, Math.min(...w.line.map((x) => x.in - x.out))); assert.equal(w.worst.date, c.weeks[w.worst.i].from);
+});
+
+test('repeat guests: phone, e-mail or full name; a longer stay is one visit; two units at once are one visit', () => {
+  const X = base(), G = (id, name, a, b, o = {}) => ({ ...B('a', o.site || 'airbnb', a, b, 1000, 100), id, guest: name, phone: o.phone, email: o.email, live: o.live !== false });
+  X.bookings = [
+    G('1', 'Ana Lim', '2027-01-02', '2027-01-04', { phone: '+60 12-345 6789' }), G('2', 'A. Lim', '2027-02-01', '2027-02-03', { phone: '0123456789', site: 'direct' }),
+    G('3', 'Bo Tan Hui', '2027-01-05', '2027-01-07'), G('4', 'Tan  Hui BO', '2027-03-05', '2027-03-06'),
+    G('5', 'Cy Roe', '2027-01-08', '2027-01-10'), G('6', 'Cy Roe', '2027-01-10', '2027-01-12'), G('7', 'Cy Roe', '2027-01-09', '2027-01-11'),
+    G('8', 'John', '2027-01-01', '2027-01-02'), G('9', 'John', '2027-02-10', '2027-02-11'), G('10', 'Ana Lim', '2027-02-15', '2027-02-16', { live: false }),
+    G('11', '王小明', '2027-01-20', '2027-01-21', { email: 'w@mail.com' }), G('12', 'Wang', '2027-02-20', '2027-02-21', { email: 'W@mail.com' })
+  ];
+  const g = F.engine(X).guests(), of = (n) => g.back.find((x) => x.stays.some((b) => b.id === n));
+  assert.equal(g.all, 6); assert.equal(g.back.length, 3); assert.equal(of('1').sure, true); assert.equal(of('3').sure, false, 'a name alone is only likely'); assert.equal(of('11').sure, true);
+  assert.equal(of('5'), undefined, 'touching stays are one visit'); assert.equal(of('8'), undefined, 'one first name is not enough');
+  near(g.net, 900 * 3); near(g.fees, 300); near(of('1').net, 1800); assert.equal(of('3').next.in, '2027-03-05');
+  assert.deepEqual(g.invite.map((x) => x.id), ['2', '6', '8', '9'], 'not 4, who has a booking ahead, and not 12, who left a week ago');
 });
