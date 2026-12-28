@@ -5,12 +5,13 @@
      per night. The first row is the type's own plan of that kind (Flexible, Non-refundable or Weekly), which is what
      the website and walk-ins pay: the target every other row is compared with.
    - Each cell: the rate Orbique sends that night (its own day rate, else the plan it follows plus its rule), less the
-     workspace's last-minute deal on the nights it covers, less the site's discounts, less its commission and the tax
-     on the commission. Red = more than 3% under the target, green = more than 3% over, ringed = the lowest that night.
+     workspace's last-minute deal on the nights it covers, less the site's discounts, less its commission, the tax
+     on the commission and its payment charge. Red = more than 3% under the target, green = more than 3% over, ringed = the lowest that night.
    - Take-home or Guest price; Usual discounts (the ones set "always") or Worst case (also the "sometimes" ones,
      such as Booking.com Genius or Agoda Private Sale).
-   - What each site takes: blob netFees {sites: {airbnb: {commission, tax, discounts: [{name, pct, when}]}}, updatedAt, by},
-     one per workspace, edited here (pricing.rules). A site without settings uses its usual commission (D.channels).
+   - What each site takes: blob netFees {sites: {airbnb: {commission, tax, payment, discounts: [{name, pct, when}]}}, updatedAt, by},
+     one per workspace, edited here (pricing.rules). payment (the charge for handling the guest's payment, e.g. Booking.com)
+     is optional: without it the page uses what the site charged on the workspace's recent bookings (paymentSeen). A site without settings uses its usual commission (D.channels).
    Which site a plan sells on: plan.channel if set, else its name (Airbnb, Booking.com, Agoda, Expedia, Trip.com, Vrbo);
    a plan with none of these is the workspace's own (website / walk-in). Access: Pricing (view). */
 (function () {
@@ -35,15 +36,32 @@
     var c = site === 'direct' ? 0 : D.channels[site] ? Math.round(D.channels[site].feePct * 1000) / 10 : 15;
     return { commission: c, tax: 0, discounts: [] };
   }
+  /* the payment charge a site took on recent bookings, as % of the room price before tax (what the page's prices are):
+     the middle value of the last 20 whose note gives it ("Payment charge is MYR 9.15"). 0 when no booking has one.
+     The site works it out on the total with tax, so 2.52% there is 2.72% of the room price where the tax is 8%. */
+  var seen = {};
+  function paymentSeen(site) {
+    if (seen[site] !== undefined) return seen[site];
+    var list = (D.bookings || []).filter(function (b) { return b && b.channel === site && b.status !== 'cancelled' && !b.groupRef && +b.accommodation > 0 && b.otaNotes; })
+      .sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); }), got = [];
+    for (var i = 0; i < list.length && got.length < 20; i++) {
+      var m = /payment charge is\s+[a-z]{3}\s*([\d,]+(?:\.\d+)?)/i.exec(list[i].otaNotes), v = m ? +m[1].replace(/,/g, '') / +list[i].accommodation * 100 : 0;
+      if (v > 0 && v < 20) got.push(v);
+    }
+    got.sort(function (a, b) { return a - b; });
+    return (seen[site] = got.length ? r2(got[Math.floor((got.length - 1) / 2)]) : 0);
+  }
   function feesOf(site) {
     var s = D.netFees && D.netFees.sites && D.netFees.sites[site];
-    if (!s || typeof s !== 'object') return defaults(site);
+    if (!s || typeof s !== 'object') { var df = defaults(site); df.payment = paymentSeen(site); return df; }
     return {
+      payment: num(s.payment) !== null ? +s.payment : paymentSeen(site),
       commission: num(s.commission) !== null ? +s.commission : defaults(site).commission,
       tax: num(s.tax) || 0,
       discounts: (Array.isArray(s.discounts) ? s.discounts : []).filter(function (x) { return x && num(x.pct) > 0 && num(x.pct) < 100; })
     };
   }
+  function typedPayment(site) { var s = D.netFees && D.netFees.sites && D.netFees.sites[site]; return s && typeof s === 'object' ? num(s.payment) : null; }
   function isSet(site) { return !!(D.netFees && D.netFees.sites && D.netFees.sites[site]); }
   /* one night: the sent rate -> what the guest sees and what the business keeps */
   function calc(sent, lm, fees, worst) {
@@ -53,10 +71,11 @@
       if (x.when === 'sometimes' && !worst) return;
       var amt = price * (+x.pct / 100); steps.push([O.tpl(x.when === 'sometimes' ? '{name} ({p}%, sometimes)' : '{name} ({p}%)', { name: x.name || O.tr('Discount'), p: x.pct }), -amt]); price -= amt;
     });
-    var guest = price, com = price * fees.commission / 100, tax = com * fees.tax / 100;
+    var guest = price, com = price * fees.commission / 100, tax = com * fees.tax / 100, pay = price * (fees.payment || 0) / 100;
     if (com) steps.push([O.tpl('Commission ({p}%)', { p: fees.commission }), -com]);
     if (tax) steps.push([O.tpl('Tax on the commission ({p}%)', { p: fees.tax }), -tax]);
-    return { sent: sent, guest: guest, net: guest - com - tax, steps: steps };
+    if (pay) steps.push([O.tpl('Payment charge ({p}%)', { p: fees.payment }), -pay]);
+    return { sent: sent, guest: guest, net: guest - com - tax - pay, steps: steps };
   }
   /* the workspace's last-minute deal for one night (as the channel manager: api/_lib/channex-sync.js lastMinuteFactor) */
   function lastMinute(iso) {
@@ -255,10 +274,11 @@
 
   function feesHTML(sites) {
     var ed = canEdit();
-    return '<div class="card nr-fees"><div class="card-head"><div><h3>What each site takes</h3><div class="sub">Used for every number above. Take them from a recent payout on each site. “Sometimes” discounts count only in Worst case.</div></div></div><div class="nr-wrap"><table><thead><tr><th>Site</th><th class="num">Commission</th><th class="num">Tax on it</th><th>Discounts</th><th class="num">Keeps of 100</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    return '<div class="card nr-fees"><div class="card-head"><div><h3>What each site takes</h3><div class="sub">Used for every number above. Take them from a recent payout on each site. “Sometimes” discounts count only in Worst case.</div></div></div><div class="nr-wrap"><table><thead><tr><th>Site</th><th class="num">Commission</th><th class="num">Tax on it</th><th class="num">Payment charge</th><th>Discounts</th><th class="num">Keeps of 100</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' +
       sites.map(function (s) {
         var f = feesOf(s), usual = calc(100, 1, f, false).net, worst = calc(100, 1, f, true).net;
-        return '<tr><td><b>' + esc(siteName(s)) + '</b>' + (isSet(s) || s === 'direct' ? '' : '<div class="xs muted">Usual rate, not checked yet</div>') + '</td><td class="num">' + f.commission + '%</td><td class="num">' + (f.tax ? f.tax + '%' : '–') + '</td><td>' +
+        return '<tr><td><b>' + esc(siteName(s)) + '</b>' + (isSet(s) || s === 'direct' ? '' : '<div class="xs muted">Usual rate, not checked yet</div>') + '</td><td class="num">' + f.commission + '%</td><td class="num">' + (f.tax ? f.tax + '%' : '–') + '</td><td class="num">' +
+          (f.payment ? f.payment + '%' + (typedPayment(s) === null ? '<div class="xs muted">From your bookings</div>' : '') : '–') + '</td><td>' +
           (f.discounts.length ? f.discounts.map(function (x) { return esc(x.name || 'Discount') + ' ' + x.pct + '%' + (x.when === 'sometimes' ? ' <span class="xs muted">(sometimes)</span>' : ''); }).join('<br>') : '<span class="muted">None</span>') +
           '</td><td class="num keep">' + fmt.num(usual, 1) + (Math.abs(worst - usual) > 0.05 ? '<div class="xs muted">' + fmt.num(worst, 1) + ' worst</div>' : '') + '</td>' +
           (ed ? '<td class="num"><button type="button" class="btn btn-ghost btn-xs" data-edit-site="' + esc(s) + '">Edit</button></td>' : '') + '</tr>';
@@ -288,21 +308,22 @@
     }
     function body() {
       return '<div class="nr-edit"><div class="grid2"><div class="field"><label for="nr-com">Commission %</label><input id="nr-com" class="input" type="number" min="0" max="60" step="0.01" value="' + esc(f.commission) + '"><span class="hint">Of the price after discounts</span></div>' +
-        '<div class="field"><label for="nr-tax">Tax on the commission %</label><input id="nr-tax" class="input" type="number" min="0" max="50" step="0.01" value="' + esc(f.tax) + '"><span class="hint">e.g. 8% SST</span></div></div>' +
+        '<div class="field"><label for="nr-tax">Tax on the commission %</label><input id="nr-tax" class="input" type="number" min="0" max="50" step="0.01" value="' + esc(f.tax) + '"><span class="hint">e.g. 8% SST</span></div>' +
+        '<div class="field"><label for="nr-pay">Payment charge %</label><input id="nr-pay" class="input" type="number" min="0" max="20" step="0.01" placeholder="' + esc(paymentSeen(site)) + '" value="' + esc(typedPayment(site) === null ? '' : typedPayment(site)) + '"><span class="hint">Leave empty to use your recent bookings</span></div></div>' +
         '<div class="field" style="margin-top:12px"><label>Discounts the site takes off your price</label><div data-lines>' + lines.map(lineHTML).join('') + '</div>' +
         '<button type="button" class="btn btn-ghost btn-xs" data-add style="margin-top:6px;align-self:flex-start">' + O.icon('plus') + 'Add a discount</button></div>' +
         '<div class="ex" data-ex></div></div>';
     }
     function read(el) {
-      var com = num(O.$('#nr-com', el).value), tax = num(O.$('#nr-tax', el).value);
+      var com = num(O.$('#nr-com', el).value), tax = num(O.$('#nr-tax', el).value), pay = num(O.$('#nr-pay', el).value);
       lines = O.$$('[data-line]', el).map(function (row) { return { name: O.$('[data-k=name]', row).value.trim(), pct: num(O.$('[data-k=pct]', row).value), when: O.$('[data-k=when]', row).value }; });
-      return { commission: com, tax: tax, discounts: lines };
+      return { commission: com, tax: tax, payment: pay, discounts: lines };
     }
     function example(el) {
-      var v = read(el), ok = v.commission !== null && v.commission >= 0 && v.commission <= 60 && (v.tax === null || (v.tax >= 0 && v.tax <= 50));
+      var v = read(el), ok = v.commission !== null && v.commission >= 0 && v.commission <= 60 && (v.tax === null || (v.tax >= 0 && v.tax <= 50)) && (v.payment === null || (v.payment >= 0 && v.payment <= 20));
       var ex = O.$('[data-ex]', el);
-      if (!ok) { ex.textContent = 'Commission is 0 to 60% and tax 0 to 50%.'; return; }
-      var ff = { commission: v.commission, tax: v.tax || 0, discounts: v.discounts.filter(function (x) { return x.pct > 0 && x.pct < 100; }) };
+      if (!ok) { ex.textContent = 'Commission is 0 to 60%, tax 0 to 50% and the payment charge 0 to 20%.'; return; }
+      var ff = { commission: v.commission, tax: v.tax || 0, payment: v.payment === null ? paymentSeen(site) : v.payment, discounts: v.discounts.filter(function (x) { return x.pct > 0 && x.pct < 100; }) };
       var a = calc(100, 1, ff, false).net, b = calc(100, 1, ff, true).net;
       ex.textContent = O.tpl(Math.abs(a - b) > 0.005 ? 'Of every 100 the site gets from Orbique, you keep {a} ({b} when the “sometimes” discounts apply).' : 'Of every 100 the site gets from Orbique, you keep {a}.', { a: fmt.num(a, 2), b: fmt.num(b, 2) }) + ' ' + O.tpl('To take home your own price, the plan needs a markup of +{p}%.', { p: fmt.num((100 / a - 1) * 100, 1) });
     }
@@ -325,8 +346,10 @@
           var v = read(el);
           if (v.commission === null || v.commission < 0 || v.commission > 60) { U.toast('Commission should be between 0 and 60%', 'bad'); return false; }
           if (v.tax !== null && (v.tax < 0 || v.tax > 50)) { U.toast('Tax should be between 0 and 50%', 'bad'); return false; }
+          if (v.payment !== null && (v.payment < 0 || v.payment > 20)) { U.toast('The payment charge should be between 0 and 20%', 'bad'); return false; }
           if (v.discounts.some(function (x) { return x.pct === null || x.pct <= 0 || x.pct >= 90; })) { U.toast('Each discount needs a percent between 0 and 90', 'bad'); return false; }
           feeStore().sites[site] = { commission: r2(v.commission), tax: r2(v.tax || 0), discounts: v.discounts.map(function (x) { return { name: x.name.slice(0, 40), pct: r2(x.pct), when: x.when === 'sometimes' ? 'sometimes' : 'always' }; }) };
+          if (v.payment !== null) feeStore().sites[site].payment = r2(v.payment);
           stamp();
           audit(O.tpl('Changed what {site} takes: {c}% commission, {t}% tax on it, {n} discounts', { site: siteName(site), c: r2(v.commission), t: r2(v.tax || 0), n: v.discounts.length }));
           O.emit('data', { type: 'netrates' }); rerender();
@@ -342,6 +365,7 @@
     desc: 'What you take home per night on every booking site, after commission and discounts, next to your own price',
     render: function (root, ctx) {
       ctx.setActions('');
+      seen = {};
       if (!canView()) { root.innerHTML = '<div class="card"><div class="empty"><p>Net rates need the Pricing permission.</p></div></div>'; return; }
       var blds = (D.buildings || []).filter(function (b) { return !isArchived(b) && tiersOf(b.id).length; });
       if (!O.channel || !blds.length) {
