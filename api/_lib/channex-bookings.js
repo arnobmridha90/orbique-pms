@@ -150,6 +150,20 @@ function agodaSellRatio(room) {
 function priceOf(item) { return money(item && (item.total_price !== undefined ? item.total_price : item.amount !== undefined ? item.amount : item.price)); }
 const matches = (item, re) => re.test(String((item && item.name) || '') + ' ' + String((item && item.type) || ''));
 
+/**
+ * Booking.com's charge for collecting the guest's payment (Payments by Booking.com). It comes on top of ota_commission and is
+ * taken out of the payout. The booking's note gives it with its currency ("Payment charge is MYR 9.15264"); meta.payment_charge
+ * is the same amount in cents. 0 when the booking has none, so an account that is not charged is not affected.
+ */
+export function bookingPaymentCharge(rev) {
+  const m = /payment charge is\s+([a-z]{3})\s*([\d,]+(?:\.\d+)?)/i.exec(String((rev && rev.notes) || ''));
+  const cur = String((rev && rev.currency) || '').toUpperCase();
+  let v = m && (!cur || m[1].toUpperCase() === cur) ? num(m[2].replace(/,/g, '')) : 0;
+  if (!v) v = num(isObj(rev && rev.meta) ? rev.meta.payment_charge : 0) / 100;
+  const total = num(rev && rev.amount);
+  return v > 0 && v < total * 0.2 ? v : 0; // a figure this far off is not a payment charge
+}
+
 /* ---------- revision -> bookings (pure) ---------- */
 
 /**
@@ -186,6 +200,7 @@ export function revisionToBookings(rev, ctx = {}) {
   const roomShares = rooms.map((r) => money(r && r.amount));
   const shareSum = roomShares.reduce((a, b) => a + b, 0);
   const commission = rev.ota_commission === null || rev.ota_commission === undefined || rev.ota_commission === '' ? null : money(rev.ota_commission);
+  const payCharge = channel === 'booking' && collect === 'ota' ? bookingPaymentCharge(rev) : 0;
   const groupRef = rooms.length > 1 ? 'CX-' + String(rev.booking_id || rev.id || '').slice(0, 8).toUpperCase() : undefined;
   const problems = [];
   const bookings = rooms.map((room, i) => {
@@ -216,6 +231,7 @@ export function revisionToBookings(rev, ctx = {}) {
     const keep = commission === null ? siteKeep(ctx.netFees, channel) : 0;
     const estPct = keep ? 1 - keep : feePct;
     let platformFee = commission !== null ? money(commission * share) : currency && currency !== 'MYR' ? money(accommodation * estPct) : Math.round(accommodation * estPct);
+    if (payCharge) platformFee = money(platformFee + money(payCharge * share));
     // Agoda's amounts are what the property receives; its price to the guest is refsell_amt, so the fee is the difference
     const sellRatio = channel === 'agoda' && commission === null ? agodaSellRatio(room) : 0;
     // what the business keeps: when the guest pays at the property the site still invoices its commission afterwards

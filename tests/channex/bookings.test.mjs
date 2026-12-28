@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   revisionToBookings, mergeBooking, detectConflicts, channelOf, stripRevision, revisionAttrs, newBookingFields,
-  newBookingId, newDoorCode, newGuestToken, utcIso, myt, CHANNEL_KEYS, revisionNights, pinListing, keepOnListingUnit
+  newBookingId, newDoorCode, newGuestToken, utcIso, myt, CHANNEL_KEYS, revisionNights, pinListing, keepOnListingUnit, bookingPaymentCharge
 } from '../../api/_lib/channex-bookings.js';
 import { authentic, eventRow } from '../../api/channex-webhook.js';
 import { signature } from '../../api/_lib/channex.js';
@@ -88,6 +88,29 @@ test('revisionToBookings: several rooms share a groupRef and split the amounts; 
   assert.equal(bookings[0].paidAt, undefined, 'collected by the property: not paid yet');
   assert.equal(bookings[1].unitTypeId, null);
   assert.deepEqual(problems.map((p) => [p.kind, p.room]), [['unmapped_room', 1], ['unmapped_rate', 1]]);
+});
+
+test('revisionToBookings: Booking.com payment charge comes off the payout with the commission', () => {
+  const room = Object.assign({}, rev().rooms[0], { amount: '363.20', days: { '2026-11-20': '168.15', '2026-11-21': '168.15' }, taxes: [{ name: 'VAT (8%)', total_price: '26.90' }] });
+  const pay = (over) => rev(Object.assign({ amount: '363.20', ota_commission: '77.35', services: [], rooms: [room],
+    notes: '** THIS RESERVATION HAS BEEN PRE-PAID **\nBOOKING NOTE : Payment charge is MYR 9.15264\nHello', meta: { payment_charge: '915' } }, over || {}));
+  const one = (over) => revisionToBookings(pay(over), ctx()).bookings[0];
+  const b = one();
+  assert.equal(b.total, 363.2); assert.equal(b.platformFee, 86.5); assert.equal(b.payout, 276.7); assert.equal(b.feeEstimated, undefined);
+  assert.equal(one({ notes: null }).platformFee, 86.5, 'from meta, in cents');
+  assert.equal(one({ meta: {} }).platformFee, 86.5, 'from the note');
+  // no charge: not in the booking, zero, the guest pays at the property, another site, or not a believable figure
+  for (const over of [{ notes: null, meta: {} }, { notes: null, meta: { payment_charge: 0 } }, { payment_collect: 'property' }, { notes: null, meta: { payment_charge: '36320' } }]) {
+    assert.equal(one(over).platformFee, 77.35); assert.equal(one(over).payout, 285.85);
+  }
+  assert.equal(one({ unique_id: 'EXP-1', ota_name: 'Expedia' }).platformFee, 77.35);
+  assert.equal(bookingPaymentCharge({ amount: '5000', currency: 'MYR', notes: 'Payment charge is MYR 1,026.50' }), 0, 'over a fifth of the total');
+  assert.equal(bookingPaymentCharge({ amount: '50000', currency: 'MYR', notes: 'Payment charge is MYR 1,026.50' }), 1026.5);
+  // several rooms: split like the commission
+  const half = (n) => Object.assign({}, room, { amount: n });
+  const two = revisionToBookings(pay({ rooms: [half('90.80'), half('272.40')] }), ctx()).bookings;
+  assert.deepEqual(two.map((x) => x.platformFee), [21.63, 64.87]);
+  assert.equal(Math.round((two[0].platformFee + two[1].platformFee) * 100) / 100, 86.5);
 });
 
 test('revisionToBookings: cancelled status, estimated fee without ota_commission, channel from prefix or name', () => {
