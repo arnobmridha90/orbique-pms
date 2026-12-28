@@ -91,3 +91,7 @@ psqlq "$URL3" -f tests/sql/unit_files.sql 2>&1 | sed 's/^psql:[^:]*:[0-9]*: NOTI
 echo "== team chat (0024, with a Storage stand-in)"
 for i in 1 2; do psqlq "$URL3" -f supabase/migrations/0024_team_chat.sql >/dev/null 2>&1 || { echo "re-running 0024_team_chat.sql with psql failed"; psqlq "$URL3" -f supabase/migrations/0024_team_chat.sql; exit 1; }; done
 psqlq "$URL3" -f tests/sql/team_chat.sql 2>&1 | sed 's/^psql:[^:]*:[0-9]*: NOTICE:  /  /'
+
+echo "== receipts on expenses (0036, with a Storage stand-in)"
+for i in 1 2; do psqlq "$URL3" -f supabase/migrations/0036_expense_files.sql >/dev/null 2>&1 || { echo "re-running 0036_expense_files.sql with psql failed"; psqlq "$URL3" -f supabase/migrations/0036_expense_files.sql; exit 1; }; done
+psqlq "$URL3" -f tests/sql/expense_files.sql 2>&1 | sed 's/^psql:[^:]*:[0-9]*: NOTICE:  /  /'

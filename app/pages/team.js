@@ -437,6 +437,7 @@ button.tc-person{width:100%;background:none;border:none;text-align:left;color:va
     });
   }
   /* photos: at most 1600 px on the long side as JPEG (GIF, HEIC and small photos go as they are) */
+  TCX.shrink = shrink; /* also used for receipts (pages/expense-files.js) */
   function shrink(file, max, quality) {
     max = max || 1600; quality = quality || 0.85;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 350000 || typeof document === 'undefined') return Promise.resolve(file);

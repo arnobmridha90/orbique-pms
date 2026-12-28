@@ -858,8 +858,11 @@
     if (S.readOnly) return Promise.reject(new Error('This workspace is paused, so nothing can be changed right now.'));
     return null;
   }
-  /* the unit files' documents (Storage) before reset_org clears the rows; a file that cannot be removed does not stop the reset */
-  function purgeUnitDocs() { return O.unitFile ? O.unitFile.purgeDocs().catch(function (e) { console.error('unit documents', e); }) : Promise.resolve(); }
+  /* the unit files' documents and the expenses' receipts (Storage) before reset_org clears the rows; a file that cannot be removed does not stop the reset */
+  function purgeUnitDocs() {
+    return (O.unitFile ? O.unitFile.purgeDocs().catch(function (e) { console.error('unit documents', e); }) : Promise.resolve())
+      .then(function () { return O.expFiles ? O.expFiles.purge() : null; }).catch(function (e) { console.error('receipt files', e); });
+  }
   /* Brand & Setup "Workspace data": load the demo / start empty / reset (the page reloads afterwards) */
   A.loadDemo = function () {
     var no = needOwner(); if (no) return no;

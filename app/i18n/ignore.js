@@ -814,5 +814,7 @@ O.I18N_IGNORE = [
   "Airbnb (AirROI)",
   "Google Hotels (DataForSEO)",
   "km",
-  "m"
+  "m",
+  /* receipts on expenses: log lines, a selector, and the start of an activity line translated as a whole */
+  "receipt upload", "receipt files", "input, textarea", "Edited the expense"
 ];
