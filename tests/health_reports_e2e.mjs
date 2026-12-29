@@ -14,7 +14,7 @@ if (!url) { console.error('usage: node tests/health_reports_e2e.mjs <app url> [f
 const fails = [], errs = [];
 const check = (cond, what) => { if (cond) console.log('ok  ' + what); else { console.log('FAIL ' + what); fails.push(what); } };
 const jspdf = new URL('./vendor/jspdf.umd.min.js', import.meta.url).pathname;
-const IDS = ['health', 'invested', 'profit', 'cash', 'owed', 'payouts', 'budget', 'alerts', 'units', 'leases', 'repeat', 'demand', 'sites', 'market', 'whatif', 'growth'];
+const IDS = ['health', 'invested', 'profit', 'cash', 'owed', 'payouts', 'budget', 'alerts', 'units', 'leases', 'repeat', 'demand', 'sites', 'market', 'whatif', 'growth', 'pack'];
 const browser = await chromium.launch();
 async function open(viewport, mobile) {
   const ctx = await browser.newContext({ viewport, hasTouch: !!mobile, isMobile: !!mobile, reducedMotion: 'reduce' });
@@ -33,7 +33,7 @@ const text = (pg, s) => pg.locator(s).first().innerText();
 
 for (const [name, vp, mob] of [['web', { width: 1280, height: 860 }, false], ['phone', { width: 390, height: 844 }, true]]) {
   const pg = await open(vp, mob);
-  check(await pg.locator('.hr-tile').count() === 15, name + ': the fifteen report cards and the score are on top');
+  check(await pg.locator('.hr-tile').count() === 16, name + ': the sixteen report cards and the score are on top');
   check(!(await pg.locator('[data-lib-list]').isVisible()), name + ': the other reports are folded');
   check(await wide(pg) <= 0, name + ': the first screen does not scroll sideways'); await shot(pg, name + '-hub');
   for (const id of IDS) {
@@ -83,6 +83,18 @@ await pg.evaluate(() => { const l = O.healthReports.engine().alerts().open.filte
 await pg.waitForFunction(() => O.state.page === 'expenses' && document.querySelector('.table tbody tr')); check((await pg.locator('.table tbody tr').count()) > 0, 'an alert opens the expenses it speaks of');
 await pg.evaluate(() => { const b = O.data.bookings.filter((x) => x.status === 'checked_out' && x.checkOut < '2026-09-20')[0]; b.guest.name = 'Test Visitor'; b.guest.phone = '+60 11-9999 0000'; b.guest.email = ''; O.emit('data'); O.go('reports', { report: 'repeat' }); }); await pg.locator('[data-hr-go^="invite:"]').first().click(); await pg.waitForSelector('#hr-letter');
 check(/Thank you for staying/.test(await pg.inputValue('#hr-letter')), 'a message to an earlier guest is ready to copy'); await shot(pg, 'web-guest-letter'); await pg.locator('.modal .btn', { hasText: 'Close' }).click(); await pg.waitForSelector('.modal', { state: 'detached' });
+await pg.addScriptTag({ path: jspdf });
+/* the accountant pack: agrees with the profit report, holds the receipts, names those it could not read */
+const pk = await pg.evaluate(async () => {
+  const E = O.healthReports.engine(), p = { from: E.focus, to: E.focus }, e = O.data.expenses.filter((x) => x.date.slice(0, 7) === E.focus.slice(0, 7));
+  e[0].receiptImg = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='; e[1].files = [{ id: 'gone', path: 'x/y', name: 'gone.pdf', mime: 'application/pdf' }]; O.emit('data');
+  const x = O.accountPack.data(O.healthReports.engine(), p), m = O.healthReports.engine().month(E.focus), r = await O.accountPack.make(O.healthReports.engine(), p, { label: 'Test', texts: O.healthReports.packTexts(p), receipts: true });
+  return { inc: x.totals.income - m.gross, fee: x.totals.fees - m.fees, cost: x.totals.opex - m.opex, name: r.name, sig: String.fromCharCode(r.data[0], r.data[1]), lost: r.lost.length, dep: [E.owed.deposits.filter((q) => q.file).length, x.owed.filter((q) => q[2] === 'Landlord').length], count: r.count, zip: Array.from(r.data) };
+});
+check(Math.abs(pk.inc) < 0.01 && Math.abs(pk.fee) < 0.01 && Math.abs(pk.cost) < 0.01, 'the pack has the same income, fees and costs as the profit report ' + [pk.inc, pk.fee, pk.cost]);
+check(pk.dep[0] === pk.dep[1], 'the deposits in the unit files are in the pack ' + pk.dep); check(/-accountant-\d{4}-\d{2}\.zip$/.test(pk.name) && pk.sig === 'PK' && pk.lost >= 1 && pk.count >= 7, 'the pack is a ZIP with the receipts, and names those it could not read ' + [pk.name, pk.lost, pk.count]); fs.writeFileSync(`${process.argv[3] || '/tmp'}/pack.zip`, Buffer.from(pk.zip));
+await pg.evaluate(() => O.go('reports', { report: 'pack' })); await pg.waitForSelector('[data-hr-pack]'); await shot(pg, 'web-pack');
+const [pdl] = await Promise.all([pg.waitForEvent('download'), pg.click('[data-hr-pack]')]); check(/\.zip$/.test(pdl.suggestedFilename()), 'the button downloads the pack');
 /* payout matching: by hand, then from a statement */
 const wait = await pg.evaluate(() => { const E = O.healthReports.engine(), s = E.payouts.open.filter((x) => x.site === 'airbnb' && x.out < O.data.TODAY)[0]; return s && { id: s.id, amount: s.amount, out: s.out, ref: (O.data.bookings.find((b) => b.id === s.id) || {}).reservationCode || null }; });
 await pg.evaluate(() => O.go('reports', { report: 'payouts' })); await pg.waitForSelector('[data-hr-add="payout"]');

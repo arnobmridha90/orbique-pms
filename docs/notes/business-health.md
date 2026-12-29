@@ -1,6 +1,6 @@
 # Business health reports
 
-The sixteen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
+The seventeen reports at the top of **Reports**: business health (score), money invested and payback, profit, cash forecast,
 owed to you and what you owe, payout matching, budget, unit profit, lease renewals, repeat guests, cost alerts, demand ahead, booking sites, market position, what-if model, and improve or add
 units. The older reports sit below in the folded "Other reports".
 
@@ -92,3 +92,10 @@ middle amount of its kind, a dearer sold night, rent above the lease, and rent o
 two days after the payment day (the 7th when none is set). Limits and the bell are in `settings.costAlerts` ({pct, min, bell});
 alerts put away are in `settings.costSeen` and dropped after 400 days. The bell shows them only to people with `reports.finance`,
 about twelve seconds after opening, because the finance records and unit files are read late on purpose.
+
+## Accountant pack (`app/pages/accountpack.js`, `api/_lib/shared/accountpack.cjs`, report `pack`)
+One ZIP for the chosen months: profit and loss (PDF), and CSV lists of income stay by stay, costs with the name of each receipt,
+open deposits, loans and unpaid amounts on the last day, and payouts received, plus the receipts themselves. Only what is recorded
+counts: estimates from the unit files are named as a note, not put into the profit. It is put together in the browser and
+downloaded; nothing is sent. Guest names, phones and e-mails stay out. A receipt that cannot be read is named in the pack instead
+of stopping it. Needs `reports.finance` and `reports.export`. It is not part of the full business review.
