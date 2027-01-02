@@ -346,14 +346,14 @@
     return { booked: booked, blocked: blocked };
   }
   /* what a booked night brings in for the room, on the same basis as the nightly price, per night: the payout (else the
-     total) less tourism tax and the guest's cleaning fee, and less the commission when the payout is the whole total.
+     total) less tourism tax, the guest's cleaning fee and extra charges, and less the commission when the payout is the whole total.
      The booking site's commission is charged on the guest's total, which for Booking.com and Agoda is the room amount
      with their markup on top, so the room amount less the whole commission would count it twice. Without a payout or a
      total: the room amount less the commission. null when nothing is recorded */
   function bookedNet(b) {
     var n = b.nights || d.diff(b.checkIn, b.checkOut) || 1, fee = Number(b.platformFee) || 0;
     var total = Number(b.total) || 0, pay = Number(b.payout) > 0 ? Number(b.payout) : total;
-    if (pay > 0) return Math.max(0, (pay - (Number(b.tourismTax) || 0) - (Number(b.cleaningFee) || 0) - (pay === total ? fee : 0)) / n);
+    if (pay > 0) return Math.max(0, (pay - (Number(b.tourismTax) || 0) - (Number(b.cleaningFee) || 0) - O.stayprice.extras(b) - (pay === total ? fee : 0)) / n);
     if (Number(b.accommodation) > 0) return Math.max(0, (Number(b.accommodation) - fee) / n);
     return null;
   }

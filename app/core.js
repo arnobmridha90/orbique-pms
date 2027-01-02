@@ -1292,9 +1292,33 @@
   /* ---------------- invoices & receipts ---------------- */
   O.invoice = {};
   O.invoice.lines = function (b) {
-    var p = O.guestPlace(b), mc = { cur: b }, rows = [[d.fmt(b.checkIn) + ' – ' + d.fmt(b.checkOut) + ' · ' + p.name, b.nights + ' night' + (b.nights > 1 ? 's' : '') + ' × ' + O.fmt.money(b.nightly, mc), b.accommodation], ['Cleaning fee', '', b.cleaningFee]];
+    var p = O.guestPlace(b), mc = { cur: b }, stay = d.fmt(b.checkIn) + ' – ' + d.fmt(b.checkOut) + ' · ' + p.name, rows = [], SP = O.stayprice;
+    var amt = function (n) { return O.fmt.money(n, { cur: b, dp: n % 1 ? 2 : 0 }); }, m = b.monthlyPrice > 0 ? SP.monthly(b.checkIn, b.checkOut, b.monthlyPrice) : null;
+    if (m) { /* priced by the month (app/pages/bookings.js); the last row takes what is left, so the rows always add up */
+      if (m.months) rows.push([stay, m.months + ' month' + (m.months > 1 ? 's' : '') + ' × ' + amt(b.monthlyPrice), m.days ? m.monthsAmount : b.accommodation]);
+      if (m.days || !m.months) rows.push([m.months ? 'Extra days' : stay, m.days + ' day' + (m.days > 1 ? 's' : ''), SP.r2(b.accommodation - (m.months ? m.monthsAmount : 0))]);
+    } else rows.push([stay, b.nights + ' night' + (b.nights > 1 ? 's' : '') + ' × ' + O.fmt.money(b.nightly, mc), b.accommodation]);
+    if (b.cleaningFee) rows.push(['Cleaning fee', '', b.cleaningFee]);
+    if (+b.extraBed) rows.push(['Extra bed', '', +b.extraBed]);
+    SP.charges(b).forEach(function (c) { rows.push([c.label, c.qty === 1 ? '' : c.qty + ' × ' + amt(c.price), SP.amount(c)]); });
     if (b.tourismTax && O.tourismTaxApplies(b)) rows.push(['Tourism tax (foreign guests, ' + O.fmt.money(10, mc) + ' per night)', b.nights + ' × ' + O.fmt.money(10, mc), b.tourismTax]);
     return rows;
+  };
+  /* the same amounts as <dt>/<dd> pairs, in the app's language: the booking drawer and the booking forms. With two places
+     after the point only where an amount has sen, so what is shown adds up */
+  O.invoice.payLines = function (b) {
+    var SP = O.stayprice, out = [], amt = function (n) { n = SP.r2(n); return O.fmt.money(n, { cur: b, dp: n % 1 ? 2 : 0 }); };
+    function row(label, n, keep) { out.push('<dt' + (keep ? ' data-no-i18n' : '') + '>' + O.esc(label) + '</dt><dd>' + amt(n) + '</dd>'); }
+    if (b.monthlyPrice > 0) {
+      var m = SP.monthly(b.checkIn, b.checkOut, b.monthlyPrice);
+      if (m.months) row(O.fmt.plural(m.months, 'month') + ' × ' + amt(b.monthlyPrice), m.monthsAmount);
+      if (m.days) row(m.months ? O.tpl('Extra days ({n})', { n: m.days }) : O.fmt.plural(m.days, 'day'), m.daysAmount);
+    } else row(b.nights + ' × ' + O.fmt.money(b.nightly, { cur: b }), b.accommodation);
+    row('Cleaning fee', b.cleaningFee || 0);
+    if (+b.extraBed) row('Extra bed', +b.extraBed);
+    SP.charges(b).forEach(function (c) { row(O.t(c.label) + (c.qty === 1 ? '' : ' (' + c.qty + ' × ' + amt(c.price) + ')'), SP.amount(c), true); });
+    if (b.tourismTax) row('Tourism tax', b.tourismTax);
+    return out.join('');
   };
   O.invoice.canReceipt = function (b) { return !!b.paidAt; };
   /* HTML document preview — kind: 'invoice' | 'receipt' */
@@ -1545,8 +1569,8 @@
         (b.status !== 'cancelled' && b.checkOut > D.TODAY ? '<div><div class="section-title" style="margin-top:0">Arrival readiness</div>' + O.readinessHTML(b) + '<div class="row-flex wrap" style="margin-top:8px">' + (!b.idVerified && canEdit ? '<button class="btn btn-ghost btn-sm" data-act="verify">Mark ID verified</button>' : '') + (canCodes ? '<button class="btn btn-ghost btn-sm" data-act="lock">' + O.icon('key') + 'Change door code</button><span class="small muted">Guest code <span class="kbd">' + O.esc(b.doorCode || '') + '</span></span>' : '') + '</div></div>' : '') +
         bookingTasksHTML(b) +
         '<div><div class="section-title" style="margin-top:0">Guest</div><div class="row-flex">' + U.avatar(b.guest.name) + '<div class="grow"><div class="b">' + O.esc(b.guest.name) + '</div><div class="small muted">' + O.esc(b.guest.countryName || '') + contact + '</div></div>' + (O.can('inbox') && (conv || (b.status !== 'cancelled' && b.checkOut >= D.TODAY && O.can('inbox.send'))) ? '<button class="btn btn-ghost btn-sm" data-act="chat">' + O.icon('chat') + 'Message</button>' : '') + '</div></div>' +
-        (canMoney ? '<div><div class="section-title" style="margin-top:0">Payment</div><dl class="kv"><dt>' + b.nights + ' × ' + O.fmt.money(b.nightly, { cur: b }) + '</dt><dd>' + O.fmt.money(b.accommodation, { cur: b }) + '</dd><dt>Cleaning fee</dt><dd>' + O.fmt.money(b.cleaningFee, { cur: b }) + '</dd>' + (b.tourismTax ? '<dt>Tourism tax</dt><dd>' + O.fmt.money(b.tourismTax, { cur: b }) + '</dd>' : '') + '<dt class="tot">Guest paid</dt><dd class="tot">' + O.fmt.money(b.total, { cur: b }) + '</dd>' +
-        (O.isOwner() ? (b.channel === 'direct' && !b.platformFee ? '' : '<dt>' + O.esc(O.tpl('{site} fee', { site: U.platName(b.channel) })) + '</dt><dd>−' + O.fmt.money(b.platformFee, { cur: b }) + '</dd>') + '<dt class="tot">Payout</dt><dd class="tot">' + O.fmt.money(b.payout, { cur: b }) + '</dd>' : '') + '</dl></div>' : '') +
+        (canMoney ? '<div><div class="section-title" style="margin-top:0">Payment</div><dl class="kv">' + O.invoice.payLines(b) + '<dt class="tot">' + (b.channel === 'direct' && !b.paidAt ? 'Guest pays' : 'Guest paid') + '</dt><dd class="tot">' + O.fmt.money(b.total, { cur: b, dp: b.total % 1 ? 2 : 0 }) + '</dd>' +
+        (O.isOwner() ? (b.channel === 'direct' && !b.platformFee ? '' : '<dt>' + O.esc(O.tpl('{site} fee', { site: U.platName(b.channel) })) + '</dt><dd>−' + O.fmt.money(b.platformFee, { cur: b }) + '</dd>') + '<dt class="tot">Payout</dt><dd class="tot">' + O.fmt.money(b.payout, { cur: b, dp: b.channel === 'direct' && b.payout % 1 ? 2 : 0 }) + '</dd>' : '') + '</dl></div>' : '') +
         (b.status !== 'cancelled' && canInv && canMoney ? '<div><div class="section-title" style="margin-top:0">Invoice &amp; receipt</div>' +
           '<div class="list-row"><div class="lr-main"><div class="lr-title">Invoice ' + O.esc(b.invoiceNo || '') + '</div><div class="lr-sub">Created automatically ' + d.fmtY(b.invoiceDate || b.checkIn) + '</div></div>' + O.invoice.statusHTML(b, 'invoice') + '<button class="btn btn-ghost btn-xs" data-act="inv">View</button></div>' +
           '<div class="list-row"><div class="lr-main"><div class="lr-title">Receipt ' + O.esc(b.receiptNo || '') + '</div><div class="lr-sub">' + (b.paidAt ? 'Created automatically when paid, ' + d.fmtY(b.paidAt) : 'Created automatically when payment arrives') + '</div></div>' + O.invoice.statusHTML(b, 'receipt') + (b.paidAt || canPay ? '<button class="btn btn-ghost btn-xs" data-act="rcp">' + (b.paidAt ? 'View' : 'Record payment') + '</button>' : '') + '</div>' +

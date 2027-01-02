@@ -179,7 +179,7 @@
       { id: 'settings', paidUpto: { airbnb: a(-6), booking: a(-20) } }
     ];
     /* payouts for some finished stays: Airbnb one by one, Booking.com several at once and a little short */
-    var done = function (c) { return D.bookings.filter(function (b) { return b.channel === c && b.status === 'checked_out' && b.checkOut <= a(-8) && b.checkOut >= a(-60) && +b.accommodation > 0; }).sort(function (x, y) { return x.checkOut < y.checkOut ? 1 : -1; }); }, net = function (b) { return (+b.accommodation || 0) + (+b.cleaningFee || 0) - (+b.platformFee || 0); }, two = function (v) { return Math.round(v * 100) / 100; };
+    var done = function (c) { return D.bookings.filter(function (b) { return b.channel === c && b.status === 'checked_out' && b.checkOut <= a(-8) && b.checkOut >= a(-60) && +b.accommodation > 0; }).sort(function (x, y) { return x.checkOut < y.checkOut ? 1 : -1; }); }, net = function (b) { return (+b.accommodation || 0) + (+b.cleaningFee || 0) + O.stayprice.extras(b) - (+b.platformFee || 0); }, two = function (v) { return Math.round(v * 100) / 100; };
     done('airbnb').slice(0, 6).forEach(function (b, i) { out.push({ id: 'FI-PA' + i, kind: 'payout', site: 'airbnb', date: d.add(b.checkIn, 3), amount: two(net(b)), stays: [{ id: b.id, amount: null }] }); });
     var few = done('booking').slice(0, 4); if (few.length) out.push({ id: 'FI-PB', kind: 'payout', site: 'booking', date: a(-3), amount: two(few.reduce(function (t, b) { return t + net(b); }, 0) * 0.965), stays: few.map(function (b) { return { id: b.id, amount: null }; }) });
     out.forEach(function (x) { if (x.kind) x.createdAt = D.NOW; }); return out;

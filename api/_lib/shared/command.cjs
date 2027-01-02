@@ -194,7 +194,8 @@ function check(step, w) {
         if (!live(b) || b.status === 'checked_out') no('Only an upcoming or current stay can change dates.');
         if (otaLocked(b)) no('Dates of a ' + (b.channel || 'booking site') + ' booking change on that site; the change then arrives here by itself.');
         if (co <= ci) no('Check-out must be after check-in.');
-        else if (diff(ci, co) > 90) no('A booking can be at most 90 nights.');
+        else if (!(b.monthlyPrice > 0) && diff(ci, co) > 90) no('A booking can be at most 90 nights.');
+        else if (diff(ci, co) > MAX_NIGHTS) no('A booking can be at most 12 months.');
         if (ci !== b.checkIn && (ci < today || b.status === 'checked_in')) no('The check-in date cannot change to the past or after the guest arrived.');
         if (co !== b.checkOut && co <= today) no('Check-out cannot be in the past.');
         if (b.propertyId && co > ci) { const c = clash(w, b.propertyId, ci, co, [b.id]); if (c) no(unitLabel(w.units.find((x) => x.id === b.propertyId)) + ' is taken: ' + c + '.'); }

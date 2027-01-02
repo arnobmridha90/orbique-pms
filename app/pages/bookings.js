@@ -136,6 +136,8 @@
 .nb-sum{border:1px solid var(--border); border-radius:10px; padding:12px; background:var(--surface-2);}
 .nb-sum h4{font-size:13px; margin-bottom:2px;}
 .nb-sum .kv{font-size:12.5px; margin-top:10px;}
+.nb-sum .kv dd{white-space:nowrap;}
+.nb-wrap .field > .seg{align-self:flex-start;}
 .nb-avail{font-size:12px; font-weight:600; border-radius:8px; padding:7px 9px; line-height:1.4;}
 .nb-avail.ok{background:var(--ok-soft); color:var(--ok);}
 .nb-avail.bad{background:var(--bad-soft); color:var(--bad);}
@@ -150,6 +152,11 @@
 .nb-pay{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
 .nb-pay .select{width:auto; min-width:180px;}
 .nb-proto{font-size:11px; color:var(--muted);}
+.nb-ch{display:grid; grid-template-columns:minmax(0,1.5fr) 64px minmax(0,1fr) 36px; gap:8px; align-items:end; margin-bottom:8px;}
+.nb-ch .field label{font-size:11px;}
+.nb-ch .nb-chx{height:38px; padding:0; justify-content:center;}
+.nb-ch .nb-own{grid-column:1/-1;}
+.nb-ch + .nb-ch{border-top:1px solid var(--border); padding-top:8px;}
 .bk-linkbox{display:flex; gap:8px; align-items:center;}
 .bk-linkbox .input{font-size:12px;}
 .bk-unit .bu-top{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
@@ -765,15 +772,117 @@
     var at = 0; while (at < D.bookings.length && D.bookings[at].checkIn <= b.checkIn) at++;
     D.bookings.splice(at, 0, b);
   }
-  function reprice(b, p) { /* money follows nights and unit; the nightly price stays what the guest agreed */
-    b.accommodation = Math.round((b.nightly || 0) * b.nights);
-    b.cleaningFee = b.cleaningFee != null && p.id === b.propertyId ? b.cleaningFee : cleaningFor(p);
+  /* money follows the dates and unit; the nightly (or monthly) price and the cleaning fee stay what the guest agreed.
+     keepRoom: the room amount stays too (nothing about the price or the nights changed: an agreed total is not a round
+     nightly price × nights) */
+  function reprice(b, p, keepRoom) {
+    if (b.monthlyPrice > 0) { b.accommodation = O.stayprice.monthly(b.checkIn, b.checkOut, b.monthlyPrice).total; b.nightly = O.stayprice.r2(b.accommodation / b.nights); }
+    else if (!keepRoom) b.accommodation = Math.round((b.nightly || 0) * b.nights);
+    if (b.cleaningFee == null) b.cleaningFee = cleaningFor(p);
     b.tourismTax = b.guest.foreign && O.tourismTaxApplies(p) ? 10 * b.nights : 0;
-    var extra = b.extraBed || 0; /* the extra-bed charge of a website booking */
-    b.total = b.accommodation + b.cleaningFee + b.tourismTax + extra;
+    var extra = O.stayprice.extras(b), r2 = O.stayprice.r2; /* extra charges, and the extra-bed charge of a website booking */
+    b.total = r2(b.accommodation + b.cleaningFee + b.tourismTax + extra);
     b.platformFee = Math.round(b.accommodation * feePct(b.channel));
-    b.payout = b.total - b.platformFee;
-    b.revenue = b.accommodation + b.cleaningFee + extra;
+    b.payout = r2(b.total - b.platformFee);
+    b.revenue = r2(b.accommodation + b.cleaningFee + extra);
+    if (b.agreedTotal != null && b.agreedTotal !== b.total) delete b.agreedTotal;
+  }
+
+  /* ---------------- price by the night or month, cleaning fee, extra charges (both booking forms) ----------------
+     The amounts: api/_lib/shared/stayprice.cjs (O.stayprice). Only direct and website bookings have these. */
+  var CHARGES = ['Laundry', 'Extra cleaning', 'Extra bed', 'Parking', 'Early check-in', 'Late check-out', 'Airport transfer'];
+  function sp2(n) { return O.stayprice.r2(n); }
+  function mny(n, cur) { n = sp2(n); return fmt.money(n, { cur: cur, dp: n % 1 ? 2 : 0 }); }
+  /* the operator's own charge names, and the price last used for each name: no list to keep up to date in Settings */
+  function usedCharges(cur) {
+    var own = [], price = {}, seen = {};
+    CHARGES.forEach(function (c) { seen[c] = 1; });
+    D.bookings.filter(function (b) { return O.stayprice.charges(b).length && O.curOf(b) === cur; })
+      .sort(function (x, y) { return String(x.updatedAt || x.createdAt || '') < String(y.updatedAt || y.createdAt || '') ? 1 : -1; })
+      .forEach(function (b) { O.stayprice.charges(b).forEach(function (c) { if (!seen[c.label]) { seen[c.label] = 1; own.push(c.label); } if (!(c.label in price)) price[c.label] = c.price; }); });
+    return { own: own.slice(0, 20), price: price };
+  }
+  function rateHTML(b, cur, maxMonths) {
+    var c = '(<span class="nb-cur">' + esc(cur) + '</span>)', m = !!(b && b.monthlyPrice > 0);
+    function f(label, input, cls, hint) { return '<div class="field ' + cls + '"><label>' + label + '</label>' + input + (hint || '') + '</div>'; }
+    return f('Price', U.seg([['night', 'Per night'], ['month', 'Per month']], m ? 'month' : 'night', 'data-rate'), 'full nb-direct') +
+      f('Nightly price ' + c, '<input type="number" class="input" name="price" min="1" step="any" inputmode="decimal" value="' + (b ? esc(String(b.nightly || '')) : '') + '">', 'nb-direct nb-night', '<div class="hint nb-sugg"></div>') +
+      f('Monthly price ' + c, '<input type="number" class="input" name="mprice" min="1" step="any" inputmode="decimal" value="' + (m ? esc(String(b.monthlyPrice)) : '') + '">', 'nb-direct nb-month', '<div class="hint nb-msugg"></div>') +
+      f('Months', '<input type="number" class="input" name="months" min="1" max="' + maxMonths + '" step="1" inputmode="numeric">', 'nb-direct nb-month', '<div class="hint">Sets the check-out date.</div>') +
+      f('Cleaning fee ' + c, '<input type="number" class="input" name="clean" min="0" step="any" inputmode="decimal" value="' + (b ? esc(String(b.cleaningFee || 0)) : '') + '">', 'nb-direct', '<div class="hint nb-clean"></div>');
+  }
+  var CH_HTML = '<div class="nb-direct nb-charges"><div class="nb-sec" style="margin-bottom:8px">Extra charges</div><div class="nb-chs"></div><button type="button" class="btn btn-ghost btn-sm" data-chadd>' + O.icon('plus') + 'Add a charge</button></div>';
+  /* wires those fields. o: {body, list (the saved charges), curOf(), ci(), fixedCo}. -> {mode(), read(), setMonths(), show(ota), problems()} */
+  function rateForm(o) {
+    var body = o.body, $ = function (s) { return O.$(s, body); }, SP = O.stayprice, host = $('.nb-chs');
+    var mode = $('[data-rate].on').dataset.rate, list = (o.list || []).map(function (c) { return { id: c.id, label: c.label, qty: c.qty, price: c.price, own: false }; });
+    function draw() {
+      var u = usedCharges(o.curOf()), names = CHARGES.concat(u.own);
+      list.forEach(function (c) { if (!c.own && c.label && names.indexOf(c.label) < 0) names.push(c.label); });
+      host.innerHTML = list.map(function (c, i) {
+        return '<div class="nb-ch" data-ch="' + i + '"><div class="field"><label>Charge</label><select class="select" data-chf="label" aria-label="Charge">' + names.map(function (n) { return '<option value="' + esc(n) + '"' + (!c.own && n === c.label ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__own"' + (c.own ? ' selected' : '') + '>Other (type a name)</option></select></div>' +
+          '<div class="field"><label>Qty</label><input type="number" class="input" data-chf="qty" aria-label="Qty" min="1" step="1" inputmode="numeric" value="' + esc(String(c.qty)) + '"></div>' +
+          '<div class="field"><label>Price each</label><input type="number" class="input" data-chf="price" aria-label="Price each" min="0" step="any" inputmode="decimal" value="' + esc(String(c.price == null ? '' : c.price)) + '"></div>' +
+          '<button type="button" class="btn btn-quiet nb-chx" data-chdel aria-label="Remove this charge" title="Remove this charge">' + O.icon('x') + '</button>' +
+          (c.own ? '<input class="input nb-own" data-chf="own" maxlength="60" placeholder="Name of the charge, as the guest sees it on the invoice" aria-label="Name of the charge" value="' + esc(c.label) + '">' : '') + '</div>';
+      }).join('');
+    }
+    function preset(c, name) { var was = usedCharges(o.curOf()).price[name]; c.label = name; if (!c.typed) c.price = was == null ? '' : was; }
+    host.addEventListener('input', function (e) {
+      var k = e.target.dataset.chf, row = e.target.closest('[data-ch]'); if (!k || k === 'label' || !row) return;
+      var c = list[+row.dataset.ch]; if (k === 'own') c.label = e.target.value; else { c[k] = e.target.value; if (k === 'price') c.typed = true; }
+    });
+    host.addEventListener('change', function (e) {
+      if (e.target.dataset.chf !== 'label') return;
+      var c = list[+e.target.closest('[data-ch]').dataset.ch]; c.own = e.target.value === '__own';
+      if (c.own) c.label = ''; else preset(c, e.target.value);
+      draw(); if (c.own) { var own = O.$('[data-ch="' + list.indexOf(c) + '"] .nb-own', host); if (own) own.focus(); }
+    });
+    body.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-chadd')) { var c = { id: O.uid('CH'), qty: 1, price: '', own: false }, free = CHARGES.filter(function (n) { return !list.some(function (x) { return x.label === n; }); })[0] || CHARGES[0]; preset(c, free); list.push(c); }
+      else if (b.hasAttribute('data-chdel')) list.splice(+b.closest('[data-ch]').dataset.ch, 1);
+      else if (b.dataset.rate && b.dataset.rate !== mode) {
+        mode = b.dataset.rate; O.$$('[data-rate]', body).forEach(function (x) { x.classList.toggle('on', x === b); });
+        if (o.dirty) o.dirty();
+        if (mode === 'month') { if (!o.fixedCo && o.ci() && SP.split(o.ci(), $('[name=co]').value).months < 1) $('[name=co]').value = SP.addMonths(o.ci(), 1); syncMonths(); }
+      } else return;
+      if (!b.dataset.rate) draw();
+      $('.nb-err').innerHTML = ''; o.update();
+    });
+    function syncMonths() { var n = SP.split(o.ci(), $('[name=co]').value).months; $('[name=months]').value = n || ''; }
+    draw(); syncMonths();
+    return {
+      mode: function () { return mode; },
+      syncMonths: syncMonths,
+      /* the Months field was typed in: move the check-out */
+      fromMonths: function () { var n = Math.round(num($('[name=months]').value)); if (!o.fixedCo && o.ci() && n >= 1 && n <= 24) $('[name=co]').value = SP.addMonths(o.ci(), n); },
+      show: function (ota) { O.$$('.nb-direct', body).forEach(function (x) { x.hidden = !!ota || (x.classList.contains('nb-night') && mode !== 'night') || (x.classList.contains('nb-month') && mode !== 'month'); }); },
+      read: function () {
+        return { monthly: mode === 'month', price: num($('[name=price]').value), mprice: sp2(num($('[name=mprice]').value)), clean: sp2(num($('[name=clean]').value)),
+          charges: list.map(function (c) { return { id: c.id, label: String(c.label || '').trim(), qty: num(c.qty), price: sp2(num(c.price)) }; }) };
+      },
+      hints: function (p, sg) {
+        $('.nb-clean').textContent = O.tpl('Usually {amount} for this unit. Enter 0 for no cleaning fee.', { amount: fmt.money(cleaningFor(p), { cur: p }) });
+        $('.nb-msugg').textContent = sg ? O.tpl('30 nights at your nightly prices are about {amount}.', { amount: fmt.money(sg.avg * 30, { cur: p }) }) : '';
+      },
+      problems: function (v) {
+        var err = [];
+        if (v.monthly ? !(v.mprice > 0) : !(v.price > 0)) err.push(v.monthly ? 'Enter the monthly price.' : 'Enter the nightly price.');
+        if (v.clean < 0) err.push('The cleaning fee cannot be below 0.');
+        if (v.charges.some(function (c) { return !c.label; })) err.push('Give each extra charge a name.');
+        if (v.charges.some(function (c) { return !(c.qty > 0) || !(c.price > 0); })) err.push('Enter a quantity and a price for each extra charge, or remove it.');
+        return err;
+      }
+    };
+  }
+  /* the form's price fields onto a booking (or a draft of one, for the summary). dirty: the price itself was changed */
+  function applyRate(b, v, p, dirty, sameNights) {
+    var was = b.monthlyPrice > 0;
+    if (v.monthly) b.monthlyPrice = v.mprice; else { delete b.monthlyPrice; if (dirty || was) b.nightly = Math.round(v.price); }
+    b.cleaningFee = v.clean;
+    if (v.charges.length) b.charges = v.charges; else delete b.charges;
+    reprice(b, p, sameNights && !dirty && !was);
   }
 
   /* ---------------- unit picker of the booking forms ----------------
@@ -818,8 +927,8 @@
     var keptNow = Math.round((Number(b.keptPct) > 0 ? Math.min(Number(b.keptPct), 1) : 0) * 100);
     var priceSec = gone ? (money ? '<div class="nb-sec">After cancelling</div><div class="form-grid">' +
         f('Still charged (%)', '<input type="number" class="input" name="kept" min="0" max="100" step="1" inputmode="numeric" value="' + keptNow + '">', '', '<div class="hint">' + esc('If you were still paid for this booking (a non-refundable stay, or a late-cancellation fee), enter the share you keep: 100 for the whole booking. Financials then counts that share of the money and fees. Leave 0 when nothing was paid.') + '</div>') + '</div>' : '') : direct ? '<div class="nb-sec">Price</div><div class="form-grid">' +
-        f('Booked on', '<select class="select" name="src">' + ['direct', 'website'].map(function (c) { return '<option value="' + c + '"' + (c === srcOf(b) ? ' selected' : '') + '>' + esc(srcLabel(c)) + '</option>'; }).join('') + '</select>', money ? '' : 'full') +
-        (money ? f('Nightly price (<span class="nb-cur">' + cur + '</span>)', '<input type="number" class="input" name="price" min="1" step="1" inputmode="decimal" value="' + esc(String(b.nightly || '')) + '">', '', '<div class="hint">The room rate for each night. The total follows it.</div>') : '') + '</div>'
+        f('Booked on', '<select class="select" name="src">' + ['direct', 'website'].map(function (c) { return '<option value="' + c + '"' + (c === srcOf(b) ? ' selected' : '') + '>' + esc(srcLabel(c)) + '</option>'; }).join('') + '</select>', 'full') +
+        (money ? rateHTML(b, fmt.cur(b), O.stayprice.MAX_MONTHS) : '') + '</div>' + (money ? CH_HTML : '')
       : hand && money ? '<div class="nb-sec">Price</div><div class="form-grid">' +
         f('Guest paid in total (<span class="nb-cur">' + cur + '</span>)', '<input type="number" class="input" name="total" min="0" step="0.01" inputmode="decimal" value="' + esc(String(b.total || '')) + '">', '', '<div class="hint">The final price on the site\'s booking page.</div>') +
         f('Commission and fees (<span class="nb-cur">' + cur + '</span>)', '<input type="number" class="input" name="fee" min="0" step="0.01" inputmode="decimal" value="' + esc(String(b.platformFee || 0)) + '">', '', '<div class="hint nb-payout"></div>') + '</div>'
@@ -840,12 +949,12 @@
       f('Note', '<textarea class="textarea" name="notes" rows="2" placeholder="Optional: arrival details or requests">' + esc(b.notes || '') + '</textarea>', 'full') +
       '</div><div class="nb-err" role="alert"></div></div>' +
       '<div class="nb-side"><div class="nb-avail"></div><div class="nb-sum"></div>' + (ota ? '<div class="nb-proto">' + esc(U.platName(b.channel) + (b.reservationCode ? ' reservation ' + b.reservationCode : ' booking') + '. Dates and price: ' + otaWhy(b).charAt(0).toLowerCase() + otaWhy(b).slice(1)) + ' You can still change the unit, times, guests and notes.</div>' : b.channel !== 'direct' ? '<div class="nb-proto">Booked on ' + esc(U.platName(b.channel)) + ': make the same change there so both calendars match.</div>' : '') + '</div></div>');
-    var $ = function (s) { return O.$(s, body); };
+    var $ = function (s) { return O.$(s, body); }, priceDirty = false;
+    var rf = direct && money && !gone ? rateForm({ body: body, list: O.stayprice.charges(b), curOf: function () { return O.curOf(b); }, ci: function () { return $('[name=ci]').value; }, fixedCo: fixedOut || done, dirty: function () { priceDirty = true; }, update: function () { update(); } }) : null;
     function vals() {
-      return { pid: $('[name=pid]').value, ci: $('[name=ci]').value, co: $('[name=co]').value, guests: +$('[name=guests]').value || 0, tin: $('[name=tin]').value || '15:00', tout: $('[name=tout]').value || '11:00',
+      return { rate: rf ? rf.read() : null, pid: $('[name=pid]').value, ci: $('[name=ci]').value, co: $('[name=co]').value, guests: +$('[name=guests]').value || 0, tin: $('[name=tin]').value || '15:00', tout: $('[name=tout]').value || '11:00',
         name: $('[name=name]').value.trim(), phone: contacts ? $('[name=phone]').value.trim() : b.guest.phone, email: contacts ? $('[name=email]').value.trim() : b.guest.email, notes: $('[name=notes]').value.trim(),
         src: $('[name=src]') ? $('[name=src]').value : srcOf(b),
-        price: $('[name=price]') ? num($('[name=price]').value) : b.nightly || 0,
         total: $('[name=total]') ? num($('[name=total]').value) : b.total, fee: $('[name=fee]') ? num($('[name=fee]').value) : b.platformFee,
         kept: $('[name=kept]') ? num($('[name=kept]').value) : null };
     }
@@ -867,22 +976,24 @@
           : r.auto ? (r.unitId === b.propertyId ? O.tpl('{available} The guest keeps {unit}.', { available: { raw: bold('Available.') }, unit: { raw: esc(unitWord(p)) } }) : O.tpl('{available} Orbique puts the guest in {unit}, the best fit.', { available: { raw: bold('Available.') }, unit: { raw: esc(unitWord(p)) } }))
             : changed ? O.tpl('{available} for all {count} at {unit}.', { available: { raw: bold('Available') }, count: fmt.plural(nights, 'night'), unit: { raw: esc(p.short || p.name) } }) : esc(O.tr('Same dates and unit as now.'));
       }
-      var mc = { cur: p }, nightly = direct && !gone ? Math.round(v.price) : b.nightly || 0;
-      var acc = Math.round(nightly * nights), clean = v.pid === b.propertyId ? b.cleaningFee : cleaningFor(p), tax = b.guest.foreign && O.tourismTaxApplies(p) ? 10 * nights : 0, extra = direct ? b.extraBed || 0 : 0, tot = acc + clean + tax + extra;
+      var mc = { cur: p }, draft = Object.assign({}, b, ok ? { checkIn: v.ci, checkOut: v.co, nights: nights, propertyId: p.id } : {});
+      if (rf) { rf.show(false); rf.hints(p, null); applyRate(draft, v.rate, p, priceDirty, nights === b.nights); } else if (direct && !gone) reprice(draft, p, nights === b.nights);
+      var tot = draft.total;
       if (hand) tot = Math.round(v.total * 100) / 100;
       if (gone) tot = b.total; /* a cancelled booking keeps its amounts */
       var payout = Math.max(0, Math.round((v.total - v.fee) * 100) / 100);
       if (hand && money) $('.nb-payout').textContent = v.total > 0 ? 'Your payout: ' + fmt.money(payout, mc) + '.' : '';
       var lines = hand ? '<dt>Guest paid on ' + esc(U.platName(b.channel)) + '</dt><dd>' + fmt.money(tot, mc) + '</dd><dt>Commission and fees</dt><dd>−' + fmt.money(v.fee, mc) + '</dd><dt class="tot">Your payout</dt><dd class="tot">' + fmt.money(payout, mc) + '</dd>'
-        : '<dt>' + nights + ' × ' + fmt.money(nightly, mc) + '</dt><dd>' + fmt.money(acc, mc) + '</dd><dt>Cleaning fee</dt><dd>' + fmt.money(clean, mc) + '</dd>' + (tax ? '<dt>Tourism tax</dt><dd>' + fmt.money(tax, mc) + '</dd>' : '') + (extra ? '<dt>Extra bed</dt><dd>' + fmt.money(extra, mc) + '</dd>' : '') + '<dt class="tot">New total</dt><dd class="tot">' + fmt.money(tot, mc) + '</dd>';
+        : O.invoice.payLines(draft) + '<dt class="tot">New total</dt><dd class="tot">' + mny(tot, p) + '</dd>';
       var shown = ota || gone ? b.total : tot; /* a connected site's booking keeps its amounts */
       $('.nb-sum').innerHTML = '<h4>' + esc(propName(p)) + '</h4><div class="muted small">' + esc(place(p)) + '</div><div class="muted small">' + (ok ? d.fmtY(v.ci) + ' → ' + d.fmtY(v.co) + ' · ' + fmt.plural(nights, 'night') : 'Choose dates') + '</div>' +
         (money ? (ota ? '<dl class="kv"><dt class="tot">Guest paid</dt><dd class="tot">' + fmt.money(b.total, { cur: b }) + '</dd></dl>' : '<dl class="kv">' + lines + '</dl>') +
-          (ok && !ota && Math.abs(shown - b.total) >= 0.01 ? '<div class="nb-docs" style="margin-top:8px">Was ' + fmt.money(b.total, { cur: b }) + '.' + (b.paidAt && direct ? ' The guest has paid, so settle the difference of ' + fmt.money(Math.abs(tot - b.total), mc) + (tot > b.total ? ' with them.' : ' back to them.') : '') + (b.invoiceSent ? ' The invoice shows the new amounts: send it again so the guest has the right one.' : '') + '</div>' : '') : '');
+          (ok && !ota && Math.abs(shown - b.total) >= 0.01 ? '<div class="nb-docs" style="margin-top:8px">Was ' + mny(b.total, b) + '.' + (b.paidAt && direct ? ' The guest has paid, so settle the difference of ' + mny(Math.abs(tot - b.total), p) + (tot > b.total ? ' with them.' : ' back to them.') : '') + (b.invoiceSent ? ' The invoice shows the new amounts: send it again so the guest has the right one.' : '') + '</div>' : '') : '');
     }
-    body.addEventListener('input', function () { $('.nb-err').innerHTML = ''; update(); });
+    body.addEventListener('input', function (e) { var n = e.target.name; if (n === 'price' || n === 'mprice') priceDirty = true; if (rf && n === 'months') rf.fromMonths(); $('.nb-err').innerHTML = ''; update(); });
     body.addEventListener('change', function (e) {
-      if (e.target.name === 'ci') { var co = $('[name=co]'); if (e.target.value && (!co.value || co.value <= e.target.value)) co.value = d.add(e.target.value, b.nights || 1); co.min = d.add(e.target.value || T, 1); }
+      if (e.target.name === 'ci') { var co = $('[name=co]'); if (rf && rf.mode() === 'month') rf.fromMonths(); if (e.target.value && (!co.value || co.value <= e.target.value)) co.value = d.add(e.target.value, b.nights || 1); co.min = d.add(e.target.value || T, 1); }
+      if (rf && (e.target.name === 'ci' || e.target.name === 'co' || e.target.name === 'months')) rf.syncMonths();
       update();
     });
     update();
@@ -896,7 +1007,8 @@
           else if (p) {
             if (!inHouse && v.ci < D.TODAY && v.ci !== b.checkIn) err.push('Check-in cannot be in the past.');
             if (inHouse && !done && v.co !== b.checkOut && v.co < D.TODAY) err.push('Check-out cannot be in the past.');
-            if (d.diff(v.ci, v.co) > 90) err.push('A booking can be at most 90 nights.');
+            if (v.rate ? v.rate.monthly : b.monthlyPrice > 0) { if (v.co > O.stayprice.addMonths(v.ci, O.stayprice.MAX_MONTHS)) err.push('A booking can be at most 12 months.'); }
+            else if (d.diff(v.ci, v.co) > 90) err.push('At a nightly price a booking can be at most 90 nights. For a longer stay, choose the price per month.');
             var cf = r.auto || keeps(v) ? [] : conflictsFor(v.pid, v.ci, v.co, b); if (cf.length) err.push((p.short || p.name) + ' is not available: ' + cf[0] + '.');
           }
           if (ota && (v.ci !== b.checkIn || v.co !== b.checkOut)) err.push(otaWhy(b));
@@ -904,27 +1016,26 @@
           if (!v.name) err.push('Enter the guest\'s name.');
           if (contacts && v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) err.push('The email address does not look right.');
           if (p && (v.guests < 1 || (v.guests > maxGuests(p) && v.guests !== b.guests))) err.push('Guests must be between 1 and ' + maxGuests(p) + ' for this unit.');
-          if (direct && money && !gone && !(v.price > 0)) err.push('Enter the nightly price.');
+          if (rf) err = err.concat(rf.problems(v.rate));
           if (hand && money && !gone && !(v.total > 0)) err.push('Enter what the guest paid on ' + U.platName(b.channel) + '.');
           if (gone && v.kept != null && !(v.kept >= 0 && v.kept <= 100)) err.push('Still charged should be between 0 and 100%.');
           if (hand && money && !gone && (v.fee < 0 || v.fee > v.total)) err.push('The commission and fees should be between 0 and what the guest paid.');
           if (err.length) { $('.nb-err').innerHTML = '<b>Please check ' + (err.length === 1 ? 'this' : 'these') + ':</b><br>' + err.map(esc).join('<br>'); try { $('.nb-err').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (x) { /* ignore */ } return false; }
           var from = b.propertyId || null;
           var moved = v.ci !== b.checkIn || v.co !== b.checkOut || (r.auto ? r.unitId !== from : v.pid !== from);
-          b.nights = d.diff(v.ci, v.co);
+          var nights0 = b.nights; b.nights = d.diff(v.ci, v.co); b.checkIn = v.ci; b.checkOut = v.co;
           if (gone) { /* a cancelled booking keeps its unit, dates and amounts; only the share still charged can change */
             if (v.kept != null) { if (v.kept > 0) b.keptPct = Math.round(v.kept) / 100; else delete b.keptPct; }
           }
           else if (direct) {
-            if (money) b.nightly = Math.round(v.price);
             if (v.src === 'website') b.otaName = 'Website'; else if (b.otaName === 'Website') delete b.otaName;
-            reprice(b, p);
+            if (rf) applyRate(b, v.rate, p, priceDirty, b.nights === nights0); else reprice(b, p, b.nights === nights0);
           } else if (hand && money) { /* the amounts are the site's, its commission included; the site collected any tourism tax */
             var tot = Math.round(v.total * 100) / 100, fee = Math.round(v.fee * 100) / 100;
             b.nightly = Math.round(tot / b.nights); b.accommodation = tot; b.cleaningFee = 0; b.tourismTax = 0;
             b.total = tot; b.revenue = tot; b.platformFee = fee; b.payout = Math.round((tot - fee) * 100) / 100;
           } /* a booking from a connected site keeps the price the site sent */
-          b.checkIn = v.ci; b.checkOut = v.co; b.guests = v.guests; b.checkInTime = v.tin; b.checkOutTime = v.tout;
+          b.guests = v.guests; b.checkInTime = v.tin; b.checkOutTime = v.tout;
           var reopened = false; /* a completed stay moved to a later check-out: the guest is in-house again */
           if (done && D.NOW < b.checkOut + 'T' + (b.checkOutTime || '11:00')) { b.status = b.checkIn <= D.TODAY ? 'checked_in' : 'confirmed'; if (b.codeStatus === 'expired') b.codeStatus = 'sent'; reopened = true; }
           if (r.auto) { b.unitTypeId = r.typeId; O.assignBooking(b, { ignoreLock: true }); } /* keeps the unit while it is still free */
@@ -1012,10 +1123,10 @@
       f('Check-out', '<input type="date" class="input" name="co" min="' + d.add(T, 1) + '" value="' + co0 + '">') +
       f('Guests', '<input type="number" class="input" name="guests" min="1" value="2">', '', '<div class="hint nb-maxg"></div>') +
       f('Arrival time', '<input type="time" class="input" name="time" value="15:00">', '', '<div class="hint">Standard check-in is 3:00 PM</div>') +
-      f('Nightly price (<span class="nb-cur">' + esc(fmt.cur(pid0)) + '</span>)', '<input type="number" class="input" name="price" min="1" step="5">', 'full nb-direct', '<div class="hint nb-sugg"></div>') +
+      rateHTML(null, fmt.cur(pid0), O.stayprice.MAX_MONTHS) +
       f('Guest paid in total (<span class="nb-cur">' + esc(fmt.cur(pid0)) + '</span>)', '<input type="number" class="input" name="total" min="0" step="0.01" inputmode="decimal">', 'nb-ota', '<div class="hint">The final price on the site\'s booking page.</div>') +
       f('Commission and fees (<span class="nb-cur">' + esc(fmt.cur(pid0)) + '</span>)', '<input type="number" class="input" name="fee" min="0" step="0.01" inputmode="decimal">', 'nb-ota', '<div class="hint nb-payout"></div>') +
-      '</div>' +
+      '</div>' + CH_HTML +
       '<div class="nb-sec">Guest</div>' +
       '<div class="form-grid">' +
       f('Guest name', '<input class="input" name="name" autocomplete="off" placeholder="Full name as on ID">') +
@@ -1030,10 +1141,12 @@
       '<div class="nb-err" role="alert"></div>' +
       '</div><div class="nb-side"><div class="nb-avail"></div><div class="nb-sum"></div><div class="nb-proto"></div></div></div>');
     var $ = function (s) { return O.$(s, body); };
-    var priceDirty = false, feeDirty = false, paid = false;
+    var priceDirty = false, feeDirty = false, cleanDirty = false, paid = false;
+    var rf = rateForm({ body: body, curOf: function () { return O.curOf(resolveUnit($('[name=pid]').value, $('[name=ci]').value, $('[name=co]').value).p); }, ci: function () { return $('[name=ci]').value; }, update: function () { update(); } });
 
     function vals() {
-      return { src: $('[name=src]').value, total: num($('[name=total]').value), fee: num($('[name=fee]').value), pid: $('[name=pid]').value, ci: $('[name=ci]').value, co: $('[name=co]').value, guests: +$('[name=guests]').value || 0, time: $('[name=time]').value || '15:00', price: +$('[name=price]').value || 0, name: $('[name=name]').value.trim(), country: $('[name=country]').value, phone: $('[name=phone]').value.trim(), email: $('[name=email]').value.trim(), notes: $('[name=notes]').value.trim() };
+      var rate = rf.read();
+      return { rate: rate, src: $('[name=src]').value, total: num($('[name=total]').value), fee: num($('[name=fee]').value), pid: $('[name=pid]').value, ci: $('[name=ci]').value, co: $('[name=co]').value, guests: +$('[name=guests]').value || 0, time: $('[name=time]').value || '15:00', price: rate.price, name: $('[name=name]').value.trim(), country: $('[name=country]').value, phone: $('[name=phone]').value.trim(), email: $('[name=email]').value.trim(), notes: $('[name=notes]').value.trim() };
     }
     function suggestion(pid, ci, co) {
       if (!ci || !co || co <= ci) return null;
@@ -1045,7 +1158,7 @@
     }
     function update() {
       var v = vals(), r = resolveUnit(v.pid, v.ci, v.co), p = r.p, ota = isSiteSrc(v.src), site = ota ? D.channels[v.src].name : '';
-      O.$$('.nb-direct', body).forEach(function (x) { x.hidden = ota; });
+      rf.show(ota);
       O.$$('.nb-ota', body).forEach(function (x) { x.hidden = !ota; });
       $('.nb-paysec').hidden = ota;
       $('.nb-srchint').textContent = ota ? 'For a booking made on ' + site + ' before it was connected. Bookings from connected sites come in by themselves.' : v.src === 'website' ? 'A booking from your own website (for example sent on WhatsApp). It is a direct booking, marked Website.' : '';
@@ -1055,6 +1168,8 @@
       $('.nb-maxg').textContent = 'Up to ' + maxGuests(p) + ' guests';
       var sg = suggestion(p.id, v.ci, v.co);
       if (sg && !priceDirty) $('[name=price]').value = sg.avg;
+      if (!cleanDirty) $('[name=clean]').value = cleaningFor(p);
+      rf.hints(p, sg);
       v = vals();
       var mc = { cur: p }; O.$$('.nb-cur', body).forEach(function (x) { x.textContent = fmt.cur(p); });
       $('.nb-sugg').innerHTML = sg ? '<span>Suggested <b>' + fmt.money(sg.avg, mc) + '</b> a night from your pricing' + (sg.wk && sg.we ? ' (weekdays ' + fmt.money(sg.wk, mc) + ', Fri–Sat nights ' + fmt.money(sg.we, mc) + ')' : '') + '.</span>' + (priceDirty && v.price !== sg.avg ? '<button type="button" class="btn btn-quiet btn-xs" data-use>Use suggested</button>' : '') : 'Enter the nightly price for this stay.';
@@ -1068,20 +1183,21 @@
       av.className = 'nb-avail ' + (!ok ? 'bad' : cf.length ? 'bad' : 'ok');
       av.innerHTML = !ok ? esc(O.tr('Check-out must be after check-in.')) : cf.length ? bold('Not available.') + ' ' + esc(cf.length > 1 ? O.tpl('{first} and {n} more.', { first: cf[0], n: cf.length - 1 }) : cf[0] + '.')
         : r.auto ? O.tpl('{available} for all {count}. Orbique puts the guest in {unit}, the best fit.', { available: { raw: bold('Available') }, count: fmt.plural(nights, 'night'), unit: { raw: esc(unitWord(p)) } }) : O.tpl('{available} for all {count} at {unit}.', { available: { raw: bold('Available') }, count: fmt.plural(nights, 'night'), unit: { raw: esc(p.short || p.name) } });
-      var acc = nights * v.price, clean = cleaningFor(p), tax = foreign && ttax ? 10 * nights : 0;
+      var draft = { propertyId: p.id, channel: 'direct', guest: { foreign: foreign }, checkIn: v.ci, checkOut: v.co, nights: nights };
+      if (!ota && ok) applyRate(draft, v.rate, p, true);
       var invNo = nextNo('invoiceNo', 'INV-' + T.slice(0, 4) + '-');
       $('.nb-sum').innerHTML = '<h4>' + esc(propName(p)) + '</h4><div class="muted small">' + esc(place(p)) + '</div><div class="muted small">' + (ok ? d.fmtY(v.ci) + ' → ' + d.fmtY(v.co) + ' · ' + fmt.plural(nights, 'night') : 'Choose dates') + '</div>' +
         (ota ? '<dl class="kv"><dt>Guest paid on ' + esc(site) + '</dt><dd>' + fmt.money(v.total, mc) + '</dd><dt>Commission and fees</dt><dd>−' + fmt.money(v.fee, mc) + '</dd>' +
           '<dt class="tot">Your payout</dt><dd class="tot">' + fmt.money(Math.max(0, v.total - v.fee), mc) + '</dd></dl>' +
           '<div class="nb-docs" style="margin-top:10px">Saved as a ' + esc(site) + ' booking. Invoice <b>' + esc(invNo) + '</b> is created for your records.</div>'
-        : '<dl class="kv"><dt>' + nights + ' × ' + fmt.money(v.price, mc) + '</dt><dd>' + fmt.money(acc, mc) + '</dd><dt>Cleaning fee</dt><dd>' + fmt.money(clean, mc) + '</dd>' + (tax ? '<dt>Tourism tax</dt><dd>' + fmt.money(tax, mc) + '</dd>' : '') +
-          '<dt class="tot">Guest pays</dt><dd class="tot">' + fmt.money(acc + clean + tax, mc) + '</dd></dl>' +
+        : (ok ? '<dl class="kv">' + O.invoice.payLines(draft) + '<dt class="tot">Guest pays</dt><dd class="tot">' + mny(draft.total, p) + '</dd></dl>' : '') +
           '<div class="nb-docs" style="margin-top:10px">Invoice <b>' + esc(invNo) + '</b> is created automatically when you save.' +
           (paid ? ' Receipt <b>' + esc(nextNo('receiptNo', 'RCP-' + T.slice(0, 4) + '-')) + '</b> is created too.' : ' The receipt is created when payment arrives.') + '</div>');
     }
-    body.addEventListener('input', function (e) { if (e.target.name === 'price') priceDirty = true; if (e.target.name === 'fee') feeDirty = true; $('.nb-err').innerHTML = ''; update(); });
+    body.addEventListener('input', function (e) { if (e.target.name === 'price') priceDirty = true; if (e.target.name === 'fee') feeDirty = true; if (e.target.name === 'clean') cleanDirty = true; if (e.target.name === 'months') rf.fromMonths(); $('.nb-err').innerHTML = ''; update(); });
     body.addEventListener('change', function (e) {
-      if (e.target.name === 'ci') { var ci = e.target.value, co = $('[name=co]'); if (ci && (!co.value || co.value <= ci)) co.value = d.add(ci, 2); }
+      if (e.target.name === 'ci') { var ci = e.target.value, co = $('[name=co]'); if (rf.mode() === 'month') rf.fromMonths(); if (ci && (!co.value || co.value <= ci)) co.value = d.add(ci, 2); }
+      if (e.target.name === 'ci' || e.target.name === 'co' || e.target.name === 'months') rf.syncMonths();
       if (e.target.name === 'pid' || e.target.name === 'ci' || e.target.name === 'co') priceDirty = false;
       if (e.target.name === 'src') feeDirty = false;
       update();
@@ -1102,7 +1218,10 @@
           else {
             if (v.ci < now && v.co <= now) err.push('This stay has already ended. Only stays from today, or ones still going on, can be added.');
             else if (v.ci < d.add(now, -PAST)) err.push('Check-in can be at most ' + PAST + ' days ago.');
-            if (d.diff(v.ci, v.co) > 60) err.push('A direct booking can be at most 60 nights.');
+            if (!ota && v.rate.monthly) {
+              if (v.co > O.stayprice.addMonths(v.ci, O.stayprice.MAX_MONTHS)) err.push('A booking can be at most 12 months.');
+              else if (O.stayprice.split(v.ci, v.co).months < 1) err.push('A monthly price needs a stay of at least one month.');
+            } else if (d.diff(v.ci, v.co) > 60) err.push(ota ? 'A direct booking can be at most 60 nights.' : 'At a nightly price a booking can be at most 60 nights. For a longer stay, choose the price per month.');
             if (r.auto) { if (!r.unitId) err.push(O.tpl('No single {type} unit is free for all of these nights. Try other dates or another type.', { type: r.t.name })); }
             else { var cf = conflictsFor(v.pid, v.ci, v.co); if (cf.length) err.push((p.short || p.name) + ' is not available: ' + cf[0] + '.'); }
           }
@@ -1110,7 +1229,7 @@
           if (!ota && !v.phone && !v.email) err.push('Enter a phone number or an email so the invoice can be sent.');
           if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) err.push('The email address does not look right.');
           if (v.guests < 1 || v.guests > maxGuests(p)) err.push('Guests must be between 1 and ' + maxGuests(p) + ' for this unit.');
-          if (!ota && !(v.price > 0)) err.push('Enter the nightly price.');
+          if (!ota) err = err.concat(rf.problems(v.rate));
           if (ota && !(v.total > 0)) err.push('Enter what the guest paid on ' + D.channels[v.src].name + '.');
           if (ota && (v.fee < 0 || v.fee > v.total)) err.push('The commission and fees should be between 0 and what the guest paid.');
           if (err.length) {
@@ -1131,7 +1250,7 @@
   /* the amount the guest pays for the whole stay, all in: no cleaning fee on top, any tourism tax inside it */
   function agree(b, amount, p) {
     p = p || D.propById[b.propertyId];
-    b.cleaningFee = 0; b.tourismTax = b.guest.foreign && p && O.tourismTaxApplies(p) ? 10 * b.nights : 0;
+    delete b.monthlyPrice; b.cleaningFee = 0; b.tourismTax = b.guest.foreign && p && O.tourismTaxApplies(p) ? 10 * b.nights : 0;
     b.nightly = Math.round((amount - b.tourismTax) / b.nights * 100) / 100;
     b.accommodation = Math.round((amount - b.tourismTax) * 100) / 100;
     b.total = Math.round(amount * 100) / 100; b.revenue = b.accommodation; b.platformFee = Math.round(b.accommodation * feePct(b.channel)); b.payout = b.total - b.platformFee;
@@ -1139,7 +1258,7 @@
   }
   /* a new booking from the form's values (also used by the assistant, app/server/command.js). v.agreed: the amount the
      guest pays for the whole stay, all in (a monthly price agreed with the guest): no cleaning fee on top, any tourism tax
-     inside it, and the nightly price is what is left per night. Adds the booking, picks or holds its unit, runs the jobs. */
+     inside it, and the nightly price is what is left per night. v.rate: the form's price fields (rateForm.read). Adds the booking, picks or holds its unit, runs the jobs. */
   function buildBooking(v) {
     var T = D.TODAY, r = resolveUnit(v.pid, v.ci, v.co), p = r.p, nights = d.diff(v.ci, v.co), foreign = !!v.country && v.country !== 'MY';
     var b = {
@@ -1153,7 +1272,7 @@
     if (v.src === 'website') b.otaName = 'Website';
     if (b.channel === 'direct' && v.agreed > 0) {
       agree(b, v.agreed, p);
-    } else if (b.channel === 'direct') reprice(b, p);
+    } else if (b.channel === 'direct') { if (v.rate) applyRate(b, v.rate, p, true); else reprice(b, p); }
     else { /* copied from the site: the amounts are the site's, its commission included; the site collected any tourism tax */
       var tot = Math.round(v.total * 100) / 100, fee = Math.round(v.fee * 100) / 100;
       b.nightly = Math.round(tot / nights); b.accommodation = tot; b.cleaningFee = 0; b.tourismTax = 0;

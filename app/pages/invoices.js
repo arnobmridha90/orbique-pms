@@ -316,10 +316,10 @@
     var r = range();
     var cc = canContacts(); /* without bookings.contacts the phone and email columns are left out */
     var mc = O.multiCur(), cl = function (l) { return mc ? l : l + ' (' + fmt.cur() + ')'; }; /* several currencies: a Currency column instead of the symbol in the headers */
-    var out = [['Invoice no', 'Invoice date', 'Receipt no', 'Paid on', 'Booking', 'Guest', 'Country'].concat(cc ? ['Phone', 'Email'] : []).concat(['Property', 'Platform', 'Check-in', 'Check-out', 'Nights', cl('Accommodation'), cl('Cleaning'), cl('Tourism tax'), cl('Total')]).concat(mc ? ['Currency'] : []).concat(['Payment method', 'Invoice sent', 'Receipt sent'])];
+    var out = [['Invoice no', 'Invoice date', 'Receipt no', 'Paid on', 'Booking', 'Guest', 'Country'].concat(cc ? ['Phone', 'Email'] : []).concat(['Property', 'Platform', 'Check-in', 'Check-out', 'Nights', cl('Accommodation'), cl('Cleaning'), cl('Extra charges'), cl('Tourism tax'), cl('Total')]).concat(mc ? ['Currency'] : []).concat(['Payment method', 'Invoice sent', 'Receipt sent'])];
     list.forEach(function (b) {
       out.push([b.invoiceNo, b.invoiceDate, b.receiptNo || '', b.paidAt || '', b.id, b.guest.name, b.guest.countryName].concat(cc ? [b.guest.phone, b.guest.email] : []).concat([prop(b.propertyId).name, U.platName(b.channel), b.checkIn, b.checkOut, b.nights,
-        b.accommodation.toFixed(2), b.cleaningFee.toFixed(2), b.tourismTax.toFixed(2), b.total.toFixed(2)]).concat(mc ? [O.curOf(b)] : []).concat([b.paidAt ? b.payMethod : '',
+        b.accommodation.toFixed(2), b.cleaningFee.toFixed(2), O.stayprice.extras(b).toFixed(2), b.tourismTax.toFixed(2), b.total.toFixed(2)]).concat(mc ? [O.curOf(b)] : []).concat([b.paidAt ? b.payMethod : '',
         b.invoiceSent ? b.invoiceSent.at + ' by ' + b.invoiceSent.via : 'Not sent', b.receiptSent ? b.receiptSent.at + ' by ' + b.receiptSent.via : (b.paidAt ? 'Not sent' : 'Awaiting payment')]));
     });
     O.downloadCSV('Invoices-' + r.from + '-to-' + r.to + '.csv', out);
