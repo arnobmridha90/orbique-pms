@@ -1035,8 +1035,16 @@
     function vals() {
       return { src: $('[name=src]').value, total: num($('[name=total]').value), fee: num($('[name=fee]').value), pid: $('[name=pid]').value, ci: $('[name=ci]').value, co: $('[name=co]').value, guests: +$('[name=guests]').value || 0, time: $('[name=time]').value || '15:00', price: +$('[name=price]').value || 0, name: $('[name=name]').value.trim(), country: $('[name=country]').value, phone: $('[name=phone]').value.trim(), email: $('[name=email]').value.trim(), notes: $('[name=notes]').value.trim() };
     }
-    function suggestion(pid, ci, co) {
+    /* the price this unit's room type costs every night on the workspace's own website (Live website -> Website prices), or 0 */
+    function websitePrice(pid) {
+      var p = D.propById[pid], t = D.website && D.website.types, hit = 0;
+      if (p && p.unitTypeId && t && typeof t === 'object') Object.keys(t).forEach(function (k) { if (!hit && t[k] && t[k].typeId === p.unitTypeId && +t[k].fixedRate > 0) hit = +t[k].fixedRate; });
+      return hit;
+    }
+    function suggestion(pid, ci, co, src) {
       if (!ci || !co || co <= ci) return null;
+      var web = src === 'website' ? websitePrice(pid) : 0;
+      if (web) return { avg: web, web: true };
       var nights = d.range(ci, d.add(co, -1)).slice(0, 60), wk = [], we = [];
       nights.forEach(function (x) { (d.isWeekend(x) ? we : wk).push(rateOf(pid, x)); });
       var all = wk.concat(we), avg = Math.round(sum(all, function (v) { return v; }) / all.length / 5) * 5;
@@ -1053,11 +1061,11 @@
       $('.nb-proto').textContent = ota ? 'Copy the amounts from ' + site + '. ' + site + ' collects the payment and any tourism tax, so nothing is added on top.' : 'Direct bookings have no fee: the payout is what the guest pays.';
       if (ota && !feeDirty) $('[name=fee]').value = v.total > 0 ? Math.round(v.total * feePct(v.src) * 100) / 100 : '';
       $('.nb-maxg').textContent = 'Up to ' + maxGuests(p) + ' guests';
-      var sg = suggestion(p.id, v.ci, v.co);
+      var sg = suggestion(p.id, v.ci, v.co, v.src);
       if (sg && !priceDirty) $('[name=price]').value = sg.avg;
       v = vals();
       var mc = { cur: p }; O.$$('.nb-cur', body).forEach(function (x) { x.textContent = fmt.cur(p); });
-      $('.nb-sugg').innerHTML = sg ? '<span>Suggested <b>' + fmt.money(sg.avg, mc) + '</b> a night from your pricing' + (sg.wk && sg.we ? ' (weekdays ' + fmt.money(sg.wk, mc) + ', Fri–Sat nights ' + fmt.money(sg.we, mc) + ')' : '') + '.</span>' + (priceDirty && v.price !== sg.avg ? '<button type="button" class="btn btn-quiet btn-xs" data-use>Use suggested</button>' : '') : 'Enter the nightly price for this stay.';
+      $('.nb-sugg').innerHTML = sg ? '<span>Suggested <b>' + fmt.money(sg.avg, mc) + '</b> ' + (sg.web ? 'a night, your website price' : 'a night from your pricing') + (sg.wk && sg.we ? ' (weekdays ' + fmt.money(sg.wk, mc) + ', Fri–Sat nights ' + fmt.money(sg.we, mc) + ')' : '') + '.</span>' + (priceDirty && v.price !== sg.avg ? '<button type="button" class="btn btn-quiet btn-xs" data-use>Use suggested</button>' : '') : 'Enter the nightly price for this stay.';
       v = vals();
       var foreign = v.country !== 'MY', ttax = O.tourismTaxApplies(p) && !ota;
       $('.nb-payout').textContent = ota ? (v.total > 0 ? 'Your payout: ' + fmt.money(Math.max(0, v.total - v.fee), mc) + '. ' : '') + 'Suggested from the usual ' + Math.round(feePct(v.src) * 100) + '%; use the figure on ' + site + '.' : '';

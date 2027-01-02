@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import {
-  quoteStay, calendarDays, siteSettings, memberToken, readMemberToken, formEncode, stripeSignatureOk, originAllowed, stayInput, notes,
+  quoteStay, calendarDays, fixedRate, siteSettings, memberToken, readMemberToken, formEncode, stripeSignatureOk, originAllowed, stayInput, notes,
   extrasInput, staffNote, confirmationEmail, longDate, clockText
 } from '../api/_lib/website.js';
 import { routeOf } from '../api/public.js';
@@ -68,6 +68,25 @@ test('calendarDays: flexible price, non-refundable on a prime night, closed when
   assert.deepEqual(days.map((d) => [d.available, d.member, d.refundable]), [[1, 250, true], [2, 225, false], [0, 250, true]]);
   const shut = calendarDays(base({ 'P-FLEX': { '2026-11-02': { stopSell: true } }, 'P-NREF': { '2026-11-02': { stopSell: true } } }, { dates: ['2026-11-02'], avail: new Map([['2026-11-02', 2]]) }));
   assert.deepEqual([shut[0].available, shut[0].member], [0, null]);
+});
+
+test('fixed website price: the same every night, one way to book, closed nights stay closed', () => {
+  const type = Object.assign({}, TYPE, { fixedRate: 250 });
+  const deal = { pct: 10, days: 3, nights: [0, 1, 2, 3, 4, 5, 6] };
+  const days = { 'P-FLEX': { '2026-11-06': { rate: 410 }, '2026-11-20': { stopSell: true }, '2026-11-25': { stopSell: true } }, 'P-NREF': { '2026-11-25': { stopSell: true } }, 'P-WEEK': { '2026-11-25': { stopSell: true } } };
+  const q = (checkIn, checkOut, guests = 2) => quoteStay(base(days, { type, checkIn, checkOut, guests, lastMinute: deal }));
+  let r = q('2026-11-01', '2026-11-09', 5); // last-minute nights, a dear Friday and a week: 8 x 250 + 8 x 60
+  assert.deepEqual(r.options.map((o) => o.plan), ['flexible']);
+  assert.ok(r.best.nightly.every((n) => n.public === 250 && n.member === 250));
+  assert.equal(r.best.publicTotal, 2480);
+  r = q('2026-11-20', '2026-11-21'); // flexible closed: non-refundable, at the same price
+  assert.deepEqual([r.best.plan, r.best.publicTotal, r.options.length], ['nonref', 250, 1]);
+  assert.equal(q('2026-11-25', '2026-11-26').best, null);
+  const dates = ['2026-11-01', '2026-11-06', '2026-11-20', '2026-11-25'];
+  const cal = calendarDays(base(days, { type, dates, lastMinute: deal, avail: new Map(dates.map((d) => [d, 1])) }));
+  assert.deepEqual(cal.map((d) => [d.available, d.public, d.refundable]), [[1, 250, true], [1, 250, true], [1, 250, false], [0, null, null]]);
+  for (const bad of [0, -5, 'x', null, undefined, 1e9]) assert.equal(fixedRate({ fixedRate: bad }), null);
+  assert.match(notes(siteSettings({ types: { standard: type } })).nonRefundable, /: the price cannot/);
 });
 
 test('stayInput: plain-English errors for dates and guests', () => {
