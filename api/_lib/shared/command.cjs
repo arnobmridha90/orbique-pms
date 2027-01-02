@@ -27,7 +27,7 @@
 /* tasks, requests, expenses, payments, stock, numbers: the second half of the steps, in its own file */
 const MORE = (typeof window !== 'undefined' && window.O && window.O.command_more) ? window.O.command_more : require('./command-more.cjs');
 
-const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'].concat(MORE.ACTIONS);
+const ACTIONS = ['move_booking', 'swap_units', 'swap_with_unit', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'].concat(MORE.ACTIONS);
 const MAX_BOOKING_NIGHTS = 60;   /* one direct booking, as in the New booking form; longer stays are split (split: 'monthly') */
 const MAX_SPLIT_NIGHTS = 366;
 const MAX_STEPS = 100;            /* one request; the model is told to say so when there is more */
@@ -183,6 +183,29 @@ function check(step, w) {
       if (ua.unitTypeId !== ub.unitTypeId) r.warn.push(unitLabel(ua) + ' is ' + (typeName(w, ua.unitTypeId) || 'one type') + ' and ' + unitLabel(ub) + ' is ' + (typeName(w, ub.unitTypeId) || 'another') + ': each guest gets a different room type than they booked.');
       [a, b].forEach((x) => { if (shown(x)) r.warn.push(gname(x) + ' may already have the old unit number: tell them.'); });
       if (r.ok) { a.propertyId = ub.id; b.propertyId = ua.id; }
+      break;
+    }
+    case 'swap_with_unit': {
+      /* the booking changes places with everyone who is in that unit on its nights (assign.cjs swapPlan, as Swap units does) */
+      const b = bookingFor(step.booking), u = findUnit(w, step.unit);
+      if (!u) no('Unit ' + (step.unit || '(not named)') + ' was not found.'); else if (u.archived) no(unitLabel(u) + ' is archived.');
+      if (!b || !u || !r.ok) break;
+      const from = w.units.find((x) => x.id === b.propertyId);
+      if (!from) { no(gname(b) + ' has no unit yet, so there is nothing to swap.'); break; }
+      if (from.id === u.id) { no(gname(b) + ' is already in ' + unitLabel(u) + '.'); break; }
+      if (b.status === 'checked_out') { no(gname(b) + ' has already checked out.'); break; }
+      if (!w.swapPlan) { no('Swapping with a whole unit is not available here.'); break; }
+      const p = w.swapPlan({ booking: b, unitId: u.id, bookings: w.bookings, blocks: w.blocks || [], today: today });
+      r.text = 'Swap units: ' + p.moves.map((m) => gname(m.booking) + ' (' + fmtRange(m.booking.checkIn, m.booking.checkOut) + ') ' + unitLabel(w.units.find((x) => x.id === m.from)) + ' → ' + unitLabel(w.units.find((x) => x.id === m.to))).join(', ');
+      if (p.problem) { no(p.problem.kind === 'block' ? unitLabel(w.units.find((x) => x.id === p.problem.unitId)) + ' is blocked ' + fmtRange(p.problem.block.start, addDays(p.problem.block.end, -1)) + '.' : gname(p.problem.booking) + ' has already checked out.'); break; }
+      if (!p.others) { no('Nobody is in ' + unitLabel(u) + ' on those nights: move the booking instead.'); break; }
+      if (p.others > 1) r.risky = true;
+      p.moves.forEach((m) => {
+        const to = w.units.find((x) => x.id === m.to);
+        if (m.booking.unitTypeId && to.unitTypeId && to.unitTypeId !== m.booking.unitTypeId) r.warn.push(gname(m.booking) + ' booked ' + (typeName(w, m.booking.unitTypeId) || 'another type') + '; ' + unitLabel(to) + ' is ' + (typeName(w, to.unitTypeId) || 'another type') + '.');
+        if (shown(m.booking)) r.warn.push(gname(m.booking) + ' may already have the old unit number: tell them.');
+      });
+      p.moves.forEach((m) => { m.booking.propertyId = m.to; });
       break;
     }
     case 'edit_booking': {

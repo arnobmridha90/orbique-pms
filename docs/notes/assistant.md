@@ -13,7 +13,7 @@ plan, carries it out and keeps what it needs for Undo. One impossible step means
 | What the model reads, doing the steps, Undo, the window | `app/server/command.js` |
 
 What it can do:
-- Bookings: move, swap, edit, cancel (direct), create (direct, website, or copied by hand from a site), record a payment,
+- Bookings: move, swap (two guests, or one with everyone in another unit on those nights), edit, cancel (direct), create (direct, website, or copied by hand from a site), record a payment,
   change the price of a direct or hand-copied booking, mark a cancelled booking as still charged.
 - Prices: set, reset, raise or lower by a percentage or an amount, cut the open nights; minimum and maximum stay, days
   without check-in or check-out, stop selling; block and open dates.

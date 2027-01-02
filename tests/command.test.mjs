@@ -534,3 +534,13 @@ test('show_list: read only, same rows as a look-up', () => {
   const c = C.checkPlan([C.normalize({ action: 'show_list', list: 'bookings', filter: 'unpaid' })], LW()); assert.ok(c.ok && c.readOnly); assert.equal(c.steps[0].table.rows.length, 1);
   assert.equal(C.checkPlan([C.normalize({ action: 'show_list', list: 'passwords' })], LW()).ok, false);
 });
+
+test('swap_with_unit: one long stay changes places with two short ones; a block or an empty unit is refused', () => {
+  const w = { ...LW(), swapPlan: A.swapPlan, blocks: [] }, stay = (id, p, a, z) => ({ id, guest: { name: id }, propertyId: p, unitTypeId: 'T', checkIn: a, checkOut: z, status: 'confirmed', channel: 'direct' });
+  w.bookings = [stay('long', 'A', '2026-12-20', '2026-12-27'), stay('s1', 'B', '2026-12-20', '2026-12-22'), stay('s2', 'B', '2026-12-24', '2026-12-26'), stay('later', 'B', '2026-12-28', '2026-12-30')];
+  const step = C.normalize({ action: 'swap_with_unit', booking: 'long', unit: '2-2' });
+  const c = C.checkPlan([step, C.normalize({ action: 'move_booking', booking: 'later', unit: '1-1' })], w);
+  assert.ok(c.ok, c.problems.join()); assert.ok(c.risky); assert.match(c.steps[0].text, /long.*1-1 → 2-2.*s1.*2-2 → 1-1.*s2.*2-2 → 1-1/); assert.equal(w.bookings[0].propertyId, 'A');
+  assert.match(C.checkPlan([step], { ...w, blocks: [{ id: 'k', propertyId: 'B', start: '2026-12-22', end: '2026-12-23' }] }).problems[0], /2-2 is blocked/);
+  assert.match(C.checkPlan([step], { ...w, bookings: w.bookings.slice(0, 1) }).problems[0], /Nobody is in 2-2/);
+});

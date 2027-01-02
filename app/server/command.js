@@ -51,6 +51,7 @@
       cutPlan: O.ratecut && O.ratecut.canUse() ? O.ratecut.plan : null,
       reviews: D.reviews, siteName: function (b) { return U.bookingSite(b); },
       dayOf: function (typeId, iso) { var m = mainPlan(typeId); return m ? O.channel.day(m.id, iso) : null; },
+      swapPlan: O.assign.swapPlan,
       hasPlan: function (id) { return !!mainPlan(id); },
       rateOf: function (typeId, iso) { var mp = mainPlan(typeId); var r = mp ? O.channel.planRate(mp.id, iso) : null; return r > 0 ? r : null; }
     };
@@ -309,6 +310,11 @@
       case 'swap_units': {
         var b2 = C.findBooking(w, s.booking_b), ua = b.propertyId, ub = b2.propertyId;
         O.pickUnit(b, ub); O.pickUnit(b2, ua); touch(b); touch(b2); return;
+      }
+      case 'swap_with_unit': {
+        O.assign.swapPlan({ booking: b, unitId: C.findUnit(w, s.unit).id, bookings: D.bookings, blocks: D.blocks || [], today: D.TODAY }).moves
+          .forEach(function (m) { O.pickUnit(m.booking, m.to); touch(m.booking); });
+        return;
       }
       case 'edit_booking': {
         var ci = s.check_in || b.checkIn, co = s.check_out || b.checkOut, moved = ci !== b.checkIn || co !== b.checkOut;

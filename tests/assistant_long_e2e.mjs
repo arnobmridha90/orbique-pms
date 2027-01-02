@@ -106,6 +106,12 @@ await pg.setInputFiles('.as-form input[type=file]', { name: 'r.png', mimeType: '
 r = await ask('add this receipt', [planned([{ action: 'add_expense', amount: 5, expense_type: f.etype }])]);
 check(asked[0].messages.at(-1).content.some((c) => c.type === 'image' && c.source.media_type === 'image/jpeg') && r.confirm && !(await pg.$('.as-new img')), 'a photo goes along, and what was read from it waits for Confirm'); await pg.click('[data-as=drop]');
 
+// 6b. swapping with a whole unit, done and undone
+const sw = await pg.evaluate(() => { const D = O.data, live = (b) => b.status === 'confirmed' && b.checkIn > D.TODAY && b.propertyId; for (const b of D.bookings.filter(live)) for (const u of D.properties) { if (u.archived || u.id === b.propertyId) continue; const p = O.assign.swapPlan({ booking: b, unitId: u.id, bookings: D.bookings, blocks: D.blocks || [], today: D.TODAY }); if (p.others && !p.problem && p.moves.every((m) => live(m.booking))) return { b: b.id, u: u.id, from: b.propertyId, other: p.moves[1].booking.id }; } });
+const s0 = await snap(); r = await ask('swap', [planned([{ action: 'swap_with_unit', booking: sw.b, unit: sw.u }])]); if (r.confirm) await pg.click('[data-as=confirm]');
+check(await pg.evaluate((x) => O.data.booking(x.b).propertyId === x.u && O.data.booking(x.other).propertyId === x.from, sw), 'a booking changes places with who is in the other unit');
+await pg.click('.as-bot:last-child [data-as-undo]'); await pg.waitForTimeout(600); check(await snap() === s0, 'Undo swaps them back');
+
 // 7. a phone
 const ph = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 await ph.click('#ask-btn'); await ph.fill('.as-modal textarea', 'one'); await ph.focus('.as-modal textarea'); await ph.keyboard.press('End'); await ph.keyboard.press('Enter'); check(await ph.inputValue('.as-modal textarea') === 'one\n', 'on a phone Enter starts a new line');

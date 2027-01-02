@@ -162,6 +162,14 @@ including `siteUrl`) only members `website_can(org, 'edit')` allows (the same ru
 server. A city's web address cannot be one of the site's own top-level names (`RESERVED` in sitecontent.cjs: `book`,
 `booking`, `guides`, `views`, `api`, ...).
 
+## Fixed website prices
+
+`website.types.<key>.fixedRate` (Live website -> Website prices) is what that room type costs every night on the
+workspace's own website: `GET /api/public/availability` and `/calendar`, and checkout. Without it the type follows its
+rate plans, the last-minute deal and `publicMarkupPct`. With it none of those apply and one rate is offered (Flexible, or
+Non-refundable at the same price on a night Flexible is closed). Closed nights and minimum stays still apply. Nothing of
+it is sent to the booking sites.
+
 ## GET /api/public/site?ws=<slug>
 
 No sign-in, any origin (`Access-Control-Allow-Origin: *`), cached for 60 seconds. The published content of the
