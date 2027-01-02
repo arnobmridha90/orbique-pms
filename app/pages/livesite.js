@@ -171,6 +171,14 @@
   function waNumber() { return SC.waNumber(web().whatsapp); }
   function types() { var t = web().types; return t && typeof t === 'object' && !Array.isArray(t) ? t : {}; }
   function typeKeys() { return Object.keys(types()); }
+  /* website room types with the price every night costs on the website only (0 = it follows Pricing); read by api/_lib/website.js */
+  function fixedPrices() {
+    var t = types();
+    return typeKeys().filter(function (k) { return t[k] && t[k].typeId; }).map(function (k) {
+      var ut = O.unitType(t[k].typeId), n = +t[k].fixedRate;
+      return { key: k, typeId: t[k].typeId, name: t[k].name || (ut && ut.name) || k, price: n > 0 ? n : 0 };
+    });
+  }
   function canEdit() { return O.can('website.edit'); }
   function canPublish() { return O.can('website.publish'); }
   function server() { return !!O.siteApi || !!(O.auth && O.auth.enabled && O.auth.enabled() && O.auth.call && O.auth.orgId && O.auth.orgId()); }
@@ -250,9 +258,17 @@
       (canEdit() ? '<button type="button" class="btn btn-quiet btn-xs" data-act="address">' + (u ? 'Change' : 'Add the address') + '</button>' : '') + '</div>' +
       '<div class="lv-stat lv-wa">' + O.icon('whatsapp') + (wa ? '<span>Bookings go to WhatsApp <b>+' + esc(wa) + '</b></span>' : '<span>Guests book by email. Add a WhatsApp number to take bookings there.</span>') +
       (canEdit() ? '<button type="button" class="btn btn-quiet btn-xs" data-act="whatsapp">' + (wa ? 'Change' : 'Add') + '</button>' : '') + '</div>' +
+      pricesHTML() +
       '<div class="lv-stat"><span data-status>' + status + '</span>' + (c && dirty ? U.pill('Changes not published', 'warn') : c && live ? U.pill('Up to date', 'ok') : '') + '</div>' +
       (server() ? '' : '<div class="lv-stat"><span class="xs muted">Test copy: photos and the WhatsApp number stay in this browser, and Publish changes nothing online.</span></div>') +
       '</div><div class="lv-pub"><button type="button" class="btn btn-primary" data-act="publish"' + (pubWhy || st.busy ? ' disabled' : '') + (pubWhy ? ' title="' + esc(pubWhy) + '"' : '') + '>' + O.icon('upload') + (st.busy ? 'Publishing…' : 'Publish') + '</button></div></div>';
+  }
+  function pricesHTML() {
+    var list = fixedPrices(), set = list.filter(function (x) { return x.price; }); if (!list.length) return '';
+    return '<div class="lv-stat lv-wa" data-prices>' + O.icon('pricing') + (set.length
+      ? '<span><span>Website price every night:</span> ' + set.map(function (x) { return '<span data-no-i18n>' + esc(x.name) + '</span> <b>' + fmt.money(x.price) + '</b>'; }).join(' · ') + '</span>'
+      : '<span>Website prices follow your Pricing page.</span>') +
+      (canEdit() ? '<button type="button" class="btn btn-quiet btn-xs" data-act="prices">Change</button>' : '') + '</div>';
   }
   function problemsHTML(c) {
     var r = SC.check(c, checkOpts(true));
@@ -319,6 +335,7 @@
       if (a === 'publish') return publishFlow();
       if (a === 'address') return addressModal();
       if (a === 'whatsapp') return whatsappModal();
+      if (a === 'prices') return pricesModal();
       if (a === 'import') return importNow(wrap);
       if (a === 'start') { if (!canEdit()) return; D.siteContent = SC.empty(); save(); setTimeout(function () { openBuilding(-1); }, 0); return; }
       if (a === 'addbuilding') return openBuilding(-1);
@@ -392,6 +409,24 @@
         var w = D.website && typeof D.website === 'object' && !Array.isArray(D.website) ? D.website : (D.website = {});
         if (d) w.whatsapp = d; else delete w.whatsapp;
         save(); U.toast(!server() ? 'Saved in this test copy only. The live website keeps its own number.' : d ? 'Saved. The website sends bookings to +' + d + ' within a few minutes.' : 'Removed. Guests will email you to book.');
+      } }]
+    });
+  }
+  /* read live by the site (no Publish). Only the website: the booking sites keep their own prices */
+  function pricesModal() {
+    if (!canEdit()) { U.toast(NO_EDIT() + '.', 'bad'); return; }
+    var list = fixedPrices();
+    U.modal({
+      title: 'Website prices', size: 'sm',
+      body: list.map(function (x, i) {
+        return '<div class="field"><label for="lv-fp' + i + '" data-no-i18n>' + esc(x.name) + '</label><input class="input" id="lv-fp' + i + '" type="number" inputmode="decimal" min="1" max="100000" step="0.01" value="' + (x.price || '') + '"></div>';
+      }).join('') + '<div class="hint">The price of one night on your own website, the same every night, weekends and holidays included. Booking sites keep their own prices. Leave a box empty and that room follows your Pricing page.</div><div class="lv-err" data-err></div>',
+      actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: function (close, el) {
+        var vals = list.map(function (x, i) { var inp = O.$('#lv-fp' + i, el), raw = inp.value.trim(); return inp.validity && inp.validity.badInput ? NaN : raw === '' ? 0 : Math.round(+raw * 100) / 100; });
+        if (vals.some(function (v, i) { return !(v === 0 ? O.$('#lv-fp' + i, el).value.trim() === '' : v > 0 && v <= 100000); })) { O.$('[data-err]', el).textContent = 'Enter a price above 0, or leave the box empty.'; O.$('[data-err]', el).style.color = 'var(--bad)'; return false; }
+        var t = types();
+        list.forEach(function (x, i) { if (!t[x.key]) return; if (vals[i]) t[x.key].fixedRate = vals[i]; else delete t[x.key].fixedRate; });
+        save(); U.toast(server() ? 'Saved. The website shows the new prices within a few minutes.' : 'Saved in this test copy only.');
       } }]
     });
   }
