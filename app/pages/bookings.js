@@ -166,7 +166,13 @@
 .bu-opt{display:flex; align-items:center; gap:10px; padding:9px 12px; cursor:pointer; min-height:44px;}
 .bu-opt + .bu-opt{border-top:1px solid var(--border);}
 .bu-opt:hover{background:var(--surface-2);}
-.bu-opt.off{cursor:not-allowed; opacity:.6;}
+.bu-opt.off{cursor:not-allowed;}
+.bu-opt.off input, .bu-opt.off .grow{opacity:.6;}
+.bu-opt .btn{flex:none;}
+.bu-plan{border:1px solid var(--border); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:10px;}
+.bu-plan .m b{font-size:13px;}
+.bu-plan .m .go{white-space:nowrap; font-weight:600;}
+.bu-plan .warn-t{color:var(--warn);}
 .bu-opt input{width:17px; height:17px; flex:none;}
 .bu-opt .grow{display:flex; flex-direction:column; min-width:0;}
 .bu-opt b{font-size:13px;}
@@ -626,10 +632,11 @@
       '<span class="small muted">' + esc(t.name + (bd ? ' · ' + bd.name : '')) + (p && p.unitTypeId && p.unitTypeId !== t.id ? ' · ' + esc('in a ' + ((O.unitType(p.unitTypeId) || {}).name || 'other') + ' unit') : '') + '</span></div>' +
       '<div class="small muted bu-how">' + esc(how) + (lk ? ' ' + esc(LOCK_TXT[lk] || '') : p ? ' It can still move to another ' + esc(t.name) + ' unit if that makes room for other guests.' : '') + '</div>' +
       (canMove ? '<div class="row-flex wrap" style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" data-unit="pick">' + O.icon('home') + (p ? 'Change unit' : 'Pick a unit') + '</button>' +
+        (p ? '<button type="button" class="btn btn-ghost btn-sm" data-unit="swap">' + O.icon('swap') + 'Swap units</button>' : '') +
         '<button type="button" class="btn btn-quiet btn-sm" data-unit="auto">' + O.icon('refresh') + 'Re-assign</button></div>' : '') + '</div>';
     var anchor = O.$('.card', body);
     if (anchor) anchor.insertAdjacentHTML('afterend', html); else body.insertAdjacentHTML('afterbegin', html);
-    O.$$('[data-unit]', body).forEach(function (x) { x.onclick = function () { if (x.dataset.unit === 'pick') unitPicker(b); else reassign(b); }; });
+    O.$$('[data-unit]', body).forEach(function (x) { x.onclick = function () { if (x.dataset.unit === 'pick') unitPicker(b); else if (x.dataset.unit === 'swap') swapPicker(b); else reassign(b); }; });
   }
   function clashText(pid, b) {
     var x = D.bookings.filter(function (o) { return o !== b && o.propertyId === pid && live(o) && o.checkIn < b.checkOut && b.checkIn < o.checkOut; })[0];
@@ -645,12 +652,15 @@
     function row(p) {
       var busy = p.id === b.propertyId ? '' : clashText(p.id, b), cur = p.id === b.propertyId;
       return '<label class="bu-opt' + (busy ? ' off' : '') + '"><input type="radio" name="unit" value="' + esc(p.id) + '"' + (busy ? ' disabled' : '') + (cur ? ' checked' : '') + '>' +
-        '<span class="grow"><b>' + esc(p.unitNo ? 'Unit ' + p.unitNo : propName(p)) + '</b><span class="small muted">' + esc(cur ? 'Current unit' : busy ? 'Taken: ' + busy : p.id === best ? 'Free · best fit' : 'Free for the whole stay') + '</span></span></label>';
+        '<span class="grow"><b>' + esc(p.unitNo ? 'Unit ' + p.unitNo : propName(p)) + '</b><span class="small muted">' + esc(cur ? 'Current unit' : busy ? 'Taken: ' + busy : p.id === best ? 'Free · best fit' : 'Free for the whole stay') + '</span></span>' +
+        (busy && b.propertyId && canSwapWith(b, p.id) ? '<button type="button" class="btn btn-ghost btn-sm" data-swap="' + esc(p.id) + '" aria-label="' + esc(O.tpl('Swap with {unit}', { unit: unitWord(p) })) + '">Swap</button>' : '') + '</label>';
     }
     var body = '<div class="stack"><div class="bu-list">' + O.unitsOfType(t.id).map(row).join('') + '</div>' +
       (others.length ? '<div class="section-title" style="margin:6px 0 0">Another type (upgrade or move)</div><div class="bu-list">' + others.map(function (x) { return O.unitsOfType(x.id).map(function (p) { return row(p).replace('</b>', ' · ' + esc(x.name) + '</b>'); }).join(''); }).join('') + '</div>' : '') +
       '<div class="xs muted">Picking a unit holds the booking there: automatic assignment will not move it. The guest sees the unit number from 24 hours before check-in.</div></div>';
-    U.modal({ title: 'Choose a unit', sub: b.guest.name + ' · ' + t.name + ' · ' + d.fmtRange(b.checkIn, b.checkOut), body: body, actions: [{ label: 'Cancel' }, { label: 'Use this unit', kind: 'primary', onClick: function (close, el) {
+    U.modal({ title: 'Choose a unit', sub: b.guest.name + ' · ' + t.name + ' · ' + d.fmtRange(b.checkIn, b.checkOut), body: body, onOpen: function (el, close) {
+      O.$$('[data-swap]', el).forEach(function (x) { x.onclick = function (e) { e.preventDefault(); close(); swapPicker(b, x.dataset.swap); }; });
+    }, actions: [{ label: 'Cancel' }, { label: 'Use this unit', kind: 'primary', onClick: function (close, el) {
       var c = O.$('[name=unit]:checked', el); if (!c) { U.toast('Choose a unit.', 'bad'); return false; }
       var p = D.propById[c.value]; if (!p) return false;
       if (p.id === b.propertyId) { if (!(b.assignment && b.assignment.how === 'manual')) { O.pickUnit(b, p.id); O.emit('data', { type: 'booking', bookingId: b.id }); U.toast(b.guest.name + ' is held in ' + (p.unitNo || p.name) + '.'); } return; }
@@ -666,6 +676,68 @@
         U.confirm((p.unitTypeId !== t.id ? 'This guest booked ' + t.name + '. ' + (p.unitNo || p.name) + ' is ' + ((O.unitType(p.unitTypeId) || {}).name || 'another type') + '. ' : '') + (lk0 && lk0 !== 'manual' ? LOCK_TXT[lk0] + ' ' : '') + 'Move them anyway?', 'Move guest', 'primary', 'Move ' + b.guest.name + ' to ' + (p.unitNo || p.name) + '?').then(function (ok) { if (ok) go(); });
       } else go();
     } }] });
+  }
+  /* ---------------- swap units ----------------
+     This booking and the guests in another unit on its nights exchange units in one step (Arnob, 2027-01-02). Who moves is
+     worked out by O.assign.swapPlan: one booking can swap with several shorter ones, and nights already slept are left out. */
+  function swapPlan(b, pid) { return O.assign.swapPlan({ booking: b, unitId: pid, bookings: D.bookings, blocks: D.blocks || [], today: D.TODAY }); }
+  function canSwapWith(b, pid) { var r = swapPlan(b, pid); return r.others > 0 && !r.problem; }
+  function swapWhy(x) {
+    var u = unitWord(D.propById[x.unitId]);
+    return x.kind === 'block' ? O.tpl('Cannot swap: {unit} is blocked {dates}.', { unit: u, dates: d.fmtRange(x.block.start, d.add(x.block.end, -1)) })
+      : O.tpl('Cannot swap: {guest} has already checked out of {unit}.', { guest: x.booking.guest.name, unit: u });
+  }
+  function swapNotes(m) { /* what to know before this guest changes unit */
+    var x = m.booking, to = D.propById[m.to], out = [], lk = lockOf(x);
+    if (x.unitTypeId && to.unitTypeId && to.unitTypeId !== x.unitTypeId) out.push(O.tpl('Booked {type}, gets {other}.', { type: (O.unitType(x.unitTypeId) || {}).name || '?', other: (O.unitType(to.unitTypeId) || {}).name || '?' }));
+    if (+x.guests > maxGuests(to)) out.push(O.tpl('{n} guests, and the new unit sleeps {max}.', { n: x.guests, max: maxGuests(to) }));
+    if (x.status === 'checked_in') out.push(O.tr('In the unit now: they have to change rooms.'));
+    else if (x.codeStatus === 'sent' || lk === 'code_sent' || lk === 'revealed') out.push(O.tr('Tell the guest: they may already have the old unit number.'));
+    return out;
+  }
+  function swapKey(r) { return r.moves.map(function (m) { return m.booking.id + '>' + m.to + '@' + m.booking.checkIn + m.booking.checkOut; }).sort().join('|') + (r.problem ? '!' : ''); }
+  function swapPicker(b, pick) {
+    var t = O.unitType(b.unitTypeId), here = D.propById[b.propertyId]; if (!t || !here) return;
+    if (!O.can('bookings.edit')) { U.toast(NO.edit, 'bad'); return; }
+    var same = [], other = [];
+    O.typesOf(t.buildingId).forEach(function (x) { O.unitsOfType(x.id).forEach(function (p) {
+      if (p.id === here.id) return;
+      var r = swapPlan(b, p.id); if (r.others) (x.id === t.id ? same : other).push({ p: p, r: r, type: x });
+    }); });
+    function row(x) {
+      var who = x.r.moves.filter(function (m) { return m.from === x.p.id; }).sort(function (m, n) { return m.booking.checkIn < n.booking.checkIn ? -1 : 1; }).map(function (m) { return m.booking.guest.name + ' ' + d.fmtRange(m.booking.checkIn, m.booking.checkOut); });
+      return '<label class="bu-opt' + (x.r.problem ? ' off' : '') + '"><input type="radio" name="swap" value="' + esc(x.p.id) + '"' + (x.r.problem ? ' disabled' : x.p.id === pick ? ' checked' : '') + '>' +
+        '<span class="grow"><b>' + esc(x.p.unitNo ? 'Unit ' + x.p.unitNo : propName(x.p)) + (x.type.id === t.id ? '' : ' · ' + esc(x.type.name)) + '</b><span class="small muted">' + esc(who.join(', ')) + '</span>' + (x.r.problem ? '<span class="small">' + esc(swapWhy(x.r.problem)) + '</span>' : '') + '</span></label>';
+    }
+    function list(a) { return '<div class="bu-list">' + a.map(row).join('') + '</div>'; }
+    var none = !same.length && !other.length;
+    var body = none ? '<p style="margin:0;line-height:1.5">No other unit has a guest on these nights, so there is nobody to swap with. Use Change unit to move this booking.</p>'
+      : '<div class="stack">' + (same.length ? list(same) : '') + (other.length ? '<div class="section-title" style="margin:6px 0 0">Another type</div>' + list(other) : '') +
+        '<div class="bu-plan" aria-live="polite" hidden></div>' +
+        '<div class="xs muted">Dates and prices stay the same, and the guests get no message. Both units are held for these guests. To undo, swap them again.</div></div>';
+    var seen = '';
+    function show(el) {
+      var c = O.$('[name=swap]:checked', el), box = O.$('.bu-plan', el); if (!box) return; box.hidden = !c; if (!c) return;
+      var r = swapPlan(b, c.value); seen = swapKey(r);
+      box.innerHTML = r.moves.map(function (m) {
+        var n = swapNotes(m);
+        return '<div class="m"><b>' + esc(m.booking.guest.name) + '</b> <span class="small muted">' + esc(d.fmtRange(m.booking.checkIn, m.booking.checkOut)) + '</span><div class="small go">' + esc(unitWord(D.propById[m.from])) + ' → ' + esc(unitWord(D.propById[m.to])) + '</div>' +
+          n.map(function (x) { return '<div class="small warn-t">' + esc(x) + '</div>'; }).join('') + '</div>';
+      }).join('');
+    }
+    U.modal({ title: 'Swap units', sub: b.guest.name + ' · ' + (here.unitNo || here.name) + ' · ' + d.fmtRange(b.checkIn, b.checkOut), body: body, autofocus: false,
+      onOpen: function (el) { show(el); el.addEventListener('change', function () { show(el); }); },
+      actions: none ? [{ label: 'Close' }] : [{ label: 'Cancel' }, { label: 'Swap units', kind: 'primary', onClick: function (close, el) {
+        var c = O.$('[name=swap]:checked', el); if (!c) { U.toast('Choose a unit.', 'bad'); return false; }
+        var r = swapPlan(b, c.value);
+        /* bookings can change on another phone while this is open: never do a swap that was not on screen */
+        if (r.problem || !r.others || b.status === 'cancelled' || swapKey(r) !== seen) { close(); U.toast('The bookings just changed. Check the swap again.', 'bad'); swapPicker(b, r.problem ? null : c.value); return; }
+        r.moves.forEach(function (m) { O.pickUnit(m.booking, m.to); });
+        O.reassignUnits(); /* nights that opened up may take a booking that had no unit */
+        O.emit('data', { type: 'booking', bookingId: b.id });
+        U.toast(r.others === 1 ? O.tpl('Swapped: {guest} is now in {unit}, {guest2} in {unit2}.', { guest: b.guest.name, unit: unitWord(D.propById[r.moves[0].to]), guest2: r.moves[1].booking.guest.name, unit2: unitWord(D.propById[r.moves[1].to]) })
+          : O.tpl('Swapped: {guest} is now in {unit}, and {n} other bookings changed units too.', { guest: b.guest.name, unit: unitWord(D.propById[r.moves[0].to]), n: r.others }));
+      } }] });
   }
   function reassign(b) {
     var t = O.unitType(b.unitTypeId); if (!t) return;
@@ -1148,8 +1220,16 @@
       var rate = rf.read();
       return { rate: rate, src: $('[name=src]').value, total: num($('[name=total]').value), fee: num($('[name=fee]').value), pid: $('[name=pid]').value, ci: $('[name=ci]').value, co: $('[name=co]').value, guests: +$('[name=guests]').value || 0, time: $('[name=time]').value || '15:00', price: rate.price, name: $('[name=name]').value.trim(), country: $('[name=country]').value, phone: $('[name=phone]').value.trim(), email: $('[name=email]').value.trim(), notes: $('[name=notes]').value.trim() };
     }
-    function suggestion(pid, ci, co) {
+    /* the price this unit's room type costs every night on the workspace's own website (Live website -> Website prices), or 0 */
+    function websitePrice(pid) {
+      var p = D.propById[pid], t = D.website && D.website.types, hit = 0;
+      if (p && p.unitTypeId && t && typeof t === 'object') Object.keys(t).forEach(function (k) { if (!hit && t[k] && t[k].typeId === p.unitTypeId && +t[k].fixedRate > 0) hit = +t[k].fixedRate; });
+      return hit;
+    }
+    function suggestion(pid, ci, co, src) {
       if (!ci || !co || co <= ci) return null;
+      var web = src === 'website' ? websitePrice(pid) : 0;
+      if (web) return { avg: web, web: true };
       var nights = d.range(ci, d.add(co, -1)).slice(0, 60), wk = [], we = [];
       nights.forEach(function (x) { (d.isWeekend(x) ? we : wk).push(rateOf(pid, x)); });
       var all = wk.concat(we), avg = Math.round(sum(all, function (v) { return v; }) / all.length / 5) * 5;
@@ -1166,13 +1246,13 @@
       $('.nb-proto').textContent = ota ? 'Copy the amounts from ' + site + '. ' + site + ' collects the payment and any tourism tax, so nothing is added on top.' : 'Direct bookings have no fee: the payout is what the guest pays.';
       if (ota && !feeDirty) $('[name=fee]').value = v.total > 0 ? Math.round(v.total * feePct(v.src) * 100) / 100 : '';
       $('.nb-maxg').textContent = 'Up to ' + maxGuests(p) + ' guests';
-      var sg = suggestion(p.id, v.ci, v.co);
+      var sg = suggestion(p.id, v.ci, v.co, v.src);
       if (sg && !priceDirty) $('[name=price]').value = sg.avg;
       if (!cleanDirty) $('[name=clean]').value = cleaningFor(p);
       rf.hints(p, sg);
       v = vals();
       var mc = { cur: p }; O.$$('.nb-cur', body).forEach(function (x) { x.textContent = fmt.cur(p); });
-      $('.nb-sugg').innerHTML = sg ? '<span>Suggested <b>' + fmt.money(sg.avg, mc) + '</b> a night from your pricing' + (sg.wk && sg.we ? ' (weekdays ' + fmt.money(sg.wk, mc) + ', Fri–Sat nights ' + fmt.money(sg.we, mc) + ')' : '') + '.</span>' + (priceDirty && v.price !== sg.avg ? '<button type="button" class="btn btn-quiet btn-xs" data-use>Use suggested</button>' : '') : 'Enter the nightly price for this stay.';
+      $('.nb-sugg').innerHTML = sg ? '<span>Suggested <b>' + fmt.money(sg.avg, mc) + '</b> ' + (sg.web ? 'a night, your website price' : 'a night from your pricing') + (sg.wk && sg.we ? ' (weekdays ' + fmt.money(sg.wk, mc) + ', Fri–Sat nights ' + fmt.money(sg.we, mc) + ')' : '') + '.</span>' + (priceDirty && v.price !== sg.avg ? '<button type="button" class="btn btn-quiet btn-xs" data-use>Use suggested</button>' : '') : 'Enter the nightly price for this stay.';
       v = vals();
       var foreign = v.country !== 'MY', ttax = O.tourismTaxApplies(p) && !ota;
       $('.nb-payout').textContent = ota ? (v.total > 0 ? 'Your payout: ' + fmt.money(Math.max(0, v.total - v.fee), mc) + '. ' : '') + 'Suggested from the usual ' + Math.round(feePct(v.src) * 100) + '%; use the figure on ' + site + '.' : '';

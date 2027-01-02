@@ -189,10 +189,41 @@ function reassignAll(o) {
   return moves;
 }
 
+/* Swap a booking with whoever is in another unit on its nights (Arnob, 2027-01-02).
+   Every stay in the other unit that overlaps comes back to this booking's unit; when one of those is longer and meets a
+   further stay in this unit, that stay changes over too, and so on, so nobody ends up on top of anybody. Nights before
+   `today` are history and are not looked at; stays outside the chain keep their unit.
+   o = {booking, unitId, bookings, blocks, today}
+   -> {moves: [{booking, from, to}] (the booking itself first), others: how many stays move besides it,
+       problem: null | {kind: 'block', booking, unitId, block} | {kind: 'left', booking, unitId} (checked out early)} */
+function swapPlan(o) {
+  var a = o.booking.propertyId, b = o.unitId, out = { moves: [], others: 0, problem: null };
+  if (!a || !b || a === b) return out;
+  function start(x) { return o.today && x.checkIn < o.today ? o.today : x.checkIn; }
+  function meet(x, y) { return start(x) < y.checkOut && start(y) < x.checkOut; }
+  var rest = (o.bookings || []).filter(function (x) { return x && x.id !== o.booking.id && live(x) && (x.propertyId === a || x.propertyId === b) && start(x) < x.checkOut; });
+  var set = [o.booking], i;
+  for (i = 0; i < set.length; i++) {
+    rest = rest.filter(function (x) { /* who is in the unit this stay goes to, on its nights */
+      if (x.propertyId === set[i].propertyId || !meet(x, set[i])) return true;
+      set.push(x); return false;
+    });
+  }
+  out.others = set.length - 1;
+  out.moves = set.map(function (x) { return { booking: x, from: x.propertyId, to: x.propertyId === a ? b : a }; });
+  out.moves.forEach(function (m) {
+    if (out.problem) return;
+    if (m.booking.status === 'checked_out') { out.problem = { kind: 'left', booking: m.booking, unitId: m.from }; return; }
+    var k = (o.blocks || []).filter(function (x) { return x && x.propertyId === m.to && x.start < m.booking.checkOut && start(m.booking) < x.end; })[0];
+    if (k) out.problem = { kind: 'block', booking: m.booking, unitId: m.to, block: k };
+  });
+  return out;
+}
+
 var API = {
   REVEAL_MINUTES: REVEAL_MINUTES,
   live: live, activeUnit: activeUnit, addDays: addDays, addMinutes: addMinutes, naturalCompare: naturalCompare,
   unitRevealAt: unitRevealAt, lockReason: lockReason, clash: clash, gapScore: gapScore,
-  typeAvailability: typeAvailability, assignUnits: assignUnits, applyResult: applyResult, reassignAll: reassignAll
+  typeAvailability: typeAvailability, assignUnits: assignUnits, applyResult: applyResult, reassignAll: reassignAll, swapPlan: swapPlan
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = API;

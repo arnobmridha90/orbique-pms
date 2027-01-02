@@ -3638,6 +3638,14 @@ O.I18N.zh = {
 "Add a building and a unit first": "請先新增大樓和單位",
 "No website address yet": "尚無網站網址",
 "Add the address": "新增網址",
+"a night, your website price": "每晚（你的網站價格）",
+"Website price every night:": "網站每晚價格：",
+"Website prices follow your Pricing page.": "網站價格依照你的定價頁面。",
+"Website prices": "網站價格",
+"The price of one night on your own website, the same every night, weekends and holidays included. Booking sites keep their own prices. Leave a box empty and that room follows your Pricing page.": "你自己網站上一晚的價格，每晚相同，包括週末和假日。訂房網站保留各自的價格。留空的話，該房型依照你的定價頁面。",
+"Enter a price above 0, or leave the box empty.": "請輸入大於 0 的價格，或留空。",
+"Saved. The website shows the new prices within a few minutes.": "已儲存。網站會在幾分鐘內顯示新價格。",
+"Saved in this test copy only.": "只儲存在此測試版本。",
 "Bookings go to WhatsApp": "訂單會傳到 WhatsApp",
 "Guests book by email. Add a WhatsApp number to take bookings there.": "房客以電子郵件訂房。新增 WhatsApp 號碼即可在那裡接訂單。",
 "Changes not published": "變更尚未發佈",
@@ -10111,5 +10119,20 @@ O.I18N.zh = {
 "Download the pack (ZIP)": "下載資料包（ZIP）",
 "With the receipts": "包含收據",
 /* pack2 */
-"Landlord": "房東"
+"Landlord": "房東",
+/* swap units */
+"Swap units": "互換單位",
+"Swap with {unit}": "與{unit}互換",
+"Swap": "互換",
+"Cannot swap: {unit} is blocked {dates}.": "無法互換：{unit}在 {dates} 已封鎖。",
+"Cannot swap: {guest} has already checked out of {unit}.": "無法互換：{guest} 已從{unit}退房。",
+"Booked {type}, gets {other}.": "預訂的是 {type}，將入住 {other}。",
+"{n} guests, and the new unit sleeps {max}.": "{n} 位房客，而新單位可住 {max} 人。",
+"In the unit now: they have to change rooms.": "目前入住中：他們需要換房。",
+"No other unit has a guest on these nights, so there is nobody to swap with. Use Change unit to move this booking.": "這些晚上其他單位都沒有房客，因此沒有可互換的對象。請用「更換單位」移動此預訂。",
+"Another type": "其他房型",
+"Dates and prices stay the same, and the guests get no message. Both units are held for these guests. To undo, swap them again.": "日期和價格不變，房客不會收到訊息。兩個單位都會為這些房客保留。如要復原，再互換一次即可。",
+"The bookings just changed. Check the swap again.": "預訂剛剛有變動，請再檢查一次互換內容。",
+"Swapped: {guest} is now in {unit}, {guest2} in {unit2}.": "已互換：{guest} 現在在{unit}，{guest2} 在{unit2}。",
+"Swapped: {guest} is now in {unit}, and {n} other bookings changed units too.": "已互換：{guest} 現在在{unit}，另有 {n} 筆預訂也換了單位。"
 };
