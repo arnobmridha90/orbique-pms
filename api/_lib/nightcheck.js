@@ -26,7 +26,7 @@ import { channexConfig } from './channex.js';
 import { loadContext, computeAvailability, computeRestrictions, markDates } from './channex-sync.js';
 
 export const NIGHTS = 90;
-export const CONFIRM_MS = 10 * 60000;
+export const CONFIRM_MS = 9 * 60000; // the minute job comes by every 10 minutes, give or take a second
 export const RETRY_MS = 60 * 60000;
 const FROM_HOUR = 6;
 const HOUR = 3600000;
@@ -98,7 +98,8 @@ export function compareNights({ dates, types, plans, waiting = new Set(), active
         else if (site && !onSale[site]) onSale[site] = new Set();
         if (waiting.has(p.id + '|' + d)) continue;
         if (b === undefined || b === null) { gone.push(d); continue; }
-        if (p.ours[d] && !b) open.push(d); else if (!p.ours[d] && b) shut.push(d);
+        // Channex reports every rate as closed on a night with no free unit: that is a full room, not a difference
+        if (p.ours[d] && !b) open.push(d); else if (!p.ours[d] && b && !sold) shut.push(d);
       }
       add('open', p.id, t.name, open, p.name); add('shut', p.id, t.name, shut, p.name); add('missing', p.id, t.name, gone, p.name);
     }
