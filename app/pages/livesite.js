@@ -418,9 +418,9 @@
     var list = fixedPrices();
     U.modal({
       title: 'Website prices', size: 'sm',
-      body: list.map(function (x, i) {
+      body: '<div style="display:flex;flex-direction:column;gap:12px">' + list.map(function (x, i) {
         return '<div class="field"><label for="lv-fp' + i + '" data-no-i18n>' + esc(x.name) + '</label><input class="input" id="lv-fp' + i + '" type="number" inputmode="decimal" min="1" max="100000" step="0.01" value="' + (x.price || '') + '"></div>';
-      }).join('') + '<div class="hint">The price of one night on your own website, the same every night, weekends and holidays included. Booking sites keep their own prices. Leave a box empty and that room follows your Pricing page.</div><div class="lv-err" data-err></div>',
+      }).join('') + '<div class="small muted">The price of one night on your own website, the same every night, weekends and holidays included. Booking sites keep their own prices. Leave a box empty and that room follows your Pricing page.</div><div class="lv-err" data-err></div></div>',
       actions: [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: function (close, el) {
         var vals = list.map(function (x, i) { var inp = O.$('#lv-fp' + i, el), raw = inp.value.trim(); return inp.validity && inp.validity.badInput ? NaN : raw === '' ? 0 : Math.round(+raw * 100) / 100; });
         if (vals.some(function (v, i) { return !(v === 0 ? O.$('#lv-fp' + i, el).value.trim() === '' : v > 0 && v <= 100000); })) { O.$('[data-err]', el).textContent = 'Enter a price above 0, or leave the box empty.'; O.$('[data-err]', el).style.color = 'var(--bad)'; return false; }
