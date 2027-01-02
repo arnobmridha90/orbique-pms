@@ -139,3 +139,14 @@ had a syntax error, "Unexpected end of input"; it was gone by the final run.)
    `{foot}` so Edit / Copy guest link / Cancel booking appear wherever the drawer opens (dashboard, inbox, tasks), not
    only from Bookings and Calendar. Today other pages can call `O.bookingTools.open(id)` to get them.
 5. Optional: `O.copy(text, label)` clipboard helper with the modal fallback (bookings.js has a local one).
+
+## Swap units (2027-01-02)
+- Booking drawer → Unit → **Swap units**, and a **Swap** button on every taken unit in Change unit (`swapPicker` in
+  `bookings.js`, permission `bookings.edit`).
+- Who moves is worked out by `O.assign.swapPlan` (`api/_lib/shared/assign.cjs`): every stay in the other unit on these nights,
+  and, in a chain, any stay one of those would land on. Nights before today are not looked at. A block or a guest who
+  checked out early stops the swap, with the reason.
+- The plan is worked out again on confirm; if a booking changed in the meantime it is shown again instead of done.
+- Automatic tasks nobody started now follow their booking to its new unit (`runAuto` in `tasks.js`), for Change unit,
+  swaps and the assistant alike. Someone picked by hand for the task stays on it.
+- Test: `tests/swap_units_e2e.mjs` (web and phone size), rules in `tests/assign.test.mjs`.
