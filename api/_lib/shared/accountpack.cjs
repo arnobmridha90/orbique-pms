@@ -3,7 +3,7 @@
  * tests/accountpack.test.mjs.
  *
  *   build({from, to, today, cur, bookings, expenses, items, unit(id), site(id), missing})
- *     from / to: first days of the first and last month. bookings: {id, unit, site, in, out, nights, acc, cln, fee, est, tax, live,
+ *     from / to: first days of the first and last month. bookings: {id, unit, site, in, out, nights, acc, cln, ext (extra charges), fee, est, tax, live,
  *     kept, paidAt, receiptNo, invoiceNo}. expenses: {id, date, unit, type, details, cls, by, method, claim, note, amount, files: [{name, mime}]}
  *     -> {end, income, costs, owed, payouts, lines, totals, receipts, checks}   (income, costs, owed and payouts are rows for a CSV)
  *   zip([{name, data: string | Uint8Array}], date) -> Uint8Array   (stored, not compressed: photos and PDFs are already)
@@ -28,13 +28,13 @@ function build(X) {
   var stays = X.bookings.map(function (b) {
     var k = b.live ? 1 : num(b.kept); if (!k || !(b.nights > 0)) return null;
     var a = b.in > from ? b.in : from, z = b.out <= end ? b.out : iso(utc(end) + 864e5), n = days(a, z); if (n <= 0) return null;
-    var s = n / b.nights * k; return { b: b, n: n, live: !!b.live, acc: num(b.acc) * s, cln: num(b.cln) * s, fee: num(b.fee) * s, tax: b.live ? num(b.tax) * s : 0 };
+    var s = n / b.nights * k; return { b: b, n: n, live: !!b.live, acc: num(b.acc) * s, cln: num(b.cln) * s, ext: num(b.ext) * s, fee: num(b.fee) * s, tax: b.live ? num(b.tax) * s : 0 };
   }).filter(Boolean).sort(function (x, y) { return x.b.in < y.b.in ? -1 : x.b.in > y.b.in ? 1 : x.b.id < y.b.id ? -1 : 1; });
-  var t = { acc: sum(stays, function (x) { return x.acc; }), cln: sum(stays, function (x) { return x.cln; }), fees: sum(stays, function (x) { return x.fee; }), tax: sum(stays, function (x) { return x.tax; }), nights: sum(stays, function (x) { return x.live ? x.n : 0; }), stays: stays.length };
-  t.income = t.acc + t.cln; t.net = t.income - t.fees;
-  var income = [['Booking', 'Site', 'Unit', 'Check-in', 'Check-out', 'Nights of the stay', 'Nights in this period', 'Room' + C, 'Cleaning' + C, 'Income' + C, 'Site fee' + C, 'Fee is an estimate', 'After fees' + C, 'Tourism tax' + C, 'Status', 'Guest paid on', 'Invoice', 'Receipt']].concat(stays.map(function (x) {
-    var b = x.b; return [b.id, X.site(b.site), X.unit(b.unit), b.in, b.out, b.nights, x.live ? x.n : 0, m2(x.acc), m2(x.cln), m2(x.acc + x.cln), m2(x.fee), b.est && x.fee ? 'Yes' : '', m2(x.acc + x.cln - x.fee), m2(x.tax), x.live ? '' : 'Cancelled, still charged', b.paidAt ? String(b.paidAt).slice(0, 10) : '', b.invoiceNo || '', b.receiptNo || ''];
-  }), [['Total', '', '', '', '', '', t.nights, m2(t.acc), m2(t.cln), m2(t.income), m2(t.fees), '', m2(t.net), m2(t.tax), '', '', '', '']]);
+  var t = { acc: sum(stays, function (x) { return x.acc; }), cln: sum(stays, function (x) { return x.cln; }), ext: sum(stays, function (x) { return x.ext; }), fees: sum(stays, function (x) { return x.fee; }), tax: sum(stays, function (x) { return x.tax; }), nights: sum(stays, function (x) { return x.live ? x.n : 0; }), stays: stays.length };
+  t.income = t.acc + t.cln + t.ext; t.net = t.income - t.fees;
+  var income = [['Booking', 'Site', 'Unit', 'Check-in', 'Check-out', 'Nights of the stay', 'Nights in this period', 'Room' + C, 'Cleaning' + C, 'Extra charges' + C, 'Income' + C, 'Site fee' + C, 'Fee is an estimate', 'After fees' + C, 'Tourism tax' + C, 'Status', 'Guest paid on', 'Invoice', 'Receipt']].concat(stays.map(function (x) {
+    var b = x.b; return [b.id, X.site(b.site), X.unit(b.unit), b.in, b.out, b.nights, x.live ? x.n : 0, m2(x.acc), m2(x.cln), m2(x.ext), m2(x.acc + x.cln + x.ext), m2(x.fee), b.est && x.fee ? 'Yes' : '', m2(x.acc + x.cln + x.ext - x.fee), m2(x.tax), x.live ? '' : 'Cancelled, still charged', b.paidAt ? String(b.paidAt).slice(0, 10) : '', b.invoiceNo || '', b.receiptNo || ''];
+  }), [['Total', '', '', '', '', '', t.nights, m2(t.acc), m2(t.cln), m2(t.ext), m2(t.income), m2(t.fees), '', m2(t.net), m2(t.tax), '', '', '', '']]);
 
   /* costs, oldest first; each receipt gets the number of its line */
   var ex = X.expenses.filter(function (e) { return inside(e.date) && e.claim !== 'rejected'; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1; }), receipts = [], wide = String(ex.length).length;
@@ -62,7 +62,7 @@ function build(X) {
   /* the profit and loss, line by line: [label, amount, 'sum' for a total] */
   var by = {}; opex.forEach(function (e) { by[e.type] = (by[e.type] || 0) + num(e.amount); }); var cby = {}; cap.forEach(function (e) { cby[e.type] = (cby[e.type] || 0) + num(e.amount); });
   function typed(o) { return Object.keys(o).sort(function (a, b) { return o[b] - o[a]; }).map(function (k) { return [k, o[k]]; }); }
-  var lines = [['Room income', t.acc], ['Cleaning income', t.cln], ['Income', t.income, 'sum'], ['Booking site fees', -t.fees], ['Income after site fees', t.net, 'sum']].concat(typed(by).map(function (x) { return [x[0], -x[1]]; }), [['Running costs', -t.opex, 'sum'], ['Profit', t.profit, 'sum']], typed(cby).map(function (x) { return ['Purchase: ' + x[0], -x[1]]; }), cap.length ? [['Purchases', -t.capex, 'sum']] : []);
+  var lines = [['Room income', t.acc], ['Cleaning income', t.cln]].concat(t.ext ? [['Extra charges', t.ext]] : [], [['Income', t.income, 'sum'], ['Booking site fees', -t.fees], ['Income after site fees', t.net, 'sum']], typed(by).map(function (x) { return [x[0], -x[1]]; }), [['Running costs', -t.opex, 'sum'], ['Profit', t.profit, 'sum']], typed(cby).map(function (x) { return ['Purchase: ' + x[0], -x[1]]; }), cap.length ? [['Purchases', -t.capex, 'sum']] : []);
 
   var bare = ex.filter(function (e) { return !(e.files || []).length; }), est = stays.filter(function (x) { return x.b.est && x.fee > 0; }), open = ex.filter(function (e) { return e.claim === 'pending'; });
   return { end: end, income: income, costs: costs, owed: owed, payouts: payouts, lines: lines, totals: t, receipts: receipts, checks: {

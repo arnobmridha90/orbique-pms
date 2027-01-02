@@ -14,3 +14,13 @@ Owner of: pages/bookings.js, pages/calendar.js
 
 ## Left / ideas
 - Drag to create or move bookings is not implemented.
+
+## Price by the month, cleaning fee, extra charges (2027-01)
+- Direct and website bookings only. `booking.monthlyPrice` (set = priced by the month), `booking.cleaningFee` (chosen; 0 = none) and
+  `booking.charges` [{id, label, qty, price}]. Arithmetic: `api/_lib/shared/stayprice.cjs` (`O.stayprice`). A month runs from the
+  check-in day to the same day of the next month; days left over cost a thirtieth of the month.
+- `total` = accommodation + cleaning + extra bed + charges + tourism tax; `revenue` is the same without the tax. Anything that
+  adds up income from parts must include `O.stayprice.extras(b)` (Financials, health reports, payouts, accountant pack do).
+- The invoice draws its rows from `O.invoice.lines(b)`, which always add up to `total`; the app's own screens use `O.invoice.payLines(b)`.
+- Limits: 60 nights at a nightly price, 12 months by the month. Charge names and last prices are remembered from earlier bookings.
+- Tests: `tests/stayprice.test.mjs`, `tests/booking_monthly_e2e.mjs` (browser).

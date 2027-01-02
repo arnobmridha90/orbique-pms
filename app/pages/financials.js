@@ -108,18 +108,18 @@
   }
   function sum(list, f) { return list.reduce(function (s, x) { return s + (f ? f(x) : x.amount); }, 0); }
   function pnl(from, to, pid) {
-    var o = { acc: 0, cln: 0, tax: 0, nights: 0, taxNights: 0, fees: {}, feeTotal: 0, stays: 0 };
+    var o = { acc: 0, cln: 0, ext: 0, tax: 0, nights: 0, taxNights: 0, fees: {}, feeTotal: 0, stays: 0 };
     D.channelOrder.forEach(function (c) { o.fees[c] = 0; });
     D.bookings.forEach(function (b) {
       var kp = M.kept(b); /* a cancelled booking that was still paid counts its kept share, but no nights or stay */
       if ((!M.live(b) && !kp) || (pid ? b.propertyId !== pid : !O.inCur(b))) return;
       var n = M.nightsIn(b, from, to); if (!n) return;
       var k = n / b.nights * (kp || 1);
-      o.acc += b.accommodation * k; o.cln += b.cleaningFee * k;
+      o.acc += b.accommodation * k; o.cln += b.cleaningFee * k; o.ext += O.stayprice.extras(b) * k;
       if (!kp) { o.tax += b.tourismTax * k; o.nights += n; o.stays++; if (b.tourismTax) o.taxNights += n; }
       o.fees[b.channel] += b.platformFee * k; o.feeTotal += b.platformFee * k;
     });
-    o.revenue = o.acc + o.cln;
+    o.revenue = o.acc + o.cln + o.ext;
     var ex = forProp(expIn(from, to, 'opex'), pid), cap = forProp(expIn(from, to, 'capex'), pid);
     o.exp = ex; o.expTotal = sum(ex);                 /* operating expenses: inside profit */
     o.cap = cap; o.capTotal = sum(cap);               /* capital spending: below operating profit */
@@ -154,8 +154,8 @@
   /* ------------------------------------------------------------------ sections */
   function pnlRows(a, b) { /* rows: [label, cur, prev, kind, invert] — kind: sec | sub | tot | net | row | pct */
     var rows = [['Revenue', null, null, 'sec'],
-      ['Accommodation', a.acc, b.acc, 'sub'], ['Cleaning fees', a.cln, b.cln, 'sub'], ['Total revenue', a.revenue, b.revenue, 'tot'],
-      ['Platform fees', null, null, 'sec']];
+      ['Accommodation', a.acc, b.acc, 'sub'], ['Cleaning fees', a.cln, b.cln, 'sub']].concat(a.ext || b.ext ? [['Extra charges', a.ext, b.ext, 'sub']] : [], [['Total revenue', a.revenue, b.revenue, 'tot'],
+      ['Platform fees', null, null, 'sec']]);
     D.channelOrder.forEach(function (c) { if (a.fees[c] || b.fees[c]) rows.push([U.platName(c) + ' (' + Math.round(D.channels[c].feePct * 100) + '%)', -a.fees[c], -b.fees[c], 'sub', true]); });
     rows.push(['Total platform fees', -a.feeTotal, -b.feeTotal, 'tot', true]);
     rows.push(['Net revenue after fees', a.revenue - a.feeTotal, b.revenue - b.feeTotal, 'tot']);
@@ -256,7 +256,7 @@
       var n = M.nightsIn(b, from, to); if (!n) return;
       var k = n / b.nights * (kp || 1), key = platKey(b), x = m[key] || (m[key] = { key: key, stays: 0, nights: 0, revenue: 0, fees: 0, est: false });
       if (!kp) { x.stays++; x.nights += n; }
-      x.revenue += (b.accommodation + b.cleaningFee) * k; x.fees += (b.platformFee || 0) * k;
+      x.revenue += (b.accommodation + b.cleaningFee + O.stayprice.extras(b)) * k; x.fees += (b.platformFee || 0) * k;
       if (b.feeEstimated && b.platformFee) x.est = true;
     });
     return m;
