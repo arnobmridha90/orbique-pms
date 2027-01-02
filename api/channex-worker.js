@@ -13,6 +13,7 @@
  *   7. timed guest messages that are due (api/_lib/journey.js), then booking-site chats not linked to their booking
  *      yet (api/_lib/inbox.js relinkChats), each only with the time that is left
  *   8. every MARKET_EVERY_MIN minutes, competitor prices that are due (api/_lib/market.js), when there is time left
+ *   9. once a day, the next 90 nights at the booking sites against Orbique, night by night (api/_lib/nightcheck.js)
  * push (migration 0033: the database pokes it after each new bell notification):
  *   the bell's new notifications as phone notifications (api/_lib/notify-push.js); the tick sends any left over
  * nightly:
@@ -41,6 +42,7 @@ import { googleConfig } from './_lib/google.js';
 import { syncDue } from './_lib/google-reviews.js';
 import { processJourney } from './_lib/journey.js';
 import { watchHealth } from './_lib/healthcheck.js';
+import { nightsDue } from './_lib/nightcheck.js';
 import { processNotifyPush } from './_lib/notify-push.js';
 import { marketConfig, syncDue as marketDue } from './_lib/market.js';
 
@@ -51,6 +53,8 @@ export const JOURNEY_EVERY_MIN = 5;
 /* Competitor prices (api/_lib/market.js) are checked every MARKET_EVERY_MIN minutes: each listing is fetched once in
    the workspace's refresh period (1, 3 or 7 days), so a check usually finds nothing due and reads two small blobs. */
 export const MARKET_EVERY_MIN = 30;
+/* Whether the daily night by night check is due is looked at every NIGHTS_EVERY_MIN minutes. */
+export const NIGHTS_EVERY_MIN = 10;
 const PRUNE_DAYS = 60;
 
 /* ---------- bookings inbound (api/_lib/channex-bookings.js) ---------- */
@@ -66,6 +70,7 @@ export const bookingHooks = {
   inboxTrash: (sb) => purgeTrash(sb, null),
   journey: (sb, opts) => processJourney(sb, opts),
   relink: (sb, opts) => relinkChats(sb, opts),
+  nights: (sb, opts) => nightsDue(sb, opts),
   health: (sb, opts) => watchHealth(sb, opts),
   notifyPush: (sb, opts) => processNotifyPush(sb, opts),
   google: (sb, opts) => syncDue(sb, googleConfig(), Object.assign({ notice: postNotice }, opts)),
@@ -105,6 +110,9 @@ export async function tick(sb, opts = {}) {
   // competitor prices for the Pricing page (api/_lib/market.js): AirROI and Google Hotels, when their keys are set
   const marketDueNow = opts.market === true || (opts.market !== false && Math.floor(start / 60000) % MARKET_EVERY_MIN === 7);
   if (marketDueNow && left() > 14000 && bookingHooks.market) out.market = await safely('market prices', () => bookingHooks.market(sb, { deadline: Date.now() + Math.min(13000, left() - 1000) }));
+  // once a day: are the same nights open at the booking sites as in Orbique (api/_lib/nightcheck.js)
+  const nightsDueNow = opts.nights === true || (opts.nights !== false && Math.floor(start / 60000) % NIGHTS_EVERY_MIN === 3);
+  if (nightsDueNow && left() > 14000 && bookingHooks.nights) out.nights = await safely('night check', () => bookingHooks.nights(sb, { config: cfg, request: opts.request, deadline: Date.now() + left() - 2000 }));
   // the health check (api/_lib/healthcheck.js): at most once every 15 minutes per workspace; safe fixes, and a warning when something turns red
   if (left() > 9000 && bookingHooks.health) out.health = await safely('health check', () => bookingHooks.health(sb, {}));
   return out;

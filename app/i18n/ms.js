@@ -10090,6 +10090,14 @@ O.I18N.ms = {
 "With the receipts": "Dengan resit",
 /* pack2 */
 "Landlord": "Tuan rumah",
+/* night by night check */
+"Night by night on each booking site": "Malam demi malam di setiap tapak tempahan",
+"Comparing…": "Membandingkan…",
+"Compare nights now": "Bandingkan malam sekarang",
+"Every morning Orbique compares the next 90 nights with what the booking sites are given. The first result shows here.": "Setiap pagi Orbique membandingkan 90 malam akan datang dengan maklumat yang diberikan kepada tapak tempahan. Keputusan pertama dipaparkan di sini.",
+"Nights that can be booked out of the next {n}. Compared {when}.": "Malam yang boleh ditempah daripada {n} malam akan datang. Dibandingkan {when}.",
+"An email and a phone alert when something stays broken for two checks in a row. Once per problem, not every time it is checked.": "E-mel dan amaran telefon apabila sesuatu kekal rosak dalam dua semakan berturut-turut. Sekali bagi setiap masalah, bukan setiap kali disemak.",
+"Nights compared": "Malam telah dibandingkan",
 /* swap units */
 "Swap units": "Tukar antara unit",
 "Swap with {unit}": "Tukar dengan {unit}",
