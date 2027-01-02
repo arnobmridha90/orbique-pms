@@ -33,7 +33,9 @@
     var site = b.channel === 'direct' ? '' : U.platName(b.channel), note = '', place = ' · ' + O.guestPlace(b).name;
     var rows = O.invoice.lines(b).map(function (l, i) {
       var t = String(l[0]); if (i === 0 && t.slice(-place.length) === place) t = 'Stay, ' + t.slice(0, -place.length); /* the ticket already names the place */
-      return [t, String(l[1] || ''), r2(l[2])];
+      var q = String(l[1] || '');
+      if (/ nights? × /.test(q) && Math.abs(Math.round(b.nightly) * b.nights - l[2]) > 0.01) q = q.split(' × ')[0] + (b.nights > 1 ? ', average ' + O.fmt.money(l[2] / b.nights, { cur: b, dp: 2 }) : ''); /* a rounded rate would not multiply out */
+      return [t, q, r2(l[2])];
     });
     function diff() { return r2(b.total - rows.reduce(function (s, r) { return s + r[2]; }, 0)); }
     if (Math.abs(diff()) > 0.01 && site) {

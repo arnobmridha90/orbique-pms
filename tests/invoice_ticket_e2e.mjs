@@ -27,6 +27,7 @@ fx.bookings = [
   B({ id: 'BK-DIR', guest: g('Hannah Lim', true), channel: 'direct', checkIn: '2027-02-01', checkOut: '2027-03-03', nights: 30, nightly: 175, accommodation: 5250, cleaningFee: 200, tourismTax: 300, total: 5750, payout: 5750, invoiceNo: 'INV-2027-1184' }),
   B({ id: 'BK-AIR', guest: g('王小明 Wang', true), channel: 'airbnb', paymentCollect: 'ota', paidAt: '2027-01-02', payMethod: 'Paid via Airbnb', checkIn: '2027-01-12', checkOut: '2027-01-16', nights: 4, nightly: 346.73, accommodation: 1386.9, cleaningFee: 70, tourismTax: 40, total: 1456.9, payout: 1200, invoiceNo: 'INV-2027-1185', receiptNo: 'RCP-2027-1' }),
   B({ id: 'BK-BCM', guest: g('Site Guest', true), channel: 'booking', paymentCollect: 'ota', checkIn: '2027-01-20', checkOut: '2027-01-22', nights: 2, nightly: 178, accommodation: 355.98, tourismTax: 20, total: 384.46, payout: 300, invoiceNo: 'INV-2027-1186' }),
+  B({ id: 'BK-MON', guest: g('Month Guest'), channel: 'direct', checkIn: '2027-02-01', checkOut: '2027-03-06', nights: 33, nightly: 166.67, monthlyPrice: 5000, accommodation: 5500, cleaningFee: 150, charges: [{ id: 'c1', label: 'Laundry', qty: 2, price: 25.5 }], total: 5701, payout: 5701, invoiceNo: 'INV-2027-1188' }),
   B({ id: 'BK-LATE', guest: g('Late Guest'), channel: 'direct', checkIn: '2027-01-04', checkOut: '2027-01-05', nights: 1, nightly: 300, accommodation: 300, total: 300, payout: 300, invoiceNo: 'INV-2027-1187' })
 ];
 
@@ -59,6 +60,8 @@ check(addsUp(m) && m.band[0] === 'Balance due' && n(m.band[2]) === 5750 && /25 J
 check(/Contact us/.test(m.pay.lines[0]) && m.sums.length === 1, 'no bank details or deposit until they are set');
 m = await model('BK-LATE'); check(/2 Jan 2027/.test(m.band[1]), 'a late booking is due today, never in the past (' + m.band[1] + ')');
 m = await model('BK-AIR'); check(addsUp(m) && /collected separately/.test(m.note) && m.band[0] === 'Paid in full' && !m.pay, 'Airbnb: tax left out of the site total is explained, paid');
+check(m.rows[0][1] === '4 nights, average RM 346.73', 'a rate with sen is shown as an average, not a rounded rate (' + m.rows[0][1] + ')');
+m = await model('BK-MON'); check(addsUp(m) && /^1 month × RM 5,000/.test(m.rows[0][1]) && m.rows.some((r) => r[0] === 'Laundry' && r[2] === '51.00'), 'priced by the month, with extra days and laundry (' + JSON.stringify(m.rows) + ')');
 m = await model('BK-BCM'); check(addsUp(m) && m.rows.some((r) => /Taxes and charges on Booking\.com/.test(r[0])) && /Collected by Booking\.com/.test(m.band[1]) && !m.pay, 'Booking.com: site taxes get their own row');
 
 /* settings */
@@ -89,7 +92,7 @@ await pay(4050); await save();
 m = await model('BK-DIR'); const b = await pg.evaluate(() => { const b = O.data.booking('BK-DIR'); return { paid: b.paidAt, dep: b.depositPaid, total: b.total, no: b.receiptNo }; });
 check(b.paid && b.dep === 300 && b.total === 5750 && b.no && m.band[0] === 'Paid in full' && m.sums.length === 4, 'the rest: paid in full, deposit kept out of the total');
 m = await model('BK-DIR', 'receipt'); check(n(m.band[2]) === 6050, 'receipt shows all the money received');
-await pdf('BK-AIR', 'airbnb-chinese');
+await pdf('BK-AIR', 'airbnb-chinese'); await pdf('BK-MON', 'monthly');
 await pg.evaluate(() => { const o = O.invoice.lines; O.invoice.lines = (b) => o(b).concat(b.id === 'BK-LATE' ? Array.from({ length: 26 }, (_, i) => ['Extra service number ' + (i + 1) + (i % 5 ? '' : ' with a much longer description that has to wrap over lines'), (i + 1) + ' × RM 10', 10 * (i + 1)]) : []); const b = O.data.booking('BK-LATE'); b.total = 300 + 10 * 26 * 27 / 2; });
 const long = await pdf('BK-LATE', 'long'); check(long.toString('latin1').match(/\/Type \/Page\b/g).length === 2, 'a long invoice goes on to a second page');
 check(!errs.length, 'no page errors ' + errs.slice(0, 3).join(' | '));
