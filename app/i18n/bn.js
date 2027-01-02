@@ -10079,5 +10079,13 @@ O.I18N.bn = {
 "Download the pack (ZIP)": "প্যাক ডাউনলোড করুন (ZIP)",
 "With the receipts": "রসিদসহ",
 /* pack2 */
-"Landlord": "বাড়িওয়ালা"
+"Landlord": "বাড়িওয়ালা",
+/* night by night check */
+"Night by night on each booking site": "প্রতিটি বুকিং সাইটে রাত ধরে ধরে",
+"Comparing…": "তুলনা করা হচ্ছে…",
+"Compare nights now": "এখন রাতগুলো তুলনা করুন",
+"Every morning Orbique compares the next 90 nights with what the booking sites are given. The first result shows here.": "প্রতিদিন সকালে Orbique পরের ৯০ রাত বুকিং সাইটগুলোকে দেওয়া তথ্যের সঙ্গে মিলিয়ে দেখে। প্রথম ফলাফল এখানে দেখা যাবে।",
+"Nights that can be booked out of the next {n}. Compared {when}.": "পরের {n} রাতের মধ্যে যত রাত বুক করা যায়। তুলনা করা হয়েছে {when}।",
+"An email and a phone alert when something stays broken for two checks in a row. Once per problem, not every time it is checked.": "পরপর দুটি পরীক্ষায় কিছু নষ্ট থাকলে একটি ইমেইল ও ফোনে সতর্কতা। প্রতি সমস্যায় একবার, প্রতিবার পরীক্ষার সময় নয়।",
+"Nights compared": "রাতগুলো তুলনা করা হয়েছে"
 };

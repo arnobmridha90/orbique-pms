@@ -137,36 +137,68 @@ test('safe fixes run only when switched on, change only stale items, and are log
   await assert.rejects(() => applyFix(sb, ORG, 'send-guest-messages', { now: NOW }), /Unknown fix/);
 });
 
-test('the watch tells the owner once about newly red items, and not again until the set changes', async () => {
-  const cron = [{ jobname: 'channex-tick', active: true, last_start: iso(-60 * MIN), last_status: 'succeeded' }, { jobname: 'channex-nightly', active: true, last_start: iso(-60 * MIN), last_status: 'succeeded' }]; // fresh for the whole test
-  const t = healthy();
-  t.inbound_emails = [{ org_id: ORG, received_at: iso(120 * HOUR), status: 'done', error: null }];
-  const sb = fake(t, { health_cron: cron, health_net: [{ status_code: 200, created: iso(1000), timed_out: false }] });
+test('the watch tells the owner once per problem: two checks in a row, then never again while it lasts or flaps', async () => {
+  const cron = [{ jobname: 'channex-tick', active: true, last_start: iso(-9 * HOUR), last_status: 'succeeded' }, { jobname: 'channex-nightly', active: true, last_start: iso(-9 * HOUR), last_status: 'succeeded' }]; // fresh for the whole test
+  const down = [{ org_id: ORG, received_at: iso(120 * HOUR), status: 'done', error: null }];
+  const up = [{ org_id: ORG, received_at: iso(-30 * HOUR), status: 'done', error: null }];
+  const mk = () => fake(Object.assign(healthy(), { inbound_emails: down }), { health_cron: cron, health_net: [{ status_code: 200, created: iso(1000), timed_out: false }] });
+  const sb = mk();
   const sent = [];
-  const opts = { now: NOW, env, fetch: okFetch([{ name: 'a.co', status: 'verified' }]), sendEmail: async (c, to, msg) => { sent.push(['email', to, msg.title]); return 'sent'; }, sendPush: async (s, c, o, msg) => { sent.push(['push', msg.title]); return 'sent'; } };
-  const r1 = await watchHealth(sb, opts);
-  assert.equal(r1.checked, 1);
-  assert.equal(r1.alerted, 1);
-  assert.equal(sent.filter((s) => s[0] === 'email').length, 1);
-  assert.deepEqual(sent[0][1], ['owner@x.co']);
-  // within 15 minutes: not even checked again
-  const r2 = await watchHealth(sb, Object.assign({}, opts, { now: NOW + 5 * MIN }));
-  assert.equal(r2.checked, 0);
-  // later, same red set: checked, but the owner is not told twice
-  const r3 = await watchHealth(sb, Object.assign({}, opts, { now: NOW + WATCH_EVERY_MS + MIN }));
-  assert.equal(r3.checked, 1);
-  assert.equal(r3.alerted, 0);
-  // a failed send is retried next time instead of being forgotten
-  const t2 = healthy();
-  t2.inbound_emails = [{ org_id: ORG, received_at: iso(120 * HOUR), status: 'done', error: null }];
-  const sb2 = fake(t2, { health_cron: cron, health_net: [] });
-  const failing = Object.assign({}, opts, { sendEmail: async () => 'failed: no', sendPush: async () => 'skipped: none' });
-  assert.equal((await watchHealth(sb2, failing)).alerted, 0);
-  assert.equal((await watchHealth(sb2, Object.assign({}, opts, { now: NOW + WATCH_EVERY_MS + MIN }))).alerted, 1);
-  // switched off by the owner: no message
-  const sb3 = fake(Object.assign(healthy(), { inbound_emails: [{ org_id: ORG, received_at: iso(120 * HOUR), status: 'done', error: null }] }), { health_cron: cron, health_net: [] });
+  const opts = { env, fetch: okFetch([{ name: 'a.co', status: 'verified' }]), sendEmail: async (c, to, msg) => { sent.push([to, msg]); return 'sent'; } };
+  const at = (i, o = opts, s = sb) => watchHealth(s, Object.assign({}, o, { now: NOW + i * (WATCH_EVERY_MS + MIN) }));
+  const bell = (s = sb) => s.T.blobs.find((b) => b.key === 'healthState').data.v.bellAt;
+  assert.equal((await at(0)).alerted, 0, 'red once is not a fault yet');
+  assert.equal(bell(), null);
+  assert.equal((await watchHealth(sb, Object.assign({}, opts, { now: NOW + 5 * MIN }))).checked, 0, 'at most every 15 minutes');
+  assert.equal((await at(1)).alerted, 1);
+  assert.deepEqual(sent[0][0], ['owner@x.co']);
+  assert.match(sent[0][1].title, /1 thing not working/);
+  const rang = bell();
+  assert.ok(rang);
+  assert.equal((await at(2)).alerted, 0, 'still red: not told again');
+  // it clears and comes back a few times within a day: still quiet
+  for (let i = 3; i < 15; i++) { sb.T.inbound_emails = i % 4 === 0 ? up : down; await at(i); }
+  assert.equal(sent.length, 1);
+  assert.equal(bell(), rang);
+  // a second problem is told on its own, without repeating the first
+  sb.T.inbound_emails = down;
+  const dom = Object.assign({}, opts, { fetch: okFetch([{ name: 'a.co', status: 'failed' }]) });
+  await at(15, dom); await at(16, dom);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1][1].text, /a\.co/);
+  assert.doesNotMatch(sent[1][1].text, /Booking emails/);
+  // an email that could not go out is tried again; the bell rings once
+  const sb2 = mk();
+  const failing = Object.assign({}, opts, { sendEmail: async () => 'failed: no' });
+  await at(0, failing, sb2); await at(1, failing, sb2);
+  const rang2 = bell(sb2), n = sent.length;
+  await at(2, opts, sb2); await at(3, opts, sb2);
+  assert.equal(sent.length, n + 1);
+  assert.equal(bell(sb2), rang2);
+  // switched off by the owner: nothing
+  const sb3 = mk();
   await saveHealthSettings(sb3, ORG, { alert: false });
-  assert.equal((await watchHealth(sb3, opts)).alerted, 0);
+  await at(0, opts, sb3); await at(1, opts, sb3);
+  assert.equal(bell(sb3), null);
+  assert.equal(sent.length, n + 1);
+});
+
+test('a schedule that cannot be read is no sign that the minute job stopped', async () => {
+  const t = healthy();
+  t.channex_properties[0].updated_at = iso(6 * HOUR); // nothing had to be sent for 6 hours: normal on a quiet day
+  t.blobs.push(blobRow('healthState', { at: iso(10 * MIN) }));
+  assert.equal(find(await run(fake(t)), 'job-tick').status, 'ok');
+  t.blobs[t.blobs.length - 1] = blobRow('healthState', { at: iso(3 * HOUR) });
+  assert.equal(find(await run(fake(t)), 'job-tick').status, 'bad', 'the check itself stopped running: the job did stop');
+  assert.equal(find(await run(fake(t), { watch: true }), 'job-tick').status, 'ok', 'the job is running this very check');
+});
+
+test('a guest whose booking site takes no messages is not a fault', async () => {
+  const t = healthy();
+  t.records = [{ org_id: ORG, coll: 'journeySent', id: 'B:welcome', deleted: false, data: { state: 'failed', refused: true, at: '2026-11-17T10:00', error: 'x' } }];
+  const it = find(await run(fake(t)), 'timed');
+  assert.equal(it.status, 'ok');
+  assert.match(it.detail, /by hand/);
 });
 
 test('translation learning: corrections show as waiting, the fix folds them into style notes once and marks them learned', async () => {

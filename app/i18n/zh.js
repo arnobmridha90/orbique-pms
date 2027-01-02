@@ -10079,5 +10079,13 @@ O.I18N.zh = {
 "Download the pack (ZIP)": "下載資料包（ZIP）",
 "With the receipts": "包含收據",
 /* pack2 */
-"Landlord": "房東"
+"Landlord": "房東",
+/* night by night check */
+"Night by night on each booking site": "各预订网站逐晚对比",
+"Comparing…": "正在对比…",
+"Compare nights now": "立即对比房晚",
+"Every morning Orbique compares the next 90 nights with what the booking sites are given. The first result shows here.": "Orbique 每天早上会把未来 90 晚与提供给预订网站的数据进行对比。首次结果会显示在这里。",
+"Nights that can be booked out of the next {n}. Compared {when}.": "未来 {n} 晚中可预订的晚数。对比时间：{when}。",
+"An email and a phone alert when something stays broken for two checks in a row. Once per problem, not every time it is checked.": "当某项连续两次检查都有故障时，发送一封邮件和一条手机提醒。每个问题只提醒一次，不会每次检查都提醒。",
+"Nights compared": "房晚已对比"
 };

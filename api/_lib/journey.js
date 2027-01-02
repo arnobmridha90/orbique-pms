@@ -8,7 +8,9 @@
  *
  * Each (booking, step) is claimed once in records collection 'journeySent' (id '<bookingId>:<step>') before it is
  * sent, so two worker runs at the same moment never send it twice. A failed send is tried again after RETRY_MIN
- * minutes, at most MAX_TRIES times. A welcome is not sent when the team already sent that guest the door code.
+ * minutes, at most MAX_TRIES times: 'retry' while it still has a try left, 'failed' once it has none (only then the bell
+ * tells the team, once). When a booking site takes no messages for a booking (422), that booking's later messages are
+ * skipped too ('site-refused'): they would only fail the same way. A welcome is not sent when the team already sent that guest the door code.
  */
 import { must, records, blob, todayMY, addDays } from './channex-db.js';
 import { findConv, sendReply, myt, OTA_VIA, VIA_NAME } from './inbox.js';
@@ -39,12 +41,15 @@ export function codeAlreadySent(conv, code) {
   return (Array.isArray(conv && conv.messages) ? conv.messages : []).some((m) => m && m.from === 'staff' && squash(m.text).includes(squash(c)));
 }
 
+/* 'failed' with tries left is how the version before 'retry' saved it */
+const canRetry = (r) => (r.state === 'retry' || r.state === 'failed') && !r.refused && (r.tries || 0) < J.MAX_TRIES;
+
 async function claim(sb, orgId, id, rows, now) {
   const have = rows.get(id);
   if (have) {
-    if (have.state !== 'failed' || (have.tries || 0) >= J.MAX_TRIES || String(have.at || '') > myt(now - J.RETRY_MIN * 60000)) return false;
+    if (!canRetry(have) || String(have.at || '') > myt(now - J.RETRY_MIN * 60000)) return false;
     const next = Object.assign({}, have, { state: 'sending', tries: (have.tries || 0) + 1, at: myt(now) });
-    const r = await sb.from('records').update({ data: next }).eq('org_id', orgId).eq('coll', 'journeySent').eq('id', id).eq('data->>state', 'failed').select('id');
+    const r = await sb.from('records').update({ data: next }).eq('org_id', orgId).eq('coll', 'journeySent').eq('id', id).eq('data->>state', have.state).select('id');
     return !r.error && !!(r.data && r.data.length);
   }
   const data = { id, state: 'sending', tries: 1, at: myt(now) };
@@ -114,11 +119,12 @@ async function orgJourney(sb, orgId, cfg, deps, out) {
       if (!J.isDue(step, b, cfg, at, ciTime)) continue;
       const id = b.id + ':' + step;
       const prev = sentRows.get(id);
-      if (prev && prev.state !== 'failed') continue;
+      if (prev && !canRetry(prev)) continue;
       if (step === 'welcome' && !unit) continue; // no unit yet: wait for the assignment
       const route = routeFor(b, routeOpts);
       if (!(await claim(sb, orgId, id, sentRows, now))) continue;
       used++;
+      if (route && route.via === 'channex' && J.STEPS.some((k) => (sentRows.get(b.id + ':' + k) || {}).refused)) { await settle(sb, orgId, id, { state: 'skipped', why: 'site-refused' }, now); out.skipped++; continue; }
       if (!route) { await settle(sb, orgId, id, { state: 'skipped', why: 'no-route' }, now); out.skipped++; continue; }
       try {
         const find = deps.find || findConv;
@@ -137,7 +143,11 @@ async function orgJourney(sb, orgId, cfg, deps, out) {
         await settle(sb, orgId, id, { state: 'sent', via: route.via }, now);
         out.sent++;
       } catch (e) {
-        await settle(sb, orgId, id, { state: 'failed', error: String(e && e.message || e).slice(0, 200) }, now);
+        const last = ((prev && prev.tries) || 0) + 1 >= J.MAX_TRIES;
+        const refused = last && !!e && e.code === 'messages-unsupported';
+        const site = VIA_NAME[OTA_VIA[b.channel]] || 'The booking site';
+        const error = refused ? site + ' takes no messages for this booking. Please write to this guest by hand; Orbique will not try again.' : String(e && e.message || e).slice(0, 200);
+        await settle(sb, orgId, id, Object.assign({ state: last ? 'failed' : 'retry', via: route.via, error }, refused ? { refused: true } : {}), now);
         out.failed++;
       }
     }
