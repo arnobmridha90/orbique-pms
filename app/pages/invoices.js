@@ -34,7 +34,7 @@
   var NO_SEND = 'Your access does not include sending invoices and receipts';
   var NO_PAY = 'Your access does not include recording payments';
   var STATUSES = [['all', 'All'], ['notsent', 'Invoice not sent'], ['sent', 'Invoice sent'], ['awaiting', 'Awaiting payment'], ['paid', 'Paid'], ['rcpnotsent', 'Receipt not sent']];
-  var PRESETS = ['today', 'yesterday', 'last7', 'last30', 'mtd', 'thisMonth', 'lastMonth', 'last90', 'qtd', 'lastQuarter', 'ytd', 'since'];
+  var PRESETS = ['today', 'yesterday', 'last7', 'last30', 'mtd', 'last90', 'qtd', 'lastQuarter', 'ytd', 'since'];
   var PAY_METHODS = ['FPX online banking', 'Card (Visa)', 'DuitNow QR', 'Bank transfer', 'Cash'];
 
   O.css('invoices', [

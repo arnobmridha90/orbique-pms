@@ -43,6 +43,7 @@
 .pg-calendar .cal-pick input{position:absolute; inset:0; width:100%; height:100%; opacity:0; border:none; padding:0; margin:0; cursor:pointer; font-size:16px;}
 .pg-calendar .cal-pick input::-webkit-calendar-picker-indicator{position:absolute; inset:0; width:100%; height:100%; margin:0; padding:0; cursor:pointer;}
 .pg-calendar .cal-today{height:36px;}
+.pg-calendar .cal-tools .select.cal-month{width:96px; min-width:0; flex:0 0 96px;}
 .pg-calendar .cal-len button{padding:5px 10px; font-size:12px;}
 .pg-calendar .cal-tools .select{width:auto; min-width:180px; max-width:260px; height:36px; padding-top:0; padding-bottom:0;}
 .pg-calendar .cal-tools .sp{flex:1 1 0;}
@@ -267,6 +268,7 @@
 .pg-calendar.is-phone.is-port .cal-nav{flex:1 1 210px;}
 .pg-calendar.is-phone.is-port .cal-today{flex:none;}
 .pg-calendar.is-phone.is-port .cal-tools .select{order:5; flex:1 1 120px;}
+.pg-calendar.is-phone.is-port .cal-tools .select.cal-month{order:0; flex:1 1 88px;}
 .pg-calendar.is-phone.is-port .cal-act{order:6;}
 @media (max-width:960px){ .pg-calendar.is-phone .cal-card{margin:0 -14px;} }
 `);
@@ -445,6 +447,7 @@
       '<div class="field"><label>Note</label><input class="input" name="note" maxlength="120" placeholder="For example: aircon service, owner family visit" value="' + esc(bl ? bl.note || '' : '') + '"></div>' +
       '<div class="blk-sum" role="status"></div>' +
       '<div class="xs muted">' + (O.channel && O.channel.mode() === 'live' ? 'Blocked nights close the unit for new bookings on your website and every connected channel.' : 'Blocked nights close the unit for new bookings on your website.') + '</div></div>');
+    O.$('.form-grid', body).after(U.monthChips(O.$('[name=a]', body), O.$('[name=z]', body)));
     function syncAll() { types.forEach(function (t) { var all = O.$('[data-all="' + t.id + '"]', body), us = O.$$('[name=u][data-t="' + t.id + '"]', body); if (!all) return; var n = us.filter(function (c) { return c.checked; }).length; all.checked = n > 0 && n === us.length; all.indeterminate = n > 0 && n < us.length; }); }
     function vals() {
       var pids = multi ? O.$$('[name=u]:checked', body).map(function (c) { return c.value; }) : [O.$('[name=pid]', body).value];
@@ -672,6 +675,7 @@
       '<div class="form-grid"><div class="field"><label>Maximum stay (nights)</label><input class="input" name="max" type="number" min="0" step="1" placeholder="' + (n0 ? 'Now ' + (n0.max || 'none') : 'No change') + '"><div class="hint">0 removes the maximum.</div></div><div></div></div>' +
       '<div class="rr-tri">' + tri('cta', 'Closed to arrival', n0 ? n0.cta : null) + tri('ctd', 'Closed to departure', n0 ? n0.ctd : null) + tri('stop', 'Stop sell', n0 ? n0.stop : null) + '</div>' +
       '<div class="blk-sum ok" role="status"></div></div>');
+    O.$('.form-grid', body).after(U.monthChips(O.$('[name=from]', body), O.$('[name=to]', body)));
     function read() {
       var v = { planId: O.$('[name=plan]', body).value, from: O.$('[name=from]', body).value, to: O.$('[name=to]', body).value, set: {} };
       var wd = O.$$('[name=wd]:checked', body).map(function (c) { return +c.value; });
@@ -806,6 +810,7 @@
         '<label class="cal-pick" title="Pick a start date">' + O.icon('calendar') + '<span class="lbl">' + esc(U.rangeLabel(from, to)) + '</span><input type="date" data-f="start" value="' + from + '" aria-label="Start date"></label>' +
         '<button type="button" class="icon-btn" data-nav="1" aria-label="Next ' + STEP + ' days" title="Next ' + STEP + ' days">' + O.icon('right') + '</button></div>' +
         '<button type="button" class="btn btn-ghost btn-sm cal-today" data-nav="0">Today</button>' +
+        '<select class="select cal-month" data-f="month" aria-label="Go to month" title="Go to month"><option value="">Month</option>' + U.monthOptions(U.MONTHS) + '</select>' +
         (phone ? '' : '<div class="seg cal-len" role="group" aria-label="Days shown">' + LENGTHS.map(function (n) { return '<button type="button" data-len="' + n + '" class="' + (n === days ? 'on' : '') + '" aria-pressed="' + (n === days) + '">' + n + ' days</button>'; }).join('') + '</div>') +
         (canRates ? '<div class="seg cal-view" role="group" aria-label="View">' + [['stays', 'Stays'], ['rates', phone ? 'Rates' : 'Rates & restrictions']].map(function (v) { var on = (v[0] === 'rates') === rates; return '<button type="button" data-view="' + v[0] + '" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '">' + esc(v[1]) + '</button>'; }).join('') + '</div>' : '') +
         '<span class="sp"></span>' +
@@ -1179,6 +1184,7 @@
         openMenu(p, iso, e.clientX, e.clientY);
       });
       pick.addEventListener('change', function () { if (/^\d{4}-\d{2}-\d{2}$/.test(pick.value)) go(pick.value); });
+      O.$('[data-f=month]', wrap).onchange = function (e) { var r = U.preset(e.target.value); if (r) go(r.from); };
       if (!phone) pick.addEventListener('click', function () { try { if (pick.showPicker) pick.showPicker(); } catch (e) { /* the native control opens instead */ } });
       O.$('[data-f=prop]', wrap).onchange = function (e) { st.prop = e.target.value; ctx.rerender(); };
 

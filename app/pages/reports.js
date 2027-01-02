@@ -1269,7 +1269,7 @@
     root.innerHTML = html;
 
     if (!lk) U.mount(root, 'range', U.dateRange({
-      from: st.from, to: st.to, preset: st.preset, presets: ['today', 'yesterday', 'last7', 'last30', 'mtd', 'thisMonth', 'lastMonth', 'nextMonth', 'next30', 'next90', 'last90', 'qtd', 'lastQuarter', 'ytd', 'last12m'],
+      from: st.from, to: st.to, preset: st.preset, presets: ['today', 'yesterday', 'last7', 'last30', 'mtd', 'next30', 'next90', 'last90', 'qtd', 'lastQuarter', 'ytd', 'last12m'],
       onChange: function (v) { st.from = v.from; st.to = v.to; st.preset = v.preset; render(root, ctx); }
     }));
     if (built) {

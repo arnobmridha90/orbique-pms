@@ -275,8 +275,10 @@
     return b;
   }
   /* a preset, or an "until" date from tomorrow on (a saved date that has passed falls back to the default) */
+  function monthsAhead() { return U.MONTHS_AHEAD.filter(function (k) { return U.preset(k).to > D.TODAY; }); } /* to the end of a month, by name */
   function validHorizon(h) {
-    var i; for (i = 0; i < HORIZONS.length; i++) if (h === HORIZONS[i][0]) return h;
+    var i; if (monthsAhead().indexOf(h) >= 0) return h;
+    for (i = 0; i < HORIZONS.length; i++) if (h === HORIZONS[i][0]) return h;
     return typeof h === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h) && h >= d.add(D.TODAY, 1) ? h : null;
   }
   /* a draft from what is saved (or the empty defaults): the inputs keep the text as typed */
@@ -313,6 +315,7 @@
   function horizonEnd(h) {
     var T = D.TODAY, i;
     for (i = 0; i < HORIZONS.length; i++) if (h === HORIZONS[i][0]) return d.add(T, HORIZONS[i][2] - 1);
+    if (monthsAhead().indexOf(h) >= 0) return U.preset(h).to;
     if (validHorizon(h)) return h > d.add(T, MAX_DAYS - 1) ? d.add(T, MAX_DAYS - 1) : h;
     return d.add(T, 89);
   }
@@ -1307,14 +1310,14 @@
       CUR = P;
       if (st.res && st.res.pid !== pid) { st.sel = null; st.slide = null; }
       /* a date that has passed since (the page left open overnight) reads as the default, as horizonEnd plans it */
-      var hz = validHorizon(dr.horizon) || 'next90', end = horizonEnd(dr.horizon), sc = scopeOf(P, end), isUntil = !HORIZONS.some(function (h) { return h[0] === hz; });
+      var hz = validHorizon(dr.horizon) || 'next90', end = horizonEnd(dr.horizon), sc = scopeOf(P, end), isUntil = monthsAhead().indexOf(hz) < 0 && !HORIZONS.some(function (h) { return h[0] === hz; });
       var occ = occIndex(pid), nN = d.diff(T, end) + 1, nB = 0, nK = 0;
       d.range(T, end).forEach(function (iso) { if (occ.booked[iso]) nB++; else if (occ.blocked[iso]) nK++; });
       var bd = t ? O.building(t.buildingId) : null;
 
       root.innerHTML = '<div class="pg-planner" data-pid="' + esc(pid) + '">' +
         '<div class="toolbar"><select class="select pp-prop" data-prop aria-label="Unit" title="' + esc(unitLabel(P)) + '">' + units.map(function (u) { return '<option value="' + esc(u.id) + '"' + (u.id === pid ? ' selected' : '') + '>' + esc(unitLabel(u)) + '</option>'; }).join('') + '</select>' +
-        '<select class="select pp-hz" data-hz aria-label="Dates">' + HORIZONS.map(function (h) { return '<option value="' + h[0] + '"' + (hz === h[0] ? ' selected' : '') + '>' + h[1] + '</option>'; }).join('') + '<option value="until"' + (isUntil ? ' selected' : '') + '>Until a date…</option></select>' +
+        '<select class="select pp-hz" data-hz aria-label="Dates">' + monthsAhead().map(function (k) { return '<option value="' + k + '"' + (hz === k ? ' selected' : '') + '>' + esc(O.tpl('To the end of {month}', { month: U.preset(k).label })) + '</option>'; }).join('') + HORIZONS.map(function (h) { return '<option value="' + h[0] + '"' + (hz === h[0] ? ' selected' : '') + '>' + h[1] + '</option>'; }).join('') + '<option value="until"' + (isUntil ? ' selected' : '') + '>Until a date…</option></select>' +
         (isUntil ? '<input type="date" class="input pp-until" data-until aria-label="Last night to plan" min="' + d.add(T, 1) + '" max="' + d.add(T, MAX_DAYS - 1) + '" value="' + end + '">' : '') +
         '<span class="pp-saved" data-saved></span></div>' +
         '<div class="pp-ctx">' + (t ? '<b>' + esc(t.name) + '</b><span class="dot" aria-hidden="true"></span> ' + esc(sc.many ? sc.ctx : sc.line) + (bd ? '<span class="dot" aria-hidden="true"></span> ' + esc(bd.name) : '') : '<b>' + esc(P.type || P.name) + '</b>' + (P.area ? '<span class="dot" aria-hidden="true"></span> ' + esc(P.area) : '')) +

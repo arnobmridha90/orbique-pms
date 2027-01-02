@@ -240,12 +240,30 @@ test('processJourney: email for Agoda, skipped with no route, skipped when the c
   const failing = world({ bookings: [agoda], cfg: ON({ since: '2026-11-15T12:00' }) });
   const d = deps([]); d.send = async () => { throw new Error('Resend 500'); };
   assert.deepEqual(await processJourney(failing.sb, d), { sent: 0, skipped: 0, failed: 1 });
-  assert.equal(failing.rows.journeySent['B-2:welcome'].state, 'failed');
+  assert.equal(failing.rows.journeySent['B-2:welcome'].state, 'retry', 'a try is left: the team is not told yet');
   /* tried again only after RETRY_MIN minutes */
   assert.deepEqual(await processJourney(failing.sb, deps([])), { sent: 0, skipped: 0, failed: 0 });
   const later = deps([]); later.now = NOW + (J.RETRY_MIN + 1) * 60000;
   assert.deepEqual(await processJourney(failing.sb, later), { sent: 1, skipped: 0, failed: 0 });
   assert.equal(failing.rows.journeySent['B-2:welcome'].tries, 2);
+});
+
+test('processJourney: the team is told once, after the last try; a site that takes no messages is not asked again', async () => {
+  const b = BK({ id: 'B-9', channel: 'expedia', propertyId: 'u1', createdAt: '2026-11-10T10:00', channex: { bookingId: CX } });
+  const w = world({ bookings: [b], cfg: ON({ since: '2026-11-15T12:00' }) });
+  const d = deps([]); let asked = 0;
+  d.send = async () => { asked++; throw Object.assign(new Error('This booking site does not take messages'), { code: 'messages-unsupported' }); };
+  for (let i = 0; i < 5; i++) await processJourney(w.sb, Object.assign({}, d, { now: NOW + i * (J.RETRY_MIN + 1) * 60000 }));
+  assert.equal(asked, J.MAX_TRIES);
+  assert.equal(w.writes.filter((x) => x[2] === 'failed').length, 1, 'one failed state, so one line in the bell');
+  const r = w.rows.journeySent['B-9:welcome'];
+  assert.equal(r.refused, true);
+  assert.match(r.error, /^Expedia takes no messages for this booking/);
+  /* a later step for the same booking is skipped quietly */
+  const later = world({ bookings: [b], cfg: ON({ since: '2026-11-15T12:00' }), sent: { 'B-9:confirm': r } });
+  const sent = [];
+  assert.deepEqual(await processJourney(later.sb, deps(sent)), { sent: 0, skipped: 1, failed: 0 });
+  assert.equal(later.rows.journeySent['B-9:welcome'].why, 'site-refused');
 });
 
 test('processJourney: no welcome before a unit is assigned, and nothing for a workspace with every step off', async () => {
