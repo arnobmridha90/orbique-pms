@@ -10079,5 +10079,20 @@ O.I18N.zh = {
 "Download the pack (ZIP)": "下載資料包（ZIP）",
 "With the receipts": "包含收據",
 /* pack2 */
-"Landlord": "房東"
+"Landlord": "房東",
+/* swap units */
+"Swap units": "互換單位",
+"Swap with {unit}": "與{unit}互換",
+"Swap": "互換",
+"Cannot swap: {unit} is blocked {dates}.": "無法互換：{unit}在 {dates} 已封鎖。",
+"Cannot swap: {guest} has already checked out of {unit}.": "無法互換：{guest} 已從{unit}退房。",
+"Booked {type}, gets {other}.": "預訂的是 {type}，將入住 {other}。",
+"{n} guests, and the new unit sleeps {max}.": "{n} 位房客，而新單位可住 {max} 人。",
+"In the unit now: they have to change rooms.": "目前入住中：他們需要換房。",
+"No other unit has a guest on these nights, so there is nobody to swap with. Use Change unit to move this booking.": "這些晚上其他單位都沒有房客，因此沒有可互換的對象。請用「更換單位」移動此預訂。",
+"Another type": "其他房型",
+"Dates and prices stay the same, and the guests get no message. Both units are held for these guests. To undo, swap them again.": "日期和價格不變，房客不會收到訊息。兩個單位都會為這些房客保留。如要復原，再互換一次即可。",
+"The bookings just changed. Check the swap again.": "預訂剛剛有變動，請再檢查一次互換內容。",
+"Swapped: {guest} is now in {unit}, {guest2} in {unit2}.": "已互換：{guest} 現在在{unit}，{guest2} 在{unit2}。",
+"Swapped: {guest} is now in {unit}, and {n} other bookings changed units too.": "已互換：{guest} 現在在{unit}，另有 {n} 筆預訂也換了單位。"
 };
