@@ -26,8 +26,8 @@ await pg.waitForFunction(() => window.O && O._started, null, { timeout: 20000 })
 await pg.addStyleTag({ content: css });
 await pg.evaluate((code) => {
   let on = true; window.__notes = [];
-  O.auth = { enabled: () => on, role: () => 'owner', orgId: () => 'org', readOnly: () => false, isPreviewing: () => false, inbox: () => Promise.resolve(window.__next) };
-  O.notify = { add: (key, kind, vars) => window.__notes.push(vars.text) };
+  O.auth = { enabled: () => on, role: () => 'owner', orgId: () => 'org', readOnly: () => false, isPreviewing: () => false, assistant: () => Promise.resolve(window.__next) };
+  O.notify = { add: (key, kind, vars) => window.__notes.push(vars.text), active: () => false };
   (0, eval)(code); on = false; O.emit('workspace');
 }, src);
 await pg.waitForSelector('#ask-btn');
@@ -125,7 +125,7 @@ await pg.waitForFunction(() => !O.$('.as-modal') && O.$('.drawer, .modal'), null
 
 // phone width
 await pg.reload(); await pg.waitForFunction(() => window.O && O._started); await pg.addStyleTag({ content: css }); await pg.setViewportSize({ width: 390, height: 844 });
-await pg.evaluate((code) => { let on = true; O.auth = { enabled: () => on, role: () => 'owner', orgId: () => 'org', readOnly: () => false, isPreviewing: () => false, inbox: () => Promise.resolve(window.__next) }; (0, eval)(code); on = false; O.emit('workspace'); }, src);
+await pg.evaluate((code) => { let on = true; O.auth = { enabled: () => on, role: () => 'owner', orgId: () => 'org', readOnly: () => false, isPreviewing: () => false, assistant: () => Promise.resolve(window.__next) }; (0, eval)(code); on = false; O.emit('workspace'); }, src);
 await pg.waitForSelector('#ask-btn');
 await ask([{ action: 'show_numbers', from: '2026-10-01', to: '2026-11-27', by: 'month' }], 'By month:');
 check(await pg.evaluate(() => document.documentElement.scrollWidth <= 390 && O.$('.as-modal').getBoundingClientRect().width <= 390), 'the numbers fit a phone screen');

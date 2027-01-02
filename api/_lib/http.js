@@ -67,7 +67,7 @@ export function fail(res, err) {
 const MAX_BODY = 64 * 1024;
 
 /** The JSON body as an object. Handles Vercel's parsed req.body, a string or Buffer body, or the raw stream. */
-export async function readJson(req) {
+export async function readJson(req, limit = MAX_BODY) {
   let body;
   try {
     body = req.body; // Vercel's getter throws on invalid JSON
@@ -81,7 +81,7 @@ export async function readJson(req) {
       let size = 0;
       req.on('data', (c) => {
         size += c.length;
-        if (size > MAX_BODY) { reject(bad('too-large', 'The request is too large.')); req.destroy(); return; }
+        if (size > limit) { reject(bad('too-large', 'The request is too large.')); req.destroy(); return; }
         chunks.push(c);
       });
       req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
@@ -90,7 +90,7 @@ export async function readJson(req) {
   }
   if (Buffer.isBuffer(body)) body = body.toString('utf8');
   if (typeof body === 'string') {
-    if (body.length > MAX_BODY) throw bad('too-large', 'The request is too large.');
+    if (body.length > limit) throw bad('too-large', 'The request is too large.');
     if (!body.trim()) return {};
     try { body = JSON.parse(body); } catch (e) { throw bad('bad-json', 'The request could not be read. Please try again.'); }
   }

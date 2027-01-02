@@ -18,10 +18,13 @@
  */
 'use strict';
 
+/* lists of bookings, free nights, expenses, tasks and reviews: show_list shows what the model can also look up */
+const LOOK = (typeof window !== 'undefined' && window.O && window.O.command_look) ? window.O.command_look : require('./command-look.cjs');
+
 const ACTIONS = ['create_task', 'edit_task', 'delete_task', 'create_request', 'cancel_request',
   'add_expense', 'edit_expense', 'delete_expense', 'record_payment', 'set_booking_price', 'set_still_charged',
-  'change_price', 'move_stock', 'show_numbers', 'open_page'];
-const READ_ONLY = ['show_numbers', 'open_page'];
+  'change_price', 'move_stock', 'show_numbers', 'show_list', 'open_page'];
+const READ_ONLY = ['show_numbers', 'show_list', 'open_page'];
 const TASK_TYPES = ['Turnover', 'Housekeeping', 'Inspection', 'Maintenance', 'Restock'];
 const PRIORITIES = ['high', 'medium', 'low'];
 const TASK_STATUS = ['todo', 'in_progress', 'done'];
@@ -49,6 +52,7 @@ function normalize(raw, s) {
   const day = str(raw.date, 10); if (/^\d{4}-\d{2}-\d{2}$/.test(day) && realDay(day)) s.date = day;
   if (Array.isArray(raw.assignees)) s.assignees = Array.from(new Set(raw.assignees.map((x) => str(x, 80)).filter(Boolean))).slice(0, 10);
   ['amount', 'fee', 'cost', 'quantity', 'amount_change'].forEach((k) => { const v = num(raw[k]); if (v !== null) s[k] = round2(v); });
+  if (s.action === 'show_list') { const q = LOOK.normalize(Object.assign({}, raw, { what: raw.list })); if (q) { delete q.what; Object.assign(s, q, { list: raw.list }); } }
   if (num(raw.charged_percent) !== null) s.charged_percent = Math.round(num(raw.charged_percent));
   return s;
 }
@@ -201,7 +205,7 @@ function check(step, w, r, H) {
       const method = step.method ? byName(w.bookingPayMethods, step.method) : 'Bank transfer';
       if (!method) no('The payment method ' + step.method + ' was not found. Use one of: ' + (w.bookingPayMethods || []).join(', ') + '.');
       const date = step.date || T; if (date > T) no('The payment date cannot be in the future.');
-      r.text = 'Record the payment of ' + guest(b) + ' (' + H.fmtRange(b.checkIn, b.checkOut) + '): ' + money(b.total || 0) + ', ' + (method || step.method) + ', ' + fmt(date);
+      r.text = 'Record the payment of ' + guest(b) + ' (' + H.fmtRange(b.checkIn, b.checkOut) + '): ' + (b.isNew ? 'the whole amount' : money(b.total || 0)) + ', ' + (method || step.method) + ', ' + fmt(date);
       if (b.status === 'cancelled') no(guest(b) + "'s booking is cancelled.");
       if (b.paidAt) no(guest(b) + "'s payment is already recorded (" + fmt(String(b.paidAt).slice(0, 10)) + ').');
       if (b.channel && b.channel !== 'direct') r.warn.push('This guest paid ' + siteName(b.channel) + ', not you.');
@@ -213,6 +217,7 @@ function check(step, w, r, H) {
       const b = bookingFor(); if (!b) break;
       r.private = true; r.risky = true;
       const direct = !b.channel || b.channel === 'direct', hasT = step.total !== undefined, hasP = step.price !== undefined;
+      if (b.isNew) no('Give the price of a new booking when it is made.');
       if (b.status === 'cancelled') no(guest(b) + "'s booking is cancelled: its amounts stay as they were.");
       if (!direct && b.channex) no('The price of a ' + siteName(b.channel) + ' booking comes from that site and cannot change here.');
       if (hasT === hasP) no('Give the nightly price or the total, not both.');
@@ -328,8 +333,16 @@ function check(step, w, r, H) {
       if (w.report) r.table = w.report({ from: from, to: to, by: step.by || 'total' }); else no('Numbers are not available here.');
       break;
     }
+    case 'show_list': {
+      if (LOOK.LISTS.indexOf(step.list) < 0) { no('Say what to list.'); break; }
+      const t = LOOK.run(Object.assign({}, step, { what: step.list }), w);
+      if (t.problem) { no(t.problem); break; }
+      r.text = t.title; r.table = t;
+      break;
+    }
     case 'open_page': {
       const b = step.booking ? bookingFor() : null;
+      if (b && b.isNew) { no('The new booking can be opened once it is made.'); break; }
       if (!step.booking && !(w.pages && w.pages[step.page])) { no('That page was not found.'); break; }
       r.text = b ? 'Open ' + guest(b) + "'s booking" : step.booking ? '' : 'Open ' + w.pages[step.page];
       r.resolved = { bookingId: b ? b.id : null, page: b ? null : step.page };

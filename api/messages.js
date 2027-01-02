@@ -113,7 +113,7 @@ export const LISTS_MAX = 30;
 export const CHANNEX_MESSAGES = true;
 function channexMessages(cx, orgId) { return CHANNEX_MESSAGES && allowedOrg(cx, orgId); }
 
-async function workspace(sb, body, me, need) {
+export async function workspace(sb, body, me, need) {
   const orgId = uuidField(body.orgId);
   const m = await membership(sb, orgId, me.id);
   if (!m || m.status !== 'active') throw forbidden('You are not a member of this workspace.');
@@ -353,8 +353,9 @@ export async function suggestAction(sb, body, me, opts = {}) {
 
 /* ---------- the in-app assistant (api/_lib/command.js) ---------- */
 
-/** The owner's typed request -> a plan of steps. Account owner only. Nothing changes here: the page checks the plan
- *  against its own data, shows it and applies it (app/server/assistant.js). */
+/** The owner's typed request -> a plan of steps, in one short call: only for pages opened before api/assistant.js, which
+ *  took this over and can take minutes, existed. Account owner only. Nothing changes here: the page checks the plan
+ *  against its own data, shows it and applies it (app/server/command.js). */
 export async function commandAction(sb, body, me, opts = {}) {
   await workspace(sb, body, me, 'owner');
   const cfg = opts.config || commandConfig();
@@ -362,7 +363,7 @@ export async function commandAction(sb, body, me, opts = {}) {
   const text = typeof body.text === 'string' ? body.text : '';
   if (!text.trim()) throw bad('no-text', 'Type what you want done.');
   try {
-    return await commandPlan(cfg, { text, context: typeof body.context === 'string' ? body.context : '', history: Array.isArray(body.history) ? body.history : [] }, { fetch: opts.fetch, deadline: Date.now() + 17000 });
+    return await commandPlan(cfg, { text, context: typeof body.context === 'string' ? body.context : '', history: Array.isArray(body.history) ? body.history : [] }, { fetch: opts.fetch, deadline: Date.now() + 17000, look: false });
   } catch (e) {
     if (e instanceof CommandError) throw new ApiError(e.retryable ? 502 : 400, 'assistant', e.message);
     throw e;

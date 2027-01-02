@@ -35,7 +35,7 @@ const ids = await pg.evaluate((code) => {
   window.__calls = [];
   let on = true; // 'enabled' only while the file loads, so the rest of the local page stays in local mode
   O.auth = { enabled: () => on, role: () => 'owner', orgId: () => 'org', readOnly: () => false, isPreviewing: () => false,
-    inbox: (action, body) => { window.__calls.push({ action, body }); return new Promise((res) => setTimeout(() => res({ reply: 'Swapping their units.', steps: [{ action: 'swap_units', booking: a.id, booking_b: b.id }], cannot: ['Sending the guests a message: you send those yourself.'] }), 150)); } };
+    assistant: (body) => { window.__calls.push({ action: "command", body }); return new Promise((res) => setTimeout(() => res({ reply: 'Swapping their units.', steps: [{ action: 'swap_units', booking: a.id, booking_b: b.id }], cannot: ['Sending the guests a message: you send those yourself.'] }), 150)); } };
   O.notify = { add: (key, kind, vars) => { (window.__notes = window.__notes || []).push({ key, kind, vars }); } };
   (0, eval)(code); on = false;
   O.emit('workspace');
@@ -67,7 +67,7 @@ check(undone.undone === true, 'the run is marked undone');
 // a risky plan waits for Confirm; an impossible one changes nothing
 const risky = await pg.evaluate(() => {
   const D = O.data, t = D.unitTypes[0], from = O.d.add(D.TODAY, 3), to = O.d.add(D.TODAY, 20);
-  O.auth.inbox = () => Promise.resolve({ reply: 'Setting the price.', steps: [{ action: 'set_price', unit_type: t.id, from, to, price: 333 }], cannot: [] });
+  O.auth.assistant = () => Promise.resolve({ reply: 'Setting the price.', steps: [{ action: 'set_price', unit_type: t.id, from, to, price: 333 }], cannot: [] });
   return { t: t.id, from, mp: O.channel.mainPlan(t.id) && O.channel.mainPlan(t.id).id };
 });
 await pg.fill('.as-modal textarea', 'price 333 for three weeks');
@@ -81,7 +81,7 @@ check(await pg.evaluate((r) => O.channel.planRate(r.mp, r.from), risky) === 333,
 await pg.click('.as-bot:last-child [data-as-undo]');
 check(await pg.evaluate((r) => O.channel.planRate(r.mp, r.from), risky) === before, 'Undo puts the old price back');
 
-await pg.evaluate(() => { O.auth.inbox = () => Promise.resolve({ reply: 'Moving.', steps: [{ action: 'move_booking', booking: 'BK-NOPE', unit: 'nowhere' }], cannot: [] }); });
+await pg.evaluate(() => { O.auth.assistant = () => Promise.resolve({ reply: 'Moving.', steps: [{ action: 'move_booking', booking: 'BK-NOPE', unit: 'nowhere' }], cannot: [] }); });
 const n0 = await pg.evaluate(() => O.data.assistantLog.length);
 await pg.fill('.as-modal textarea', 'move nobody');
 await pg.keyboard.press('Enter');
@@ -91,7 +91,7 @@ check(await pg.evaluate(() => O.data.assistantLog.length) === n0, 'an impossible
 // "20% off the open nights": preview, Confirm, fingerprint, prices cut on free nights only, Undo
 const cutq = await pg.evaluate(() => {
   const D = O.data, today = D.TODAY, to = O.d.add(today, 9), t = O.ratecut_core.categories(D.unitTypes).find((x) => O.channel.mainPlan(x.id));
-  O.auth.inbox = () => Promise.resolve({ reply: 'Taking 20% off.', steps: [{ action: 'cut_open_nights', unit_types: [t.id], from: today, to, percent: 20 }], cannot: [] });
+  O.auth.assistant = () => Promise.resolve({ reply: 'Taking 20% off.', steps: [{ action: 'cut_open_nights', unit_types: [t.id], from: today, to, percent: 20 }], cannot: [] });
   const mp = O.channel.mainPlan(t.id).id, prev = O.ratecut.plan({ from: today, to, pct: 20, typeIds: [t.id] });
   O.ratecut.verify = () => Promise.resolve({ ok: false, message: 'Cancelled.' });
   return { mp, nights: prev.cats[0].nights, rates: O.d.range(today, to).map((x) => O.channel.planRate(mp, x)), cuts: (D.rateCuts || []).length, notes: window.__notes.length };
