@@ -27,10 +27,10 @@
 /* tasks, requests, expenses, payments, stock, numbers: the second half of the steps, in its own file */
 const MORE = (typeof window !== 'undefined' && window.O && window.O.command_more) ? window.O.command_more : require('./command-more.cjs');
 
-const ACTIONS = ['move_booking', 'swap_units', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'].concat(MORE.ACTIONS);
+const ACTIONS = ['move_booking', 'swap_units', 'swap_with_unit', 'edit_booking', 'cancel_booking', 'create_booking', 'set_price', 'reset_price', 'cut_open_nights', 'set_restrictions', 'block_dates', 'unblock_dates'].concat(MORE.ACTIONS);
 const MAX_BOOKING_NIGHTS = 60;   /* one direct booking, as in the New booking form; longer stays are split (split: 'monthly') */
 const MAX_SPLIT_NIGHTS = 366;
-const MAX_STEPS = 20;
+const MAX_STEPS = 100;            /* one request; the model is told to say so when there is more */
 const MAX_NIGHTS = 366;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -65,6 +65,7 @@ function normalize(raw) {
   const cc = str(raw.country, 2).toUpperCase(); if (/^[A-Z]{2}$/.test(cc)) s.country = cc;
   const srcId = str(raw.source, 20); if (/^[a-z]+$/.test(srcId)) s.source = srcId; /* direct, website or a booking site's id */
   if (raw.split === 'monthly') s.split = 'monthly';
+  const ref = str(raw.ref, 24); if (s.action === 'create_booking' && /^[a-z][\w.-]*$/i.test(ref)) s.ref = ref; /* what later steps call this new booking */
   if (isObj(raw.part) && Number.isInteger(raw.part.n) && Number.isInteger(raw.part.of) && raw.part.n >= 1 && raw.part.n <= raw.part.of && raw.part.of <= 24) s.part = { n: raw.part.n, of: raw.part.of, group: str(raw.part.group, 40) };
   if (num(raw.guests) !== null) s.guests = Math.round(num(raw.guests));
   if (num(raw.min_stay) !== null) s.min_stay = Math.round(num(raw.min_stay));
@@ -90,7 +91,7 @@ function findType(w, key) {
   const k = String(key).trim().toLowerCase();
   return w.types.find((t) => t.id === key) || w.types.find((t) => String(t.name).toLowerCase() === k) || w.types.find((t) => String(t.name).toLowerCase().indexOf(k) === 0) || null;
 }
-function findBooking(w, key) { return key ? w.bookings.find((b) => b.id === key) || w.bookings.find((b) => b.reservationCode && String(b.reservationCode) === String(key)) || null : null; }
+function findBooking(w, key) { return key ? w.bookings.find((b) => b.id === key) || w.bookings.find((b) => b.reservationCode && String(b.reservationCode) === String(key)) || w.bookings.find((b) => b.ref && b.ref === key) || null : null; }
 const live = (b) => b && b.status !== 'cancelled' && b.status !== 'no_show';
 const otaLocked = (b) => !!(b && b.channel && b.channel !== 'direct' && b.channex);
 const gname = (b) => (b && b.guest && b.guest.name) || 'the guest';
@@ -131,9 +132,9 @@ function expand(steps) {
     const parts = monthlyParts(s.check_in, s.check_out);
     if (parts.length < 2) { const one = Object.assign({}, s); delete one.split; out.push(one); return; }
     const group = 'SG' + Date.now().toString(36).toUpperCase() + (++groupSeq);
-    parts.forEach((p, i) => { const x = Object.assign({}, s, { check_in: p[0], check_out: p[1], part: { n: i + 1, of: parts.length, group: group } }); delete x.split; out.push(x); });
+    parts.forEach((p, i) => { const x = Object.assign({}, s, { check_in: p[0], check_out: p[1], part: { n: i + 1, of: parts.length, group: group } }, s.ref ? { ref: s.ref + '.' + (i + 1) } : {}); delete x.split; out.push(x); });
   });
-  return out.slice(0, MAX_STEPS);
+  return out;
 }
 
 /* what command-more.cjs uses from here */
@@ -182,6 +183,29 @@ function check(step, w) {
       if (ua.unitTypeId !== ub.unitTypeId) r.warn.push(unitLabel(ua) + ' is ' + (typeName(w, ua.unitTypeId) || 'one type') + ' and ' + unitLabel(ub) + ' is ' + (typeName(w, ub.unitTypeId) || 'another') + ': each guest gets a different room type than they booked.');
       [a, b].forEach((x) => { if (shown(x)) r.warn.push(gname(x) + ' may already have the old unit number: tell them.'); });
       if (r.ok) { a.propertyId = ub.id; b.propertyId = ua.id; }
+      break;
+    }
+    case 'swap_with_unit': {
+      /* the booking changes places with everyone who is in that unit on its nights (assign.cjs swapPlan, as Swap units does) */
+      const b = bookingFor(step.booking), u = findUnit(w, step.unit);
+      if (!u) no('Unit ' + (step.unit || '(not named)') + ' was not found.'); else if (u.archived) no(unitLabel(u) + ' is archived.');
+      if (!b || !u || !r.ok) break;
+      const from = w.units.find((x) => x.id === b.propertyId);
+      if (!from) { no(gname(b) + ' has no unit yet, so there is nothing to swap.'); break; }
+      if (from.id === u.id) { no(gname(b) + ' is already in ' + unitLabel(u) + '.'); break; }
+      if (b.status === 'checked_out') { no(gname(b) + ' has already checked out.'); break; }
+      if (!w.swapPlan) { no('Swapping with a whole unit is not available here.'); break; }
+      const p = w.swapPlan({ booking: b, unitId: u.id, bookings: w.bookings, blocks: w.blocks || [], today: today });
+      r.text = 'Swap units: ' + p.moves.map((m) => gname(m.booking) + ' (' + fmtRange(m.booking.checkIn, m.booking.checkOut) + ') ' + unitLabel(w.units.find((x) => x.id === m.from)) + ' → ' + unitLabel(w.units.find((x) => x.id === m.to))).join(', ');
+      if (p.problem) { no(p.problem.kind === 'block' ? unitLabel(w.units.find((x) => x.id === p.problem.unitId)) + ' is blocked ' + fmtRange(p.problem.block.start, addDays(p.problem.block.end, -1)) + '.' : gname(p.problem.booking) + ' has already checked out.'); break; }
+      if (!p.others) { no('Nobody is in ' + unitLabel(u) + ' on those nights: move the booking instead.'); break; }
+      if (p.others > 1) r.risky = true;
+      p.moves.forEach((m) => {
+        const to = w.units.find((x) => x.id === m.to);
+        if (m.booking.unitTypeId && to.unitTypeId && to.unitTypeId !== m.booking.unitTypeId) r.warn.push(gname(m.booking) + ' booked ' + (typeName(w, m.booking.unitTypeId) || 'another type') + '; ' + unitLabel(to) + ' is ' + (typeName(w, to.unitTypeId) || 'another type') + '.');
+        if (shown(m.booking)) r.warn.push(gname(m.booking) + ' may already have the old unit number: tell them.');
+      });
+      p.moves.forEach((m) => { m.booking.propertyId = m.to; });
       break;
     }
     case 'edit_booking': {
@@ -279,7 +303,7 @@ function check(step, w) {
       if (step.part && nights < 28) r.warn.push('This part is ' + nights + ' nights, shorter than a month, at the same amount.');
       if (!phone && !email) r.warn.push('No phone or email: add one so the invoice can be sent.');
       if (src) r.warn.push('Guest details copied from ' + gname(src) + "'s booking " + fmtRange(src.checkIn, src.checkOut) + '.');
-      if (r.ok && u) w.bookings.push({ id: '_new' + w.bookings.length, guest: { name: name }, propertyId: u.id, unitTypeId: u.unitTypeId, checkIn: ci, checkOut: co, status: 'confirmed', channel: 'direct' });
+      if (r.ok && u) w.bookings.push({ id: '_new' + w.bookings.length, guest: { name: name }, propertyId: u.id, unitTypeId: u.unitTypeId, checkIn: ci, checkOut: co, status: 'confirmed', channel: site ? src_ : 'direct', isNew: true, ref: step.ref || '', guests: guests, nights: nights, total: hasTotal ? step.total : step.price * nights });
       r.resolved = { unitId: step.unit && u ? u.id : null, typeId: !step.unit && t ? t.id : null, name: name, phone: phone, email: email, country: step.country || g.country || '', guests: guests, nights: nights, fee: fee };
       break;
     }
@@ -399,11 +423,27 @@ function checkPlan(steps, w0) {
     bookings: (w0.bookings || []).map((b) => Object.assign({}, b)),
     blocks: (w0.blocks || []).map((b) => Object.assign({}, b))
   }, MORE.copy(w0));
-  const list = expand(steps).slice(0, MAX_STEPS);
+  const all = expand(steps), list = all.slice(0, MAX_STEPS);
   const out = list.map((s) => check(s, w));
   const problems = [];
   out.forEach((r) => r.problems.forEach((p) => problems.push(p)));
-  return { ok: out.length > 0 && problems.length === 0, steps: out, risky: out.some((r) => r.risky), readOnly: out.length > 0 && out.every((r) => MORE.READ_ONLY.indexOf(r.step.action) >= 0), problems: problems };
+  const over = all.length - list.length;
+  if (over) problems.push('One request can hold at most ' + MAX_STEPS + ' steps: ask for the last ' + over + ' in a new request.');
+  return { ok: out.length > 0 && problems.length === 0, steps: out, risky: out.some((r) => r.risky), readOnly: out.length > 0 && out.every((r) => MORE.READ_ONLY.indexOf(r.step.action) >= 0), problems: problems, over: over };
 }
 
-module.exports = { ACTIONS, READ_ONLY: MORE.READ_ONLY, MAX_STEPS, MAX_BOOKING_NIGHTS, normalize, expand, monthlyParts, check, checkPlan, findUnit, findType, findBooking, nightsIn, otaLocked, addDays };
+/* the steps that can be done when others cannot: what is left is checked again until all of it holds (a step may have
+   counted on one that fell away) */
+function checkGood(steps, w0) {
+  let c = checkPlan(steps, w0);
+  for (let i = 0; i < MAX_STEPS && c.steps.some((r) => !r.ok); i++) c = checkPlan(c.steps.filter((r) => r.ok).map((r) => r.step), w0);
+  return c;
+}
+
+/* what was wrong with a plan, for the model to put right */
+function problemsText(c) {
+  return c.steps.map((r, i) => (r.ok ? '' : 'Step ' + (i + 1) + ' (' + r.step.action + (r.text ? ': ' + r.text : '') + '): ' + r.problems.join(' '))).filter(Boolean)
+    .concat(c.over ? [c.problems[c.problems.length - 1]] : []).join('\n');
+}
+
+module.exports = { ACTIONS, READ_ONLY: MORE.READ_ONLY, MAX_STEPS, MAX_BOOKING_NIGHTS, normalize, expand, monthlyParts, check, checkPlan, checkGood, problemsText, findUnit, findType, findBooking, nightsIn, otaLocked, addDays };
