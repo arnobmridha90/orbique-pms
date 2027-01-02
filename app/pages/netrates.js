@@ -184,7 +184,7 @@
     '.pg-netrates{display:flex;flex-direction:column;gap:14px;}',
     '.pg-netrates .toolbar{margin-bottom:0;}',
     '.pg-netrates .nr-nav{display:inline-flex;gap:4px;align-items:center;}',
-    '.pg-netrates .nr-nav input{width:150px;}',
+    '.pg-netrates .nr-nav input{width:150px;}', '.pg-netrates .toolbar [data-month]{width:auto;}',
     '.pg-netrates .nr-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--muted);align-items:center;}',
     '.pg-netrates .nr-key span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;}',
     '.pg-netrates .nr-key i{display:inline-block;width:12px;height:12px;border-radius:3px;}',
@@ -392,13 +392,15 @@
       }
       var p0 = ctx.params || {};
       if (ctx.fresh && p0.buildingId) st.bid = p0.buildingId;
-      if (ctx.fresh && /^\d{4}-\d{2}-\d{2}$/.test(p0.from || '')) st.from = p0.from;
+      if (ctx.fresh && /^\d{4}-\d{2}-\d{2}$/.test(p0.from || '')) { st.from = p0.from; st.month = null; }
       ctx.fresh = false;
       if (!blds.some(function (b) { return b.id === st.bid; })) st.bid = blds[0].id;
       var T = D.TODAY, last = d.add(T, (O.channel.DAYS || 500) - 1);
       if (!st.from || st.from < T) st.from = T;
       if (st.from > last) st.from = last;
-      var to = d.add(st.from, st.nights - 1); if (to > last) to = last;
+      var mon = st.month && U.preset(st.month); /* a month picked by name: from its first night (today for this month) to its last */
+      if (mon) st.from = mon.from < T ? T : mon.from;
+      var to = mon ? mon.to : d.add(st.from, st.nights - 1); if (to > last) to = last;
       var dates = d.range(st.from, to), bd = O.building(st.bid), cur = (bd && bd.currency) || 'MYR';
       var map = O.channel.rateMap(), tiers = tiersOf(st.bid), all = tiers.map(function (t) { return compute(t, dates, map); });
       var sites = []; tiers.forEach(function (t) { t.rows.forEach(function (r) { if (sites.indexOf(r.site) < 0) sites.push(r.site); }); });
@@ -409,7 +411,8 @@
         '<div class="toolbar">' +
         (blds.length > 1 ? '<select class="select" data-bid aria-label="Building">' + blds.map(function (b) { return '<option value="' + esc(b.id) + '"' + (b.id === st.bid ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select>' : '') +
         '<span class="nr-nav"><button type="button" class="btn btn-ghost btn-sm" data-step="-1" aria-label="Earlier dates"' + (st.from <= T ? ' disabled' : '') + '>‹</button><input type="date" class="input" data-from aria-label="First night" min="' + T + '" max="' + last + '" value="' + st.from + '"><button type="button" class="btn btn-ghost btn-sm" data-step="1" aria-label="Later dates"' + (to >= last ? ' disabled' : '') + '>›</button></span>' +
-        U.seg(SPANS, st.nights, 'data-span') + U.seg(KINDS, st.kind, 'data-kind') +
+        '<select class="select" data-month aria-label="Go to month" title="Go to month"><option value="">Month</option>' + U.monthOptions(U.MONTHS_AHEAD, st.month) + '</select>' +
+        U.seg(SPANS, mon ? null : st.nights, 'data-span') + U.seg(KINDS, st.kind, 'data-kind') +
         U.seg([['net', 'Take-home'], ['guest', 'Guest price']], st.show, 'data-show') +
         U.seg([['usual', 'Usual discounts'], ['worst', 'Worst case']], st.worst ? 'worst' : 'usual', 'data-worst') +
         '</div>' +
@@ -423,11 +426,11 @@
       var pg = O.$('.pg-netrates', root);
       pg.addEventListener('click', function (e) {
         var b = e.target.closest('button'); if (!b || b.disabled) return;
-        if (b.hasAttribute('data-span')) { st.nights = +b.getAttribute('data-span'); ctx.rerender(); }
+        if (b.hasAttribute('data-span')) { st.month = null; st.nights = +b.getAttribute('data-span'); ctx.rerender(); }
         else if (b.hasAttribute('data-kind')) { st.kind = b.getAttribute('data-kind'); ctx.rerender(); }
         else if (b.hasAttribute('data-show')) { st.show = b.getAttribute('data-show'); ctx.rerender(); }
         else if (b.hasAttribute('data-worst')) { st.worst = b.getAttribute('data-worst') === 'worst'; ctx.rerender(); }
-        else if (b.hasAttribute('data-step')) { var nf = d.add(st.from, +b.getAttribute('data-step') * st.nights); st.from = nf < T ? T : nf; ctx.rerender(); }
+        else if (b.hasAttribute('data-step')) { var nf = d.add(st.from, +b.getAttribute('data-step') * st.nights); if (mon && nf > st.from) nf = d.add(to, 1); st.month = null; st.from = nf < T ? T : nf; ctx.rerender(); }
         else if (b.hasAttribute('data-edit-site')) { editSite(b.getAttribute('data-edit-site'), function () { ctx.rerender(); }); }
         else if (b.hasAttribute('data-cell')) {
           var parts = b.getAttribute('data-cell').split('|'), tbl = b.closest('table'), ti = O.$$('table.nr', pg).indexOf(tbl), res = all[ti];
@@ -437,7 +440,8 @@
       pg.addEventListener('change', function (e) {
         var x = e.target;
         if (x.matches('[data-bid]')) { st.bid = x.value; ctx.rerender(); }
-        else if (x.matches('[data-from]') && /^\d{4}-\d{2}-\d{2}$/.test(x.value)) { st.from = x.value; ctx.rerender(); }
+        else if (x.matches('[data-month]')) { st.month = x.value || null; ctx.rerender(); }
+        else if (x.matches('[data-from]') && /^\d{4}-\d{2}-\d{2}$/.test(x.value)) { st.month = null; st.from = x.value; ctx.rerender(); }
       });
     }
   });

@@ -89,6 +89,8 @@ O.I18N.bn = {
 "This month": "এই মাস",
 "Last month": "গত মাস",
 "Next month": "আগামী মাস",
+"Go to month": "মাসে যান",
+"To the end of {month}": "{month} মাসের শেষ পর্যন্ত",
 "Last month, same days": "গত মাস, একই দিনগুলো",
 "Quarter to date": "ত্রৈমাসিকের শুরু থেকে",
 "Last quarter": "গত ত্রৈমাসিক",

@@ -275,7 +275,7 @@
     var body = '<div class="rc-form">' +
       '<label>First night<input class="input" type="date" data-rc="from" min="' + D.TODAY + '" value="' + esc(st.from) + '"></label>' +
       '<label>Last night<input class="input" type="date" data-rc="to" min="' + D.TODAY + '" value="' + esc(st.to) + '"></label>' +
-      '<label>Cut by (%)<input class="input" type="number" inputmode="decimal" min="' + C.MIN_PCT + '" max="' + C.MAX_PCT + '" step="0.5" data-rc="pct" value="' + esc(st.pct) + '"></label></div>' +
+      '<label>Cut by (%)<input class="input" type="number" inputmode="decimal" min="' + C.MIN_PCT + '" max="' + C.MAX_PCT + '" step="0.5" data-rc="pct" value="' + esc(st.pct) + '"></label></div><div class="rc-months" style="margin-bottom:12px"></div>' +
       '<div class="small" style="font-weight:600">Rooms</div><div class="rc-cats"><label><input type="checkbox" data-rc="all"' + (st.all ? ' checked' : '') + '> All free rooms</label>' +
       cats.map(function (t) { return '<label><input type="checkbox" data-rc-cat="' + esc(t.id) + '"' + (st.all || st.picked[t.id] ? ' checked' : '') + (st.all ? ' disabled' : '') + '> ' + esc(t.name) + '</label>'; }).join('') + '</div>' +
       '<div class="rc-prev"></div><div class="rc-histwrap"></div>';
@@ -283,6 +283,7 @@
       title: 'Cut empty-room prices', sub: 'Only nights with a free unit change. Every booking site gets the new prices.', size: 'lg', body: body, autofocus: false,
       actions: [{ label: 'Close' }, { label: 'Review and confirm', kind: 'primary', id: 'rc-go', onClick: function () { confirmStep(onDone); return false; } }],
       onOpen: function (el) {
+        O.$('.rc-months', el).appendChild(U.monthChips(O.$('[data-rc=from]', el), O.$('[data-rc=to]', el)));
         function paint() {
           st.res = compute();
           O.$('.rc-prev', el).innerHTML = previewHTML(st.res, st.pct);
