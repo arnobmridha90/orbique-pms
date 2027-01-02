@@ -6,7 +6,7 @@
    - v4: only two numbers at the top (Average rating, Needs reply) and a link to Statistics, where the rating trend,
      platform split, star mix and category scores now live. Side panels: by property, what low ratings mention.
    - Each review: guest, platform, stars, property, stay, linked booking, tags, sub-scores,
-     reply composer with a suggested reply built from the stars, tags and text. Low ratings flagged.
+     reply composer with a suggested reply from the pool of 50 (reviewreply.cjs), picked from the stars, text and stay. Low ratings flagged.
    Permissions: reviews.reply (composer and edits), reviews edit level (link a booking), tasks.create (+ tasks.assign to
    assign it), inbox / bookings pages for the shortcuts. Dates are read at render time.
    Honours ctx.params: needsReply, platform, propertyId, stars. */
@@ -257,122 +257,38 @@
     });
   }
 
-  /* ------------------------------------------------------------------ suggested replies */
-  var FIXES = [
-    [/hot water/i, 'The water heater has been replaced and we now check it before every arrival.', 'Our technician is checking the water heater on {due}, and we will test it before every arrival.'],
-    [/air ?con|\bAC\b/i, 'Our technician has replaced the air conditioning unit in that bedroom, and we now test it before every arrival.', 'Our technician is fixing the air conditioning in that bedroom on {due}, and we will test it before every arrival.'],
-    [/door code|could not get in/i, 'We now test every door code remotely before it is sent, and someone from our team is on call during arrival times.'],
-    [/hair|dust|needed a better clean|not as clean/i, 'We went through the clean with our housekeeping team and added a supervisor check before every arrival.'],
-    [/wi-?fi/i, 'We have upgraded the router so the Wi-Fi stays connected.', 'We are upgrading the router on {due} so the Wi-Fi stays connected.'],
-    [/parking/i, 'We have added photos to our parking instructions so the bay is easier to find.'],
-    [/towel/i, 'We have since replaced the towels with a thicker hotel-grade set.'],
-    [/lockbox|took a while to find/i, 'We have added a short video to the check-in guide that shows exactly where to go.'],
-    [/street noise|noise/i, 'We have added blackout curtains and earplugs to help with the street noise.'],
-    [/lift/i, 'We have passed your comment about the lifts to the building management.'],
-    [/bigger|photos make/i, 'We have updated the listing photos and floor size so they match the space.']
-  ];
-  var TAG_FIX = { Maintenance: 'Our maintenance team has fixed the problem and added it to our pre-arrival checklist.', Cleanliness: 'We went through the clean with our housekeeping team and added a supervisor check before every arrival.', Noise: 'We have added blackout curtains and earplugs to help with noise at night.', 'Check-in': 'We have made our check-in steps clearer.', 'Door code': 'We now test every door code remotely before it is sent.', Parking: 'We have added photos to our parking instructions so the bay is easier to find.' };
-  function fixesFor(r) {
-    var out = [], task = taskFor(r), open = task && task.status !== 'done';
-    /* while the linked task is still open, say what is booked instead of claiming it is already fixed */
-    var planned = function (f) { return (f[2] || 'Our team is fixing this on {due}, and we have added it to our pre-arrival checklist.').replace('{due}', d.fmt(task.due.slice(0, 10))); };
-    FIXES.forEach(function (f) { var t = open && !out.length ? planned(f) : f[1]; if (out.length < 2 && f[0].test(r.text) && out.indexOf(t) < 0) out.push(t); });
-    if (!out.length) r.tags.forEach(function (t) { if (out.length < 2 && TAG_FIX[t] && out.indexOf(TAG_FIX[t]) < 0) out.push(TAG_FIX[t]); });
-    return out;
+  /* ------------------------------------------------------------------ suggested replies
+     From the pool of 50 in api/_lib/shared/reviewreply.cjs (O.reviewreply). Only replies that are true for the review
+     are offered, best first. The order is kept while the page is open, so "Another suggestion" steps through it. */
+  var RR = O.reviewreply, orders = {};
+  /* "Guest" stands in when the site gave no name, and is no way to address anyone */
+  function callName(r) { var n = greetName(r.guest || ''); return /^(airbnb |vrbo |google )?(guest|user)$/i.test(n) ? '' : n; }
+  function recentReplies() { /* pool replies already posted, newest first */
+    return D.reviews.filter(function (x) { return x.reply && x.reply.text; })
+      .sort(function (a, b) { var p = a.reply.date || a.date, q = b.reply.date || b.date; return p < q ? 1 : p > q ? -1 : 0; })
+      .slice(0, 30).map(function (x) { return RR.usedIn(x.reply.text); }).filter(Boolean);
   }
-  /* what guests liked, read from the review text: [pattern, what they enjoyed, a line back] */
-  var LIKES = [
-    [/view|twin tower|petronas|skyline|klcc tower/i, 'the view', 'Those city views never get old, even for us.'],
-    [/pool/i, 'the pool', 'The pool is one of our favourite spots in the building too.'],
-    [/clean|spotless|tidy|neat|hygien/i, 'how clean everything was', 'We will pass your kind words to our housekeeping team.'],
-    [/location|walking distance|close to|near(by)? |convenient|\bmrt\b|\blrt\b|monorail|pavilion|bukit bintang|mall/i, 'the location', 'It really is a great base for exploring the city.'],
-    [/host|responsive|helpful|friendly|quick to (reply|respond)|communicat|support/i, 'our team\'s help', 'Our team is always just a message away.'],
-    [/check-?in|self check|easy to find|easy access/i, 'the easy check-in', 'We work hard to make arrival simple, so this is great to hear.'],
-    [/comfortable|comfy|cosy|cozy|\bbeds?\b|slept/i, 'the comfortable beds', 'A good night\'s sleep matters, so we are glad you rested well.'],
-    [/spacious|roomy|plenty of (space|room)|big apartment|large apartment/i, 'the space', 'We wanted the apartment to feel roomy and relaxed.'],
-    [/family|kids|children|parents/i, 'a stay that suited your family', 'We love hosting families and are happy it worked so well.'],
-    [/kitchen|washing machine|washer|amenit|facilit|well equipped|well-equipped/i, 'the facilities', 'We try to stock everything you need, so it is lovely to hear it helped.'],
-    [/value|worth|price|affordable/i, 'the value', 'We keep our rates fair, so we are glad it felt worth it.'],
-    [/design|decor|stylish|beautiful|modern|cozy/i, 'the look of the apartment', 'We put a lot of care into the design, so thank you for noticing.']
-  ];
-  var TAG_LIKE = { Cleanliness: 2, 'Check-in': 5, Location: 3, Communication: 4, Value: 10 };
-  /* a short name for each problem in FIXES, in the same order, used to acknowledge it */
-  var ISSUE = ['the hot water', 'the air conditioning', 'getting in with the door code', 'the cleaning', 'the Wi-Fi', 'the parking', 'the towels', 'finding the lockbox', 'the noise', 'the lifts', 'the photos and floor size'];
-  var TAG_ISSUE = { Maintenance: 'the maintenance issue', Cleanliness: 'the cleaning', Noise: 'the noise', 'Check-in': 'check-in', 'Door code': 'getting in with the door code', Parking: 'the parking' };
-  var NEG = /\b(not|no|never|didn'?t|wasn'?t|weren'?t|couldn'?t|but|however|although|unfortunately|except|dirty|broken|issue|problem|disappoint\w*|noisy|smell\w*|slow|poor|bad|worse|worst|could be better|wish|lack\w*|missing)\b/i;
-  function readReview(r) {
-    var parts = String(r.text || '').split(/[.!?\n]+|\bbut\b|\bhowever\b/i).map(function (s) { return s.trim(); }).filter(Boolean);
-    var likes = [], issues = [];
-    parts.forEach(function (s) {
-      var bad = NEG.test(s);
-      LIKES.forEach(function (l, i) { if (!bad && l[0].test(s) && likes.indexOf(i) < 0) likes.push(i); });
-      FIXES.forEach(function (f, i) { if (f[0].test(s) && issues.indexOf(ISSUE[i]) < 0) issues.push(ISSUE[i]); });
+  function stayedBefore(r, b) {
+    if (!b || !b.guest || !b.guest.name) return false;
+    var key = function (v) { return String(v || '').trim().toLowerCase(); }, mail = key(b.guest.email), tel = key(b.guest.phone).replace(/\D/g, '');
+    return D.bookings.some(function (x) { /* the same name alone is not enough to say "welcome back" */
+      return x.id !== b.id && x.guest && x.status !== 'cancelled' && x.checkOut <= b.checkIn && key(x.guest.name) === key(b.guest.name) &&
+        ((mail && key(x.guest.email) === mail) || (tel.length > 6 && key(x.guest.phone).replace(/\D/g, '') === tel));
     });
-    (r.tags || []).forEach(function (t) {
-      if (TAG_LIKE[t] != null && r.stars >= 4 && likes.indexOf(TAG_LIKE[t]) < 0) likes.push(TAG_LIKE[t]);
-      if (TAG_ISSUE[t] && r.stars <= 4 && !issues.length) issues.push(TAG_ISSUE[t]);
-    });
-    var negative = issues.length > 0 || r.stars <= 3 || parts.some(function (s) { return r.stars < 5 && NEG.test(s); });
-    return { likes: likes.map(function (i) { return LIKES[i]; }), issues: issues.slice(0, 2), negative: negative };
   }
-  function andList(a) { return a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
-  function lower(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
-  /* openings, middles and closings have 5, 6 and 7 choices, so stepping one at a time gives 210 different replies before any repeats */
-  var REPLY_OPTIONS = 5 * 6 * 7;
+  function cityOf(r) { var bd = O.buildingOf ? O.buildingOf(placeOf(r)) : null; return (bd && bd.city) || ''; }
+  function orderFor(r) {
+    if (orders[r.id]) return orders[r.id];
+    var b = r.bookingId ? D.booking(r.bookingId) : null;
+    /* what other waiting reviews on this page already show counts as used too, so neighbours get different replies */
+    var showing = Object.keys(orders).filter(function (k) { return k !== r.id; }).map(function (k) { return orders[k][(st.variant[k] || 0) % orders[k].length]; }).reverse();
+    return (orders[r.id] = RR.order(r, { city: cityOf(r), nights: b ? b.nights : 0, returning: stayedBefore(r, b), used: showing.concat(recentReplies()) }));
+  }
   function suggest(r, v) {
-    /* replies name the business and the building ("Kozi @ Vortex KLCC"), never the listing title */
-    var ws = O.ws().name, bd = O.buildingOf ? O.buildingOf(placeOf(r)) : null;
-    var name = greetName(r.guest), p = bd && bd.name ? ws + ' @ ' + bd.name : ws, team = 'The ' + ws + ' Team';
-    v = Math.abs(v || 0) % REPLY_OPTIONS;
-    var rd = readReview(r), lk = rd.likes.length ? rd.likes[v % rd.likes.length] : null, lk2 = rd.likes.length > 1 ? rd.likes[(v + 1) % rd.likes.length] : null;
-    var fx = fixesFor(r), iss = rd.issues.length ? andList(rd.issues) : 'what could have been better';
-    var fixText = fx.length ? fx.join(' ') : 'We have shared your feedback with our team and are already working on it.';
-    var o = v % 5, m = v % 6, c = v % 7, open, mid, close;
-    if (r.stars >= 5 && !rd.issues.length) {
-      open = ['Hi ' + name + ', thank you for the lovely review!', 'Thank you so much, ' + name + '!', 'Dear ' + name + ', what a wonderful review to read.', 'Hi ' + name + ', thank you for taking the time to write such kind words.', name + ', thank you for staying with us and for the five stars!'][o];
-      mid = [
-        'We are so glad you enjoyed your stay with ' + p + (lk ? ', especially ' + lk[1] : '') + '.',
-        lk ? 'It means a lot that you loved ' + lk[1] + ' at ' + p + '. ' + lk[2] : 'It means a lot that you loved your time at ' + p + '.',
-        'We are delighted that ' + p + ' felt like home' + (lk ? ' and that you enjoyed ' + lk[1] : '') + '.',
-        lk ? 'Hearing that you enjoyed ' + (lk2 ? lk[1] + ' and ' + lk2[1] : lk[1]) + ' at ' + p + ' makes our day.' : 'Reviews like this make our day at ' + p + '.',
-        'Thank you for choosing ' + p + '. ' + (lk ? lk[2] : 'We are happy everything went smoothly.'),
-        'We are happy everything went well during your stay at ' + p + '.' + (lk2 ? ' ' + lk2[2] : lk ? ' ' + lk[2] : '')
-      ][m];
-      close = ['You are welcome back any time.', 'We hope to host you again soon.', 'We would love to welcome you back on your next trip.', 'Safe travels, and see you next time!', 'Our door is always open for your next stay.', 'We look forward to welcoming you back.', 'Until next time, take care!'][c];
-    } else if (r.stars >= 4) {
-      open = ['Hi ' + name + ', thank you for staying with us and for the helpful feedback.', 'Thank you for the great review, ' + name + '!', 'Dear ' + name + ', thank you for choosing ' + p + '.', 'Hi ' + name + ', we really appreciate you sharing your stay with us.', 'Thanks for the kind words, ' + name + '!'][o];
-      var good = lk ? 'We are glad you enjoyed ' + lk[1] + '. ' : 'We are glad you enjoyed your stay at ' + p + '. ';
-      mid = !rd.negative && !fx.length ? [
-        good + (lk ? lk[2] : ''),
-        'It is great to hear your stay at ' + p + ' went well' + (lk ? ', and that ' + lk[1] + ' stood out' : '') + '.',
-        good + 'We are always looking for ways to make the next stay even better.',
-        'Thank you for the lovely feedback about ' + (lk ? lk[1] : 'your stay') + '.' + (lk2 ? ' ' + lk2[2] : ''),
-        good + 'If there is anything that would have made it five stars, just send us a message.',
-        'We are happy ' + p + ' worked well for you.' + (lk ? ' ' + lk[2] : '')
-      ][m] : [
-        good + 'Thank you as well for mentioning ' + iss + '. ' + fixText,
-        good + 'You are right to point out ' + iss + ', and we have acted on it. ' + fixText,
-        'Thank you for the honest feedback about ' + iss + '. ' + fixText,
-        good + 'We appreciate the note about ' + iss + '. ' + fixText,
-        'Your comment about ' + iss + ' really helps us improve. ' + fixText,
-        good + 'We want every detail to be right, so thank you for telling us about ' + iss + '. ' + fixText
-      ][m];
-      close = ['We hope to welcome you back soon.', 'We would love to host you again and show you the improvements.', 'We look forward to your next stay at ' + p + '.', 'Thank you again, and see you next time!', 'Our door is always open for your next visit.', 'We hope your next stay with us is a five-star one.', 'Safe travels, and we hope to see you again.'][c];
-    } else {
-      open = ['Hi ' + name + ', thank you for taking the time to share your experience.', 'Dear ' + name + ', thank you for your honest review.', 'Hi ' + name + ', we really appreciate your feedback.', name + ', thank you for staying at ' + p + ' and for telling us how it went.', 'Hi ' + name + ', we are sorry your stay was not as good as it should have been.'][o];
-      var plus = lk ? ' We are glad you enjoyed ' + lk[1] + ', and we want the rest of the stay to match it.' : '';
-      mid = [
-        (rd.issues.length ? 'We are sorry about ' + iss + '.' : 'We are sorry the stay fell short of what you expected.') + ' ' + fixText + plus,
-        'You are right to mention ' + iss + ', and we have taken action. ' + fixText,
-        'Thank you for pointing out ' + iss + '. ' + fixText + plus,
-        'We take comments about ' + iss + ' seriously, and your review has helped us improve. ' + fixText,
-        'This is not the standard we aim for at ' + p + '. ' + fixText + plus,
-        'Your feedback about ' + iss + ' went straight to our team. ' + fixText
-      ][m];
-      close = ['We would love the chance to give you a better stay next time.', 'We hope to welcome you back and show you the improvements.', 'If you stay with us again, message us directly and we will make it right.', 'Thank you again, your feedback helps us get better.', 'We hope you will give us another chance.', 'Please reach out to us directly any time, we are always happy to help.', 'We would be glad to host you again and make it up to you.'][c];
-    }
-    return (open + ' ' + mid).replace(/\s+/g, ' ').trim() + ' ' + close + '\n\n' + team;
+    var ids = orderFor(r), rd = RR.read(r.text, { stars: r.stars });
+    return RR.fill(ids[(v || 0) % ids.length], { name: callName(r), brand: O.ws().name, city: cityOf(r), issue: rd.issue, problem: rd.problem });
   }
+  function optText(r) { var n = orderFor(r).length; return O.tpl('Option {n} of {total}', { n: ((st.variant[r.id] || 0) % n) + 1, total: n }); }
 
   /* ------------------------------------------------------------------ pieces */
   function chip(attr, val, label, n, on, extra) {
@@ -493,7 +409,7 @@
       var text = st.drafts[r.id] != null ? st.drafts[r.id] : (r.reply ? r.reply.text : suggest(r, st.variant[r.id] || 0));
       var isSug = st.drafts[r.id] == null && !r.reply;
       reply = '<div class="rv-compose"><div class="rc-head"><label for="rv-t-' + r.id + '">' + esc(O.tpl(r.reply ? 'Edit your public reply on {site}' : 'Public reply on {site}', { site: U.platName(r.platform) })) + '</label>' +
-        (isSug ? '<span class="sug">' + O.icon('sparkle') + 'Suggested from the rating and what ' + esc(greetName(r.guest)) + ' wrote</span><span class="opt" data-opt="' + r.id + '">' + esc(O.tpl('Option {n} of {total}', { n: ((st.variant[r.id] || 0) % REPLY_OPTIONS) + 1, total: REPLY_OPTIONS })) + '</span>' : '') + '<span class="cc" data-cc="' + r.id + '">' + text.length + ' characters</span></div>' +
+        (isSug ? '<span class="sug">' + O.icon('sparkle') + 'Suggested from the rating and what ' + esc(greetName(r.guest)) + ' wrote</span><span class="opt" data-opt="' + r.id + '">' + esc(optText(r)) + '</span>' : '') + '<span class="cc" data-cc="' + r.id + '">' + text.length + ' characters</span></div>' +
         '<textarea class="textarea" id="rv-t-' + r.id + '" data-draft="' + r.id + '" rows="4">' + esc(text) + '</textarea>' +
         '<div class="rc-acts"><button type="button" class="btn btn-primary btn-sm" data-act="post" data-id="' + r.id + '"' + (st.busy === r.id ? ' disabled' : '') + '>' + O.icon('send') + (st.busy === r.id ? 'Posting…' : r.reply ? 'Update reply' : 'Post reply') + '</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-act="another" data-id="' + r.id + '">' + O.icon('refresh') + 'Another suggestion</button>' +
@@ -857,7 +773,7 @@
         }
         if (act === 'another') {
           st.variant[r.id] = (st.variant[r.id] || 0) + 1; delete st.drafts[r.id];
-          if (ta) { ta.value = suggest(r, st.variant[r.id]); autosize(ta); st.drafts[r.id] = ta.value; var cc = O.$('[data-cc="' + r.id + '"]', page); if (cc) cc.textContent = O.tpl('{n} characters', { n: ta.value.length }); var op = O.$('[data-opt="' + r.id + '"]', page); if (op) op.textContent = O.tpl('Option {n} of {total}', { n: (st.variant[r.id] % REPLY_OPTIONS) + 1, total: REPLY_OPTIONS }); ta.focus(); }
+          if (ta) { ta.value = suggest(r, st.variant[r.id]); autosize(ta); st.drafts[r.id] = ta.value; var cc = O.$('[data-cc="' + r.id + '"]', page); if (cc) cc.textContent = O.tpl('{n} characters', { n: ta.value.length }); var op = O.$('[data-opt="' + r.id + '"]', page); if (op) op.textContent = optText(r); ta.focus(); }
         }
         if (act === 'edit') { st.editing[r.id] = true; ctx.rerender(); var t2 = O.$('[data-draft="' + r.id + '"]', root); if (t2) t2.focus(); }
         if (act === 'canceledit') { delete st.editing[r.id]; delete st.drafts[r.id]; ctx.rerender(); }
