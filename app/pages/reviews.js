@@ -30,7 +30,7 @@
   var SUBS = [['cleanliness', 'Cleanliness'], ['communication', 'Communication'], ['checkin', 'Check-in'], ['accuracy', 'Accuracy']];
   var PAGE = 15;
   var DEFAULT_PRESET = 'since';
-  var PRESETS = ['since', 'last7', 'last30', 'mtd', 'lastMonth', 'last90', 'qtd', 'ytd'];
+  var PRESETS = ['since', 'last7', 'last30', 'mtd', 'last90', 'qtd', 'ytd'];
   /* call only at render time: the preset is turned into dates with today's date */
   function defaults() {
     var p = U.preset(DEFAULT_PRESET);
@@ -182,7 +182,6 @@
   .pg-reviews .rv-tools .rv-sort{margin-left:0;}
   .pg-reviews .rv-tools .dr{flex:1 1 45%;}
   .pg-reviews .rv-tools .dr .dr-btn{width:100%;}
-  .pg-reviews .rv-tools .dr .dr-preset{display:none;}
   .pg-reviews .rv-card{padding:12px 13px;}
   .pg-reviews .rv-top .avatar{display:none;}
   .pg-reviews .rv-subs{margin-left:0;width:100%;}

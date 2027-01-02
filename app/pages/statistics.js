@@ -21,7 +21,7 @@
     ['overview', 'Overview'], ['revenue', 'Revenue & occupancy'], ['bookings', 'Bookings & guests'], ['reviews', 'Reviews'],
     ['invoices', 'Invoices & payments'], ['operations', 'Operations'], ['costs', 'Costs']
   ];
-  var PRESETS = ['last7', 'last30', 'mtd', 'lastMonth', 'last90', 'qtd', 'lastQuarter', 'ytd', 'last12m', 'since'];
+  var PRESETS = ['last7', 'last30', 'mtd', 'last90', 'qtd', 'lastQuarter', 'ytd', 'last12m', 'since'];
   var SUBS = [['cleanliness', 'Cleanliness'], ['communication', 'Communication'], ['checkin', 'Check-in'], ['accuracy', 'Accuracy']];
   var REVIEW_PLATS = ['airbnb', 'booking', 'agoda', 'vrbo', 'google'];
   var LEAD = [[0, 0, 'Same day'], [1, 7, '1–7 days'], [8, 30, '8–30 days'], [31, 90, '31–90 days'], [91, 1e9, '91+ days']];
@@ -867,7 +867,7 @@
     if (st.ready) return; st.ready = true;
     var t = O.store.get('statistics:tab', null); if (tabIndex(t) >= 0) st.tab = t;
     var rg = O.store.get('statistics:range', null);
-    if (rg && rg.preset && PRESETS.indexOf(rg.preset) >= 0) st.preset = rg.preset;
+    if (rg && rg.preset && PRESETS.concat(U.MONTHS).indexOf(rg.preset) >= 0) st.preset = rg.preset;
     else if (rg && /^\d{4}-\d{2}-\d{2}$/.test(rg.from || '') && /^\d{4}-\d{2}-\d{2}$/.test(rg.to || '')) { st.preset = null; st.from = rg.from; st.to = rg.to; }
     st.pid = O.store.get('statistics:property', '') || '';
   }
@@ -888,7 +888,7 @@
       var prm = ctx.params || {};
       if (ctx.fresh) {
         if (prm.tab && tabIndex(prm.tab) >= 0) st.tab = prm.tab;
-        if (prm.preset && PRESETS.concat(['today', 'yesterday', 'thisMonth', 'lastMonthToDate']).indexOf(prm.preset) >= 0) { st.preset = prm.preset; }
+        if (prm.preset && PRESETS.concat(U.MONTHS, ['today', 'yesterday', 'lastMonthToDate']).indexOf(prm.preset) >= 0) { st.preset = prm.preset; }
         else if (prm.from && prm.to) { st.preset = null; st.from = prm.from; st.to = prm.to; }
         if (prm.propertyId != null) { st.pid = prm.propertyId; if (st.pid && D.propById[st.pid] && !O.inCur(st.pid)) O.store.set('viewCur', O.curOf(st.pid)); } /* open in that unit's currency */
         if (prm.tab || prm.preset || prm.from || prm.propertyId != null) save();

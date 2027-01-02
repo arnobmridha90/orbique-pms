@@ -25,7 +25,7 @@
   })();
 
   var CAP_HELP = 'Capital spending is a long-lasting purchase for a property, such as furniture, an AC unit or renovation. It is kept out of operating profit and shown in the cash flow.';
-  var PRESETS = ['last7', 'last30', 'mtd', 'lastMonth', 'last90', 'qtd', 'lastQuarter', 'ytd', 'since'];
+  var PRESETS = ['last7', 'last30', 'mtd', 'last90', 'qtd', 'lastQuarter', 'ytd', 'since'];
   var st = { preset: 'mtd', from: null, to: null, cmp: 'auto', psort: 'net', pdir: -1 };
 
   O.css('financials', [
