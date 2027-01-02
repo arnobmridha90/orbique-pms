@@ -168,3 +168,37 @@ test('typeAvailability listingOf: one unit\'s own listing is 1 while that unit i
   assert.equal(run([], [{ propertyId: 'P1', start: '2026-11-11', end: '2026-11-12' }]), '101');
   assert.equal(run([], [], 'P9'), '000');
 });
+
+const swap = (booking, unitId, bookings, extra) => { const r = A.swapPlan(Object.assign({ booking, unitId, bookings, blocks: [], today: '2026-11-01' }, extra || {})); return { ids: r.moves.map((m) => m.booking.id + ':' + m.to), others: r.others, problem: r.problem }; };
+/* what the plan leaves behind: no two stays share a night in one unit */
+const fits = (r, bookings) => {
+  const at = new Map(bookings.map((b) => [b.id, b.propertyId])); r.ids.forEach((x) => { const [id, to] = x.split(':'); at.set(id, to); });
+  return !bookings.some((a) => bookings.some((b) => a.id < b.id && at.get(a.id) === at.get(b.id) && a.checkIn < b.checkOut && b.checkIn < a.checkOut));
+};
+
+test('swapPlan: one long stay swaps with the two shorter ones in the other unit', () => {
+  const c = bk('C', 'u211', '2026-12-02', '2026-12-15'), a = bk('A', 'u226', '2026-12-05', '2026-12-12'), r = bk('R', 'u226', '2026-12-12', '2026-12-15');
+  const before = bk('P', 'u226', '2026-11-28', '2026-12-02'), all = [c, a, r, before];
+  const s = swap(c, 'u226', all);
+  assert.deepEqual(s, { ids: ['C:u226', 'A:u211', 'R:u211'], others: 2, problem: null });
+  assert.ok(fits(s, all));
+  assert.deepEqual(swap(a, 'u211', all).ids.sort(), ['A:u211', 'C:u226', 'R:u211'], 'the same swap from the other side');
+});
+
+test('swapPlan: a stay that would be landed on changes over too', () => {
+  const a = bk('A', 'u211', '2026-12-05', '2026-12-07'), n = bk('N', 'u211', '2026-12-07', '2026-12-09'), x = bk('X', 'u226', '2026-12-06', '2026-12-08');
+  const s = swap(a, 'u226', [a, n, x]);
+  assert.deepEqual(s.ids, ['A:u226', 'X:u211', 'N:u226']);
+  assert.ok(fits(s, [a, n, x]));
+});
+
+test('swapPlan: blocks and early check-outs stop it; cancelled stays and past nights do not count', () => {
+  const a = bk('A', 'u211', '2026-12-05', '2026-12-07'), x = bk('X', 'u226', '2026-12-05', '2026-12-08');
+  const s = swap(a, 'u226', [a, x], { blocks: [{ id: 'K', propertyId: 'u211', start: '2026-12-07', end: '2026-12-09' }] });
+  assert.equal(s.problem.kind, 'block'); assert.equal(s.problem.booking.id, 'X'); assert.equal(s.problem.unitId, 'u211');
+  const inhouse = bk('I', 'u211', '2026-12-01', '2026-12-10', { status: 'checked_in' }), gone = bk('G', 'u226', '2026-11-28', '2026-12-04', { status: 'checked_out' });
+  assert.deepEqual(swap(inhouse, 'u226', [inhouse, gone, x], { today: '2026-12-04' }).ids, ['I:u226', 'X:u211']);
+  assert.equal(swap(inhouse, 'u226', [inhouse, gone, x], { today: '2026-12-03' }).problem.kind, 'left');
+  assert.equal(swap(a, 'u226', [a, bk('Z', 'u226', '2026-12-05', '2026-12-07', { status: 'cancelled' })]).others, 0);
+  assert.equal(swap(a, 'u211', [a, x]).others, 0);
+});

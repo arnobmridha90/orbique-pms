@@ -10087,5 +10087,20 @@ O.I18N.ms = {
 "Download the pack (ZIP)": "Muat turun pek (ZIP)",
 "With the receipts": "Dengan resit",
 /* pack2 */
-"Landlord": "Tuan rumah"
+"Landlord": "Tuan rumah",
+/* swap units */
+"Swap units": "Tukar antara unit",
+"Swap with {unit}": "Tukar dengan {unit}",
+"Swap": "Saling tukar",
+"Cannot swap: {unit} is blocked {dates}.": "Tidak boleh tukar: {unit} disekat {dates}.",
+"Cannot swap: {guest} has already checked out of {unit}.": "Tidak boleh tukar: {guest} sudah daftar keluar dari {unit}.",
+"Booked {type}, gets {other}.": "Menempah {type}, mendapat {other}.",
+"{n} guests, and the new unit sleeps {max}.": "{n} tetamu, tetapi unit baharu muat {max} orang.",
+"In the unit now: they have to change rooms.": "Sedang menginap: mereka perlu bertukar bilik.",
+"No other unit has a guest on these nights, so there is nobody to swap with. Use Change unit to move this booking.": "Tiada tetamu di unit lain pada malam-malam ini, jadi tiada sesiapa untuk ditukar. Guna Tukar unit untuk memindahkan tempahan ini.",
+"Another type": "Jenis lain",
+"Dates and prices stay the same, and the guests get no message. Both units are held for these guests. To undo, swap them again.": "Tarikh dan harga kekal sama, dan tetamu tidak menerima mesej. Kedua-dua unit dikekalkan untuk tetamu ini. Untuk membatalkan, tukar mereka sekali lagi.",
+"The bookings just changed. Check the swap again.": "Tempahan baru sahaja berubah. Semak pertukaran sekali lagi.",
+"Swapped: {guest} is now in {unit}, {guest2} in {unit2}.": "Sudah ditukar: {guest} kini di {unit}, {guest2} di {unit2}.",
+"Swapped: {guest} is now in {unit}, and {n} other bookings changed units too.": "Sudah ditukar: {guest} kini di {unit}, dan {n} tempahan lain turut bertukar unit."
 };

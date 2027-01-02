@@ -10087,5 +10087,20 @@ O.I18N.bn = {
 "Download the pack (ZIP)": "প্যাক ডাউনলোড করুন (ZIP)",
 "With the receipts": "রসিদসহ",
 /* pack2 */
-"Landlord": "বাড়িওয়ালা"
+"Landlord": "বাড়িওয়ালা",
+/* swap units */
+"Swap units": "ইউনিট অদলবদল করুন",
+"Swap with {unit}": "{unit}-এর সঙ্গে অদলবদল করুন",
+"Swap": "অদলবদল",
+"Cannot swap: {unit} is blocked {dates}.": "অদলবদল করা যাবে না: {unit} {dates} ব্লক করা আছে।",
+"Cannot swap: {guest} has already checked out of {unit}.": "অদলবদল করা যাবে না: {guest} ইতিমধ্যে {unit} থেকে চেক-আউট করেছেন।",
+"Booked {type}, gets {other}.": "বুক করেছেন {type}, পাচ্ছেন {other}।",
+"{n} guests, and the new unit sleeps {max}.": "{n} জন গেস্ট, কিন্তু নতুন ইউনিটে {max} জন থাকতে পারেন।",
+"In the unit now: they have to change rooms.": "এখন ইউনিটে আছেন: তাঁদের রুম বদলাতে হবে।",
+"No other unit has a guest on these nights, so there is nobody to swap with. Use Change unit to move this booking.": "এই রাতগুলোতে অন্য কোনো ইউনিটে গেস্ট নেই, তাই অদলবদল করার মতো কেউ নেই। এই বুকিং সরাতে ‘ইউনিট বদলান’ ব্যবহার করুন।",
+"Another type": "অন্য টাইপ",
+"Dates and prices stay the same, and the guests get no message. Both units are held for these guests. To undo, swap them again.": "তারিখ ও দাম একই থাকবে, গেস্টদের কাছে কোনো মেসেজ যাবে না। দুটি ইউনিটই এই গেস্টদের জন্য ধরে রাখা হবে। আগের অবস্থায় ফিরতে আবার অদলবদল করুন।",
+"The bookings just changed. Check the swap again.": "বুকিং এইমাত্র বদলেছে। অদলবদলটি আবার দেখে নিন।",
+"Swapped: {guest} is now in {unit}, {guest2} in {unit2}.": "অদলবদল হয়েছে: {guest} এখন {unit}-এ, {guest2} {unit2}-এ।",
+"Swapped: {guest} is now in {unit}, and {n} other bookings changed units too.": "অদলবদল হয়েছে: {guest} এখন {unit}-এ, আরও {n}টি বুকিংয়ের ইউনিটও বদলেছে।"
 };
