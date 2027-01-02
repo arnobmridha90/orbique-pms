@@ -219,6 +219,7 @@ function check(step, w, r, H) {
       else if (!((hasT ? step.total : step.price) > 0)) no('Say the new price.');
       if (!direct && hasP) no('For a booking copied from ' + siteName(b.channel) + ', give the total the guest paid there.');
       if (direct && hasT && b.extraBed) no('This booking has an extra bed charge: change its price in the booking itself.');
+      else if (direct && hasT && (b.charges || []).length) no('This booking has extra charges: change its price in the booking itself.');
       let fee = null;
       if (!direct && hasT) {
         fee = step.fee !== undefined ? step.fee : round2(step.total * (b.total > 0 ? (b.platformFee || 0) / b.total : 0));
