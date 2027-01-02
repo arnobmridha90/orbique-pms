@@ -12,8 +12,9 @@
  *   6. booking alerts that are due (email, WhatsApp, phone app; api/_lib/alerts.js)
  *   7. timed guest messages that are due (api/_lib/journey.js), then booking-site chats not linked to their booking
  *      yet (api/_lib/inbox.js relinkChats), each only with the time that is left
- *   8. every MARKET_EVERY_MIN minutes, competitor prices that are due (api/_lib/market.js), when there is time left
- *   9. once a day, the next 90 nights at the booking sites against Orbique, night by night (api/_lib/nightcheck.js)
+ *   8. from 9 AM, the owner's alert about booking-site payouts coming up (api/_lib/payout-alert.js), once a day
+ *   9. every MARKET_EVERY_MIN minutes, competitor prices that are due (api/_lib/market.js), when there is time left
+ *  10. once a day, the next 90 nights at the booking sites against Orbique, night by night (api/_lib/nightcheck.js)
  * push (migration 0033: the database pokes it after each new bell notification):
  *   the bell's new notifications as phone notifications (api/_lib/notify-push.js); the tick sends any left over
  * nightly:
@@ -44,6 +45,7 @@ import { processJourney } from './_lib/journey.js';
 import { watchHealth } from './_lib/healthcheck.js';
 import { nightsDue } from './_lib/nightcheck.js';
 import { processNotifyPush } from './_lib/notify-push.js';
+import { payoutAlerts } from './_lib/payout-alert.js';
 import { marketConfig, syncDue as marketDue } from './_lib/market.js';
 
 export const TICK_BUDGET_MS = 15000;
@@ -73,6 +75,7 @@ export const bookingHooks = {
   nights: (sb, opts) => nightsDue(sb, opts),
   health: (sb, opts) => watchHealth(sb, opts),
   notifyPush: (sb, opts) => processNotifyPush(sb, opts),
+  payouts: (sb, opts) => payoutAlerts(sb, opts),
   google: (sb, opts) => syncDue(sb, googleConfig(), Object.assign({ notice: postNotice }, opts)),
   market: (sb, opts) => marketDue(sb, marketConfig(), opts)
 };
@@ -107,6 +110,8 @@ export async function tick(sb, opts = {}) {
   if (left() > 3000) out.relink = await safely('link chats', () => bookingHooks.relink(sb, { config: cfg, deadline: Date.now() + Math.min(4000, left() - 1500) }));
   // Google Business Profile reviews (api/_lib/google-reviews.js): each connected workspace every 30 minutes
   if (left() > 6000 && bookingHooks.google) out.google = await safely('google reviews', () => bookingHooks.google(sb, { deadline: Date.now() + Math.min(5000, left() - 4000) }));
+  // the owner's morning alert about payouts coming up (api/_lib/payout-alert.js): every 30 minutes from 9 AM to noon until sent
+  if ((opts.payouts === true || (opts.payouts !== false && Math.floor(start / 60000) % 30 === 17)) && left() > 5000 && bookingHooks.payouts) out.payouts = await safely('payout alert', () => bookingHooks.payouts(sb, { deadline: Date.now() + Math.min(5000, left() - 2000) }));
   // competitor prices for the Pricing page (api/_lib/market.js): AirROI and Google Hotels, when their keys are set
   const marketDueNow = opts.market === true || (opts.market !== false && Math.floor(start / 60000) % MARKET_EVERY_MIN === 7);
   if (marketDueNow && left() > 14000 && bookingHooks.market) out.market = await safely('market prices', () => bookingHooks.market(sb, { deadline: Date.now() + Math.min(13000, left() - 1000) }));
