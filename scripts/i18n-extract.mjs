@@ -25,8 +25,8 @@ const args = process.argv.slice(2);
 const LANGS = ['bn', 'ms', 'zh'];
 
 /* the files whose literals are scanned (places-data.js is a list of real places; guestapp.js is the guest's own app,
-   which keeps its own wording; the native bridge has no screens) */
-const SKIP = new Set(['app/pages/places-data.js', 'app/data.js']);
+   which keeps its own wording; invoicedoc.js is the invoice itself, which guests get in English; the native bridge has no screens) */
+const SKIP = new Set(['app/pages/places-data.js', 'app/data.js', 'app/pages/invoicedoc.js']);
 export function sourceFiles() {
   const out = [];
   const add = (d, ext) => { const p = path.join(ROOT, d); if (!fs.existsSync(p)) return; for (const f of fs.readdirSync(p).sort()) if (f.endsWith(ext)) out.push(path.join(d, f)); };

@@ -1347,38 +1347,7 @@
     return out.join('');
   };
   O.invoice.canReceipt = function (b) { return !!b.paidAt; };
-  /* HTML document preview — kind: 'invoice' | 'receipt' */
-  O.invoice.html = function (b, kind) {
-    var ws = O.ws(), p = D.propById[b.propertyId] || { name: 'the property', area: '' }, isR = kind === 'receipt', ct = O.contact(b);
-    var no = isR ? b.receiptNo : b.invoiceNo, date = isR ? b.paidAt : b.invoiceDate;
-    return '<div class="doc" data-no-i18n><div class="doc-head"><div class="doc-logo">' + O.theme.logoHTML(ws, O.theme.get('--brand')) + '<span>' + O.esc(ws.legal || ws.name) + '</span></div><div class="doc-kind">' + (isR ? 'Payment receipt' : 'Invoice') + '</div></div>' +
-      '<div class="doc-body"><div class="doc-meta"><div><div class="dm-k">Billed to</div><b>' + O.esc(b.guest.name) + '</b><br>' + O.esc(ct.email) + '<br>' + O.esc(ct.phone) + '<br>' + O.esc(b.guest.countryName || '') + '</div>' +
-      '<div class="right"><div class="dm-k">' + (isR ? 'Receipt no.' : 'Invoice no.') + '</div><b>' + O.esc(no || 'Not issued yet') + '</b><div class="dm-k" style="margin-top:6px">Date</div>' + (date ? d.fmtY(date) : '–') + '<div class="dm-k" style="margin-top:6px">Booking</div>' + O.esc(b.id) + ' · ' + O.esc(U.platName(b.channel)) + '</div></div>' +
-      '<table><thead><tr><th>Description</th><th></th><th class="num">Amount</th></tr></thead><tbody>' +
-      O.invoice.lines(b).map(function (r) { return '<tr><td>' + O.esc(r[0]) + '</td><td class="muted">' + O.esc(r[1]) + '</td><td class="num">' + O.fmt.money(r[2], { cur: b, dp: 2 }) + '</td></tr>'; }).join('') +
-      '<tr class="doc-total"><td>' + (isR ? 'Amount received' : 'Total due') + '</td><td></td><td class="num">' + O.fmt.money(b.total, { cur: b, dp: 2 }) + '</td></tr></tbody></table>' +
-      (isR ? '<div class="row-flex" style="margin-top:14px;justify-content:space-between"><div class="small">Paid ' + d.fmtY(b.paidAt) + ' · ' + O.esc(b.payMethod) + '</div><span class="doc-paid">PAID</span></div>'
-        : '<div class="small" style="margin-top:12px">' + (b.paidAt ? 'Paid in full on ' + d.fmtY(b.paidAt) + ' (' + O.esc(b.payMethod) + ').' : b.channel === 'direct' ? 'Please pay by ' + d.fmtY(d.add(b.checkIn, -7)) + ' by FPX, card or DuitNow QR using the payment link.' : 'Collected by ' + O.esc(U.platName(b.channel)) + '.') + '</div>') +
-      '</div><div class="doc-foot">' + O.esc(ws.legal || ws.name) + ' · ' + O.esc(ws.regNo || '') + ' · ' + O.esc(ws.address) + ' · ' + O.esc(ws.phone) + '<br>Stay at ' + O.esc(p.name) + (p.area ? ', ' + O.esc(p.area) : '') + '. Check-in ' + O.fmt.time(b.checkInTime) + ', check-out ' + O.fmt.time(b.checkOutTime) + '.</div></div>';
-  };
-  O.invoice.pdf = function (b, kind) {
-    if (kind === 'receipt' && O.formal) return O.formal.pdf(b, 'receipt');
-    var isR = kind === 'receipt', no = isR ? b.receiptNo : b.invoiceNo;
-    if (isR && !b.paidAt) { U.toast('No payment recorded yet, so there is no receipt', 'bad'); return Promise.resolve(false); }
-    return O.pdf.start(isR ? 'Payment receipt' : 'Invoice', no + ' · ' + d.fmtY(isR ? b.paidAt : b.invoiceDate)).then(function (r) {
-      var doc = r.doc, y = r.y, p = O.guestPlace(b), ct = O.contact(b), sym = O.fmt.cur(b), pdfCur = /^[\x20-\x7e]+$/.test(sym) ? sym : O.curOf(b); /* PDF fonts lack symbols such as ฿, so those show the code */
-      y = O.pdf.text(doc, y, 'Billed to', { muted: true, size: 8 });
-      y = O.pdf.text(doc, y, b.guest.name, { bold: true, size: 11 });
-      y = O.pdf.text(doc, y, [ct.email, ct.phone, b.guest.countryName].filter(Boolean).join('  ·  '), { size: 9 });
-      y = O.pdf.text(doc, y + 2, 'Booking ' + b.id + ' via ' + U.platName(b.channel) + ' · ' + p.name + (p.area ? ', ' + p.area : ''), { muted: true, size: 8.5 });
-      y = O.pdf.table(doc, y + 4, [{ label: 'Description', w: 110 }, { label: 'Qty', w: 40 }, { label: 'Amount (' + pdfCur + ')', w: 36, align: 'right' }],
-        O.invoice.lines(b).map(function (l) { return [l[0], pdfCur === sym ? l[1] : String(l[1]).split(sym + ' ').join(pdfCur + ' '), l[2].toFixed(2)]; }).concat([[isR ? 'Amount received' : 'Total due', '', b.total.toFixed(2)]]), { boldLast: true });
-      if (isR) y = O.pdf.text(doc, y + 2, 'PAID on ' + d.fmtY(b.paidAt) + ' by ' + b.payMethod + '.', { bold: true, size: 10 });
-      else y = O.pdf.text(doc, y + 2, b.paidAt ? 'Paid in full on ' + d.fmtY(b.paidAt) + ' (' + b.payMethod + ').' : b.channel === 'direct' ? 'Payment due by ' + d.fmtY(d.add(b.checkIn, -7)) + '.' : 'Collected by ' + U.platName(b.channel) + '.', { size: 9 });
-      O.pdf.text(doc, y + 4, 'Check-in ' + O.fmt.time(b.checkInTime) + ' on ' + d.fmtY(b.checkIn) + ', check-out ' + O.fmt.time(b.checkOutTime) + ' on ' + d.fmtY(b.checkOut) + '. Thank you for staying with ' + O.ws().name + '.', { muted: true, size: 8.5 });
-      return O.pdf.save(doc, (isR ? 'Receipt-' : 'Invoice-') + no + '.pdf');
-    }).catch(function () { return false; });
-  };
+  /* O.invoice.html (preview) and O.invoice.pdf: pages/invoicedoc.js */
   /* Formal A4 documents for a booking (letterhead with the brand logo and business details):
      O.formal.pdf(b, 'confirmation' | 'receipt'). The building's on-site contact (contactName / contactPhone in Properties)
      is printed on both; without one, the building phone, then the business phone. */
@@ -1470,8 +1439,8 @@
       var stay = [place.name, [bd.name, bd.address].filter(Boolean).join(', ')].filter(Boolean);
       if (isR) {
         table([{ label: 'Description', w: 104 }, { label: 'Qty', w: 36, r: true }, { label: 'Amount (' + sym + ')', w: 34, r: true }],
-          O.invoice.lines(b).map(function (l, i) { return [i === 0 ? ['Accommodation · ' + place.name, dl(b.checkIn) + ' to ' + dl(b.checkOut)] : l[0], l[1] || '1', money(l[2])]; }),
-          ['Total amount received', sym + ' ' + money(b.total)]);
+          O.invoice.lines(b).map(function (l, i) { return [i === 0 ? ['Accommodation · ' + place.name, dl(b.checkIn) + ' to ' + dl(b.checkOut)] : l[0], l[1] || '1', money(l[2])]; }).concat(+b.depositPaid ? [['Security deposit, refundable', '', money(b.depositPaid)]] : []),
+          ['Total amount received', sym + ' ' + money((+b.total || 0) + (+b.depositPaid || 0))]);
       } else {
         table([{ label: 'Accommodation', w: 70 }, { label: 'Check-in', w: 36 }, { label: 'Check-out', w: 36 }, { label: 'Nights', w: 15, r: true }, { label: 'Guests', w: 17, r: true }],
           [[stay, [dw(b.checkIn), 'from ' + O.fmt.time(b.checkInTime || bd.checkInTime || '15:00')], [dw(b.checkOut), 'by ' + O.fmt.time(b.checkOutTime || bd.checkOutTime || '11:00')], String(b.nights), String(b.guests || '')]]);
@@ -1510,6 +1479,7 @@
   };
   O.invoice.preview = function (b, kind) {
     var isR = kind === 'receipt';
+    if (isR && !b.paidAt && O.invoice.record) return O.invoice.record(b); /* pages/invoices.js: full or part payment */
     var m = U.modal({
       title: (isR ? 'Payment receipt ' + (b.receiptNo || '') : 'Invoice ' + b.invoiceNo), sub: b.guest.name + ' · ' + O.bookingPlace(b), size: 'wide',
       body: isR && !b.paidAt ? '<div class="note warn">No payment has been recorded for this booking yet. The receipt is created automatically when payment arrives, or you can record it now.</div><div class="row-flex" style="margin-top:12px"><select class="select" style="max-width:240px" name="pm">' + ['FPX online banking', 'Card (Visa)', 'DuitNow QR', 'Bank transfer', 'Cash'].map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select><button type="button" class="btn btn-primary btn-sm mark-paid">Record payment</button></div>' : O.invoice.html(b, kind),

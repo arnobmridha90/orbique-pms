@@ -87,16 +87,14 @@
     '.pg-invoices .co{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:12.5px;margin-top:8px;}',
     '.pg-invoices .co dt{color:var(--muted);font-weight:600;} .pg-invoices .co dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere;}',
     '.pg-invoices .sst-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,0.6fr);gap:10px;margin-top:10px;}',
-    '.pg-invoices .pv-wrap{max-height:520px;overflow:auto;}',
-    '.pg-invoices .pv-wrap .doc td.num{white-space:nowrap;}',
+    '.pg-invoices .pv-wrap{max-height:640px;overflow:auto;}',
+    '.pg-invoices .pay-qr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;} .pg-invoices .pay-qr img{width:84px;height:84px;object-fit:contain;border:1px solid var(--border);border-radius:8px;} .pg-invoices .pay-qr input{position:absolute;width:1px;height:1px;opacity:0;}',
     '.pg-invoices .c-total .inv-sub{font-weight:500;}',
-    '.pg-invoices .pv-wrap .doc{font-size:12px;} .pg-invoices .pv-wrap .doc td{font-size:12px;} .pg-invoices .pv-wrap .doc td.muted{white-space:nowrap;padding-left:8px;padding-right:8px;}',
     '.pg-invoices .log-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:12.5px;}',
     '.pg-invoices .log-row:last-child{border-bottom:none;}',
     '.pg-invoices .log-ic{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2);flex-shrink:0;}',
     '.pg-invoices .log-ic svg{width:14px;height:14px;}',
     '.pg-invoices .log-row .when{margin-left:auto;color:var(--muted);font-size:11.5px;white-space:nowrap;}',
-    '.inv-pv .doc td.num{white-space:nowrap;}',
     '.inv-menu{position:fixed;z-index:150;min-width:210px;}',
     '.inv-menu .pop-opt svg{width:15px;height:15px;color:var(--muted);}',
     '.inv-menu .pop-opt[disabled]{opacity:0.45;cursor:not-allowed;}',
@@ -146,11 +144,7 @@
   /* old records can point at a property that was removed */
   function prop(id) { return D.propById[id] || { id: id, name: 'Removed property', short: 'Removed property', area: '' }; }
   /* when the money is due: platforms pay out by arrival, direct guests pay 7 days before arrival (or at booking if later) */
-  function dueDate(b) {
-    if (b.channel !== 'direct') return b.checkIn;
-    var due = d.add(b.checkIn, -7);
-    return due < b.invoiceDate ? b.invoiceDate : due;
-  }
+  function dueDate(b) { return O.invoice.dueDate(b); }
   function openInvoices() { return D.bookings.filter(function (b) { return b.invoiceNo && b.status !== 'cancelled' && !b.paidAt; }); }
   function isOverdue(b) { return !b.paidAt && b.status !== 'cancelled' && dueDate(b) < D.TODAY; }
   function base() { /* invoices in range + platform + property (not status / search) */
@@ -232,18 +226,45 @@
   /* ------------------------------------------------------------------ actions */
   function recordPayment(b) {
     if (!canPay()) { U.toast(NO_PAY + '. An account owner can allow it in Staff Access.', 'bad'); return; }
-    var body = O.html('<div class="stack">' +
-      '<div class="note">' + esc(b.guest.name) + ' · ' + esc(prop(b.propertyId).name) + ' · ' + d.fmtRange(b.checkIn, b.checkOut) + '<br>Invoice ' + esc(b.invoiceNo) + ' · total <b>' + fmt.money(b.total, { dp: 2, cur: b }) + '</b></div>' +
-      '<div class="form-grid"><div class="field"><label for="inv-pm">Payment method</label><select class="select" id="inv-pm">' + PAY_METHODS.map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="inv-pd">Payment date</label><input class="input" id="inv-pd" type="date" value="' + D.TODAY + '" max="' + D.TODAY + '"></div></div>' +
-      '<div class="note brand">Receipt ' + esc(nextNo('receipt')) + ' is created as soon as you save. ' +
-      (S.autoReceipt === 'off' ? 'Automatic sending is off, so you can send it yourself afterwards.' : 'It is sent to the guest automatically by ' + esc(viaFor(b, S.autoReceipt)) + '.') + '</div></div>');
+    var body = O.html('<div class="stack"></div>'), m2 = function (n) { return fmt.money(n, { dp: 2, cur: b }); };
+    function paint() {
+      var m = O.invoice.money(b), parts = b.partPaid || [];
+      body.innerHTML = '<div class="note">' + esc(b.guest.name) + ' · ' + esc(prop(b.propertyId).name) + ' · ' + d.fmtRange(b.checkIn, b.checkOut) + '<br>' + esc(O.tpl('Invoice {no}', { no: b.invoiceNo })) + ' · <b>' + esc(O.tpl('{amount} to pay', { amount: m2(m.due) })) + '</b>' +
+        (m.deposit ? '<br>' + esc(O.tpl('Includes the {amount} refundable deposit', { amount: m2(m.deposit) })) : '') + '</div>' +
+        (parts.length ? '<div><div class="label">Already received</div>' + parts.map(function (p, i) { return '<div class="list-row"><div class="lr-main">' + esc(m2(p.amount)) + '<div class="lr-sub">' + esc(d.fmtY(p.at)) + ' · ' + esc(O.tr(p.method)) + '</div></div><button type="button" class="btn btn-quiet btn-xs" data-rmpart="' + i + '">Remove</button></div>'; }).join('') + '</div>' : '') +
+        '<div class="form-grid"><div class="field"><label for="inv-pa">' + esc(O.tpl('Amount received ({cur})', { cur: fmt.cur(b) })) + '</label><input class="input" id="inv-pa" type="number" inputmode="decimal" min="0.01" step="0.01" value="' + m.due.toFixed(2) + '"></div>' +
+        '<div class="field"><label for="inv-pm">Payment method</label><select class="select" id="inv-pm">' + PAY_METHODS.map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label for="inv-pd">Payment date</label><input class="input" id="inv-pd" type="date" value="' + D.TODAY + '" max="' + D.TODAY + '"></div></div>' +
+        '<div class="note brand pay-hint"></div><div class="small pay-err" role="alert" style="color:var(--bad)"></div>';
+      hint();
+    }
+    function hint() {
+      var m = O.invoice.money(b), v = +O.$('#inv-pa', body).value || 0, left = Math.round((m.owed - v) * 100) / 100;
+      O.$('.pay-hint', body).textContent = left > 0 ? O.tpl('Saved as a part payment. {amount} of the charges is still to pay, and the invoice shows it.', { amount: m2(left) })
+        : O.tpl('Receipt {no} is created as soon as you save.', { no: nextNo('receipt') }) + ' ' + (S.autoReceipt === 'off' ? O.tr('Automatic sending is off, so you can send it yourself afterwards.') : O.tr('It is sent to the guest automatically.'));
+    }
+    paint();
+    body.addEventListener('input', function (e) { if (e.target.id === 'inv-pa') { O.$('.pay-err', body).textContent = ''; hint(); } });
+    body.addEventListener('click', function (e) {
+      var x = e.target.closest('[data-rmpart]'); if (!x) return;
+      b.partPaid.splice(+x.dataset.rmpart, 1); if (!b.partPaid.length) delete b.partPaid;
+      O.emit('data', { type: 'payment', bookingId: b.id }); paint(); U.toast('Part payment removed');
+    });
     U.modal({
-      title: 'Record payment', sub: 'Creates the payment receipt for ' + b.guest.name, body: body,
+      title: 'Record payment', sub: O.tpl('From {guest}', { guest: b.guest.name }), body: body,
       actions: [{ label: 'Cancel' }, {
         label: 'Record payment', kind: 'primary', onClick: function () {
-          O.invoice.markPaid(b, O.$('#inv-pm', body).value);
-          var pd = O.$('#inv-pd', body).value; if (pd && pd <= D.TODAY) b.paidAt = pd;
+          var m = O.invoice.money(b), v = Math.round((+O.$('#inv-pa', body).value || 0) * 100) / 100, how = O.$('#inv-pm', body).value, pd = O.$('#inv-pd', body).value;
+          if (!pd || pd > D.TODAY) pd = D.TODAY;
+          if (!(v > 0) && m.due > 0) { O.$('.pay-err', body).textContent = O.tr('Enter the amount you received.'); return false; }
+          if (v > m.due + 0.005) { O.$('.pay-err', body).textContent = O.tpl('That is more than the {amount} still to pay.', { amount: m2(m.due) }); return false; }
+          if (v < m.owed - 0.005) {
+            (b.partPaid = b.partPaid || []).push({ at: pd, amount: v, method: how });
+            U.toast(O.tpl('Part payment of {amount} recorded', { amount: m2(v) }));
+            O.emit('data', { type: 'payment', bookingId: b.id }); return;
+          }
+          var dep = Math.round((m.got + v - m.total) * 100) / 100; if (dep > 0) b.depositPaid = dep; /* refundable: kept out of the total */
+          O.invoice.markPaid(b, how); b.paidAt = pd;
           var msg = 'Payment recorded. Receipt ' + b.receiptNo + ' created';
           if (S.autoReceipt !== 'off') { var via = viaFor(b, S.autoReceipt); stamp(b, 'receipt', via); msg += ' and sent by ' + via; }
           U.toast(msg + '.');
@@ -252,6 +273,7 @@
       }]
     });
   }
+  O.invoice.record = function (b) { S = D.invoiceSettings || S; recordPayment(b); }; /* the booking drawer uses the same form */
   /* document preview; "Send to guest" only for people who may send */
   function viewDoc(b, kind) {
     if (kind === 'receipt' && !b.paidAt) { if (canPay()) recordPayment(b); else U.toast('No payment yet, so there is no receipt. ' + NO_PAY + '.', 'bad'); return; }
@@ -355,9 +377,9 @@
   /* ------------------------------------------------------------------ render pieces */
   /* the one figure that stays at the top: every open invoice (any date) in the view currency, overdue ones called out */
   function awaitingCard() {
-    var open = openInvoices().filter(O.inCur), od = open.filter(isOverdue), total = sum(open, function (b) { return b.total; });
+    var open = openInvoices().filter(O.inCur), od = open.filter(isOverdue), total = sum(open, function (b) { return O.invoice.money(b).owed; });
     var next = open.filter(function (b) { return !isOverdue(b); }).sort(function (a, b) { return dueDate(a) < dueDate(b) ? -1 : 1; })[0];
-    var odHTML = od.length ? U.pill(od.length + ' overdue · ' + fmt.money(sum(od, function (b) { return b.total; })), 'bad') + '<span>oldest due ' + d.fmt(od.map(dueDate).sort()[0]) + '</span>'
+    var odHTML = od.length ? U.pill(od.length + ' overdue · ' + fmt.money(sum(od, function (b) { return O.invoice.money(b).owed; })), 'bad') + '<span>oldest due ' + d.fmt(od.map(dueDate).sort()[0]) + '</span>'
       : open.length ? U.pill('Nothing overdue', 'ok') + (next ? '<span>next due ' + (dueDate(next) === D.TODAY ? 'today' : d.fmt(dueDate(next))) + '</span>' : '') : '';
     var stats = O.allowed('statistics') ? '<button type="button" class="btn btn-quiet btn-sm" data-act="stats">' + O.icon('statistics') + 'See statistics</button>' : '';
     return '<div class="card inv-await"><div class="aw-main"><span class="aw-k">Awaiting payment</span><span class="aw-v">' + fmt.money(total) + '</span>' +
@@ -386,7 +408,7 @@
       '<td class="c-guest"><div class="inv-guest">' + U.platIcon(b.channel) + '<div style="min-width:0"><div class="inv-nm">' + esc(b.guest.name) + '</div><div class="inv-sub">' + esc(b.guest.countryName) + ' · ' + esc(b.id) + '</div></div></div></td>' +
       '<td class="c-prop"><span class="nowrap">' + esc(p.short) + '</span></td>' +
       '<td class="c-stay"><span class="nowrap">' + d.fmtRange(b.checkIn, b.checkOut) + '</span><div class="inv-sub">' + fmt.plural(b.nights, 'night') + '</div></td>' +
-      '<td class="c-total num"><b>' + fmt.money(b.total, { cur: b }) + '</b>' + (b.tourismTax && O.tourismTaxApplies(b) ? '<div class="inv-sub">incl. tax ' + fmt.money(b.tourismTax, { cur: b }) + '</div>' : '') + '</td>' +
+      '<td class="c-total num"><b>' + fmt.money(b.total, { cur: b }) + '</b>' + (b.tourismTax && O.tourismTaxApplies(b) ? '<div class="inv-sub">incl. tax ' + fmt.money(b.tourismTax, { cur: b }) + '</div>' : '') + (!b.paidAt && b.partPaid ? '<div class="inv-sub">' + esc(O.tpl('{amount} received', { amount: fmt.money(O.invoice.money(b).got, { cur: b }) })) + '</div>' : '') + '</td>' +
       '<td class="c-ist">' + O.invoice.statusHTML(b, 'invoice') + (b.invoiceSent ? '<div class="inv-sub">' + (b.invoiceSent.at === D.TODAY ? 'Today' : d.fmt(b.invoiceSent.at)) + '</div>' : '') + '</td>' +
       '<td class="c-rst">' + O.invoice.statusHTML(b, 'receipt') + (b.receiptNo ? '<div class="inv-sub">' + esc(O.tpl('{no} · paid {date}', { no: b.receiptNo, date: d.fmt(b.paidAt) })) + '</div>' : dueHTML(b)) + '</td>' +
       '<td class="c-acts"><div class="inv-acts">' +
@@ -436,7 +458,7 @@
   function settingsCard() {
     var ws = O.ws();
     var sendOpts = [['auto', 'Auto'], ['Email', 'Email'], ['WhatsApp', 'WhatsApp'], ['off', 'Off']];
-    var ro = !canSet();
+    var ro = !canSet(), pay = S.pay || {};
     return '<div class="card"><div class="card-head"><div><h3>Invoice settings</h3><div class="sub">Applies to every invoice and receipt created from now on</div></div></div><div class="card-body">' +
       (ro ? '<div class="inv-ro">' + O.icon('lock') + 'You can see these settings. Your access does not include changing them.</div>' : '') +
       '<fieldset class="inv-set"' + (ro ? ' disabled' : '') + '>' +
@@ -447,10 +469,33 @@
       '<div class="field"><label for="rcp-pat">Receipts</label><input class="input" id="rcp-pat" data-pat="rcpPattern" value="' + esc(S.rcpPattern) + '"><span class="hint">Next: <b class="nx-rcp">' + esc(nextNo('receipt')) + '</b></span></div></div></div>' +
       '<div class="set-row" style="display:block"><div class="row-flex" style="justify-content:space-between;align-items:flex-start"><div><div class="t">Company details on documents</div><div class="s">Taken from your workspace.</div></div><button type="button" class="btn btn-ghost btn-xs" data-act="brand">' + O.icon('edit') + 'Edit in Brand &amp; Setup</button></div>' +
       '<dl class="co"><dt>Name</dt><dd>' + esc(ws.legal || ws.name) + '</dd><dt>Registration</dt><dd>' + (!ws.regNo || /^add /i.test(ws.regNo) ? '<span class="pill warn">Not added yet</span>' : esc(ws.regNo)) + '</dd><dt>Address</dt><dd>' + esc(ws.address || '–') + '</dd><dt>Contact</dt><dd>' + esc(ws.email || '') + ' · ' + esc(ws.phone || '') + '</dd></dl></div>' +
+      '<div class="set-row" style="display:block"><div class="t">How guests pay</div><div class="s">Printed on unpaid invoices for direct bookings. Leave it empty to ask guests to contact you.</div>' +
+      '<div class="set-num"><div class="field"><label for="pay-bank">Bank</label><input class="input" id="pay-bank" data-pay="bank" maxlength="60" value="' + esc(pay.bank || '') + '" placeholder="e.g. Maybank"></div>' +
+      '<div class="field"><label for="pay-acct">Account number</label><input class="input" id="pay-acct" data-pay="acct" maxlength="40" inputmode="numeric" value="' + esc(pay.acct || '') + '"></div>' +
+      '<div class="field"><label for="pay-name">Account name</label><input class="input" id="pay-name" data-pay="name" maxlength="80" value="' + esc(pay.name || '') + '" placeholder="' + esc(ws.legal || ws.name) + '"></div>' +
+      '<div class="field"><label for="pay-dep">' + esc(O.tpl('Refundable deposit ({cur})', { cur: fmt.cur() })) + '</label><input class="input" id="pay-dep" type="number" inputmode="decimal" min="0" step="1" value="' + (+S.deposit || '') + '" placeholder="0"><span class="hint">Added to new direct invoices, never counted as revenue</span></div></div>' +
+      '<div class="pay-qr">' + (pay.qr ? '<img src="' + esc(pay.qr) + '" alt="DuitNow QR code">' : '') + '<label class="btn btn-ghost btn-sm" for="pay-qr">' + O.icon('upload') + (pay.qr ? 'Replace DuitNow QR' : 'Add DuitNow QR') + '</label><input type="file" id="pay-qr" accept="image/png,image/jpeg,image/webp"' + (ro ? ' disabled' : '') + '>' + (pay.qr ? '<button type="button" class="btn btn-quiet btn-sm" data-act="qr-off">Remove</button>' : '') + '</div></div>' +
       '<div class="set-row"><div><div class="t">Tourism tax line</div><div class="s">RM 10 per room per night for foreign guests. Malaysians are exempt. Shown on the invoice and passed through, not counted as revenue.</div></div><div class="ctl"><button type="button" class="switch' + (S.tourismTax ? ' on' : '') + '" data-tog="tourismTax" role="switch" aria-checked="' + S.tourismTax + '" aria-label="Tourism tax line"></button></div></div>' +
       '<div class="set-row" style="display:block"><div class="row-flex" style="justify-content:space-between;align-items:flex-start;gap:14px"><div><div class="t">Service tax (SST)</div><div class="s">Turn on once you are registered. Registration is required when taxable sales pass RM 500,000 in 12 months.</div></div><button type="button" class="switch' + (S.sst ? ' on' : '') + '" data-tog="sst" role="switch" aria-checked="' + S.sst + '" aria-label="Service tax"></button></div>' +
       (S.sst ? '<div class="sst-fields"><div class="field"><label for="sst-no">SST registration no.</label><input class="input" id="sst-no" data-sst="sstNo" value="' + esc(S.sstNo) + '" placeholder="e.g. W10-1808-32000123"></div><div class="field"><label for="sst-rate">Rate</label><select class="select" id="sst-rate" data-sst="sstRate">' + [6, 8].map(function (r) { return '<option value="' + r + '"' + (+S.sstRate === r ? ' selected' : '') + '>' + r + '%</option>'; }).join('') + '</select></div></div>' : '') +
       '</div></fieldset></div></div>';
+  }
+  /* the QR picture, made small enough for the shared settings record (it must stay sharp enough to scan) */
+  function readQR(file) {
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onerror = function () { URL.revokeObjectURL(url); U.toast('That image could not be read. Try a PNG or JPG.', 'bad'); };
+    im.onload = function () {
+      var out = null, w = im.naturalWidth, h = im.naturalHeight;
+      [[720, 'image/png'], [720, 'image/jpeg'], [560, 'image/jpeg'], [420, 'image/jpeg']].some(function (q) {
+        var k = Math.min(1, q[0] / Math.max(w, h)), cv = document.createElement('canvas'), cx = cv.getContext('2d');
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cx.fillStyle = '#FFFFFF'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+        var u = cv.toDataURL(q[1], 0.85); if (u.length < 110000) out = u; return !!out;
+      });
+      URL.revokeObjectURL(url);
+      if (!out) { U.toast('That image is too detailed. Crop it to the QR code and try again.', 'bad'); return; }
+      S.pay = S.pay || {}; S.pay.qr = out; U.toast('DuitNow QR saved. Scan it on a test invoice to be sure.'); O.emit('data', { type: 'invoiceSettings' });
+    };
+    im.src = url;
   }
   function previewCard() {
     var ok = function (b) { return b.invoiceNo && b.status !== 'cancelled' && D.propById[b.propertyId]; };
@@ -556,6 +601,7 @@
           else if (act === 'bulkcsv') exportCSV(Object.keys(st.sel).map(D.booking).filter(Boolean));
           else if (act === 'selnone') { st.sel = {}; ctx.rerender(); }
           else if (act === 'brand') O.go('brand');
+          else if (act === 'qr-off') { if (canSet() && S.pay) { delete S.pay.qr; U.toast('DuitNow QR removed'); O.emit('data', { type: 'invoiceSettings' }); } }
           else if (act === 'stats') O.go('statistics', { tab: 'invoices' });
           else if (act === 'showopen') {
             var open = openInvoices(); if (!open.length) return;
@@ -574,6 +620,13 @@
       page.addEventListener('change', function (e) {
         var t = e.target;
         if (t.dataset.f) { st[t.dataset.f] = t.value; st.limit = 25; ctx.rerender(); }
+        if (t.dataset.pay && canSet()) { S.pay = S.pay || {}; S.pay[t.dataset.pay] = t.value.trim(); U.toast('Payment details saved'); O.emit('data', { type: 'invoiceSettings' }); }
+        if (t.id === 'pay-dep' && canSet()) {
+          var dv = Math.max(0, Math.round((+t.value || 0) * 100) / 100);
+          if (dv && !+S.deposit) S.depositFrom = D.TODAY; /* invoices already out keep their amount */
+          S.deposit = dv; U.toast(dv ? 'Deposit saved. New direct invoices show it.' : 'Deposit taken off new invoices'); O.emit('data', { type: 'invoiceSettings' });
+        }
+        if (t.id === 'pay-qr' && canSet() && t.files && t.files[0]) readQR(t.files[0]);
         if (t.dataset.sst && canSet()) { S[t.dataset.sst] = t.dataset.sst === 'sstRate' ? +t.value : t.value; U.toast('Service tax details saved'); O.emit('data', { type: 'invoiceSettings' }); }
         if (t.dataset.pat && canSet()) {
           var v = t.value.trim();
