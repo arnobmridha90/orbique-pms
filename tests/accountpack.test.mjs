@@ -24,11 +24,16 @@ const X = (o = {}) => ({ from: '2027-02-01', to: '2027-02-01', today: '2027-03-0
 test('income by nights in the month, costs, profit and receipts', () => {
   const p = A.build(X()), t = p.totals;
   near(t.income, 1100); near(t.fees, 95); near(t.tax, 20); assert.equal(t.nights, 4); assert.equal(t.stays, 3); near(t.opex, 350.5); near(t.capex, 900); near(t.profit, 1100 - 95 - 350.5);
-  assert.equal(p.end, '2027-02-28'); assert.equal(p.income.length, 5); assert.equal(p.income[4][9], '1100.00'); assert.equal(p.income.find((r) => r[0] === 'B3')[14], 'Cancelled, still charged');
+  assert.equal(p.end, '2027-02-28'); assert.equal(p.income.length, 5); assert.equal(p.income[4][10], '1100.00'); assert.equal(p.income.find((r) => r[0] === 'B3')[15], 'Cancelled, still charged');
   assert.deepEqual(p.receipts.map((r) => r.name), ['Receipts/001a 2027-02-01 Rent 300.00.pdf', 'Receipts/001b 2027-02-01 Rent 300.00.jpg']);
   assert.equal(p.costs[2][11], 'No receipt'); assert.equal(p.costs.length, 1 + 3 + 2);
   assert.deepEqual(p.checks.bare, { n: 2, sum: 950.5 }); assert.deepEqual(p.checks.claims, { n: 1, sum: 50.5 }); near(p.checks.est.sum, 45); assert.equal(p.checks.notOver, false); assert.equal(A.build(X({ today: '2027-02-28' })).checks.notOver, true);
   near(p.lines.find((l) => l[0] === 'Profit')[1], t.profit); near(p.lines.find((l) => l[0] === 'Purchase: Sofa / bed')[1], -900);
+});
+test('extra charges are income, on their own line', () => {
+  const x = X(); x.bookings[1].ext = 90; const p = A.build(x); /* 2 of 3 nights: 60 */
+  near(p.totals.income, 1160); near(p.lines.find((l) => l[0] === 'Extra charges')[1], 60); assert.equal(p.income.find((r) => r[0] === 'B2')[9], '60.00');
+  assert.equal(A.build(X()).lines.some((l) => l[0] === 'Extra charges'), false);
 });
 test('what was open on the last day, owner money and payouts of the period', () => {
   const p = A.build(X({ items: [
