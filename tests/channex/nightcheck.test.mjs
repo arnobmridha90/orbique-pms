@@ -52,6 +52,14 @@ test('each kind of difference is named with its nights; nights still waiting to 
   assert.deepEqual(compareNights(i).issues.map((x) => x.kind).sort(), ['missing', 'open']);
 });
 
+test('a full night that the channel manager reports as closed on every rate is not a difference', () => {
+  const i = base();
+  for (const p of i.plans.filter((x) => x.typeId === 'DLX')) p.theirs = Object.assign({}, p.theirs, { '2027-01-04': true }); // 0 units that night
+  assert.deepEqual(compareNights(i).issues, []);
+  i.plans[0].theirs['2027-01-05'] = true;              // a night with a free unit still counts
+  assert.deepEqual(compareNights(i).issues.map((x) => [x.kind, x.target, x.nights]), [['shut', 'P1', ['2027-01-05']]]);
+});
+
 test('a site that is not connected is not counted', () => {
   const r = compareNights(Object.assign(base(), { active: new Set(['booking']) }));
   assert.deepEqual(r.sites, ['booking']);
