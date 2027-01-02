@@ -821,6 +821,11 @@
 
   /* ---------------- date ranges ---------------- */
   var T = D.TODAY; /* refreshed on every preset call (the clock moves) */
+  /* a whole month counted from today's. Its label is a function: the month's name, with the year when it is not this year */
+  function monthPreset(n) {
+    function start() { return d.addMonths(d.monthStart(T), n); }
+    return [function () { T = D.TODAY; var s = start(); return d.monthName(s, true) + (d.year(s) === d.year(T) ? '' : ' ' + d.year(s)); }, function () { var s = start(); return [s, d.monthEnd(s)]; }];
+  }
   var PRESETS = {
     today: ['Today', function () { return [T, T]; }],
     yesterday: ['Yesterday', function () { return [d.add(T, -1), d.add(T, -1)]; }],
@@ -834,9 +839,8 @@
     next60: ['Next 60 days', function () { return [T, d.add(T, 59)]; }],
     next90: ['Next 90 days', function () { return [T, d.add(T, 89)]; }],
     mtd: ['Month to date', function () { return [d.monthStart(T), T]; }],
-    thisMonth: ['This month', function () { return [d.monthStart(T), d.monthEnd(T)]; }],
-    lastMonth: ['Last month', function () { var s = d.addMonths(d.monthStart(T), -1); return [s, d.monthEnd(s)]; }],
-    nextMonth: ['Next month', function () { var s = d.addMonths(d.monthStart(T), 1); return [s, d.monthEnd(s)]; }],
+    /* whole months, shown by name (monthPreset) */
+    lastMonth: monthPreset(-1), thisMonth: monthPreset(0), nextMonth: monthPreset(1), nextMonth2: monthPreset(2),
     lastMonthToDate: ['Last month, same days', function () { var s = d.addMonths(d.monthStart(T), -1); return [s, d.addMonths(T, -1)]; }],
     qtd: ['Quarter to date', function () { var m = d.month(T), qm = m - ((m - 1) % 3); return [T.slice(0, 5) + ('0' + qm).slice(-2) + '-01', T]; }],
     lastQuarter: ['Last quarter', function () { var m = d.month(T), qm = m - ((m - 1) % 3), s = d.addMonths(T.slice(0, 5) + ('0' + qm).slice(-2) + '-01', -3); return [s, d.add(d.addMonths(s, 3), -1)]; }],
@@ -844,30 +848,38 @@
     last12m: ['Last 12 months', function () { return [d.add(d.addMonths(T, -12), 1), T]; }],
     since: ['All data', function () { return [D.DATA_START, T]; }]
   };
+  function presetLabel(k) { var l = PRESETS[k][0]; return typeof l === 'function' ? l() : l; }
+  /* every date range offers these first: last month, this month and the next two, each by its name. MONTHS_AHEAD is for ranges that cannot start before today */
+  U.MONTHS = ['lastMonth', 'thisMonth', 'nextMonth', 'nextMonth2'];
+  U.MONTHS_AHEAD = U.MONTHS.slice(1);
   U.PRESET_SETS = {
-    past: ['today', 'yesterday', 'last7', 'last30', 'mtd', 'lastMonth', 'last90', 'qtd', 'lastQuarter', 'ytd', 'last12m'],
-    future: ['today', 'tomorrow', 'next7', 'next14', 'next30', 'thisMonth', 'nextMonth', 'next60', 'next90'],
-    both: ['today', 'last7', 'next7', 'next14', 'mtd', 'thisMonth', 'lastMonth', 'nextMonth', 'last30', 'next30', 'qtd', 'ytd']
+    past: ['today', 'yesterday', 'last7', 'last30', 'mtd', 'last90', 'qtd', 'lastQuarter', 'ytd', 'last12m'],
+    future: ['today', 'tomorrow', 'next7', 'next14', 'next30', 'next60', 'next90'],
+    both: ['today', 'last7', 'next7', 'next14', 'mtd', 'last30', 'next30', 'qtd', 'ytd']
   };
-  U.preset = function (key) { var p = PRESETS[key]; if (!p) return null; T = D.TODAY; var r = p[1](); return { from: r[0], to: r[1], preset: key, label: p[0] }; };
+  U.preset = function (key) { var p = PRESETS[key]; if (!p) return null; T = D.TODAY; var r = p[1](); return { from: r[0], to: r[1], preset: key, label: presetLabel(key) }; };
   U.rangeLabel = function (from, to) { return from === to ? d.fmtY(from) : (from.slice(0, 4) === to.slice(0, 4) ? d.fmtRange(from, to) + ' ' + to.slice(0, 4) : d.fmtY(from) + ' – ' + d.fmtY(to)); };
   /* date range picker: returns an element. o = {from, to, preset, presets:'past'|'future'|'both'|[keys], onChange({from,to,preset,label}), align:'right'} */
   U.dateRange = function (o) {
     var keys = Array.isArray(o.presets) ? o.presets : U.PRESET_SETS[o.presets || 'both'];
+    var months = o.presets === 'future' ? U.MONTHS_AHEAD : U.MONTHS;
     var st = { from: o.from, to: o.to, preset: o.preset || null };
     if (st.preset && !st.from) { var p0 = U.preset(st.preset); st.from = p0.from; st.to = p0.to; }
+    /* a month picked before the clock moved to the next one: show its dates, not the new month's name */
+    if (U.MONTHS.indexOf(st.preset) >= 0 && U.preset(st.preset).to !== st.to) st.preset = null;
     var el = O.html('<div class="dr' + (o.align === 'right' ? ' right' : '') + '"><button type="button" class="dr-btn" aria-haspopup="true">' + O.icon('calendar') + '<span class="dr-preset"></span><span class="dr-lbl"></span>' + O.icon('chevron') + '</button>' +
       '<div class="dr-pop"><div class="dr-presets"></div><div class="dr-custom"><div class="label">Custom range</div><div class="field"><label>From</label><input type="date" class="input dr-from"></div><div class="field"><label>To</label><input type="date" class="input dr-to"></div><div class="dr-sum"></div><button type="button" class="btn btn-primary btn-sm dr-apply">Apply range</button></div></div></div>');
     var pop = O.$('.dr-pop', el), btn = O.$('.dr-btn', el);
     function paint() {
       var p = st.preset && PRESETS[st.preset];
-      O.$('.dr-preset', el).textContent = p ? p[0] : ''; el.classList.toggle('has-preset', !!p);
+      O.$('.dr-preset', el).textContent = p ? presetLabel(st.preset) : ''; el.classList.toggle('has-preset', !!p);
       O.$('.dr-lbl', el).textContent = U.rangeLabel(st.from, st.to);
-      O.$('.dr-presets', el).innerHTML = keys.map(function (k) { return '<button type="button" data-k="' + k + '" class="' + (k === st.preset ? 'on' : '') + '">' + PRESETS[k][0] + '</button>'; }).join('') + '<button type="button" data-k="custom" class="' + (!st.preset ? 'on' : '') + '">Custom…</button>';
+      var opt = function (k) { return '<button type="button" data-k="' + k + '" class="' + (k === st.preset ? 'on' : '') + '">' + O.esc(presetLabel(k)) + '</button>'; };
+      O.$('.dr-presets', el).innerHTML = months.map(opt).join('') + '<i class="dr-sep"></i>' + keys.map(opt).join('') + '<button type="button" data-k="custom" class="' + (!st.preset ? 'on' : '') + '">Custom…</button>';
       O.$('.dr-from', el).value = st.from; O.$('.dr-to', el).value = st.to;
       O.$('.dr-sum', el).textContent = (d.diff(st.from, st.to) + 1) + ' days';
     }
-    function fire() { paint(); if (o.onChange) o.onChange({ from: st.from, to: st.to, preset: st.preset, label: st.preset ? PRESETS[st.preset][0] : U.rangeLabel(st.from, st.to) }); }
+    function fire() { paint(); if (o.onChange) o.onChange({ from: st.from, to: st.to, preset: st.preset, label: st.preset ? presetLabel(st.preset) : U.rangeLabel(st.from, st.to) }); }
     U.closeOnOutside(btn, pop);
     O.$('.dr-presets', el).addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
@@ -883,6 +895,19 @@
     el.getValue = function () { return { from: st.from, to: st.to, preset: st.preset }; };
     return el;
   };
+  /* a row of month names for a form with its own first and last date inputs (none before today): a tap fills both in */
+  U.monthChips = function (from, to) {
+    var el = O.html('<div class="month-chips">' + U.MONTHS_AHEAD.map(function (k) { return '<button type="button" class="chip" data-month="' + k + '">' + O.esc(presetLabel(k)) + '</button>'; }).join('') + '</div>');
+    function dates(k) { var r = U.preset(k); return [r.from < D.TODAY ? D.TODAY : r.from, r.to]; }
+    function paint() { O.$$('[data-month]', el).forEach(function (b) { var r = dates(b.dataset.month), on = from.value === r[0] && to.value === r[1]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+    function put(inp, v) { inp.value = v; ['input', 'change'].forEach(function (n) { inp.dispatchEvent(new Event(n, { bubbles: true })); }); }
+    el.addEventListener('click', function (e) { var b = e.target.closest('[data-month]'); if (!b) return; var r = dates(b.dataset.month); put(from, r[0]); put(to, r[1]); paint(); });
+    from.addEventListener('change', paint); to.addEventListener('change', paint);
+    paint();
+    return el;
+  };
+  /* <option>s for a "go to month" menu */
+  U.monthOptions = function (keys, on) { return keys.map(function (k) { return '<option value="' + k + '"' + (k === on ? ' selected' : '') + '>' + O.esc(presetLabel(k)) + '</option>'; }).join(''); };
   /* mount helper: replaces <span data-slot="name"></span> inside root with node */
   U.mount = function (root, slot, node) { var s = O.$('[data-slot="' + slot + '"]', root); if (s) s.replaceWith(node); return node; };
 

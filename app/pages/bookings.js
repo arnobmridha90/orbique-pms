@@ -99,7 +99,6 @@
 @media (max-width:760px){
   .pg-bookings .bk-tools .dr{flex:1 1 0; min-width:0;}
   .pg-bookings .bk-tools .dr-btn{width:100%; overflow:hidden; height:40px;}
-  .pg-bookings .bk-tools .dr-btn .dr-preset{display:none;}
   .pg-bookings .bk-tools .dr-btn .dr-lbl{overflow:hidden; text-overflow:ellipsis; flex:1; text-align:left;}
   .pg-bookings .bk-fbtn{display:inline-flex; min-height:40px;}
   .pg-bookings .bk-tools .search{flex:1 1 100%; max-width:none; order:5; height:40px;}

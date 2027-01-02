@@ -334,7 +334,7 @@
   var KIND = { purchase: 'Purchase', turnover: 'Turnover', repair: 'Repair', other: 'Other use', count: 'Stock count', writeoff: 'Write-off' };
   var DIR = { 'in': ['Stock in', 'ok'], out: ['Used', 'info'], adjust: ['Adjusted', 'warn'] };
   var USES = [['turnover', 'Turnover'], ['repair', 'Repair'], ['other', 'Other']];
-  var MV_PRESETS = ['today', 'yesterday', 'last7', 'last30', 'mtd', 'lastMonth', 'last90', 'qtd', 'ytd', 'since'];
+  var MV_PRESETS = ['today', 'yesterday', 'last7', 'last30', 'mtd', 'last90', 'qtd', 'ytd', 'since'];
 
   function kindLabel(m) { return m.dir === 'in' && m.kind === 'count' ? 'Opening count' : KIND[m.kind] || (DIR[m.dir] || ['Move'])[0]; }
   function typePill(m) { var dd = DIR[m.dir] || ['Move', 'neutral']; return '<span class="pill ' + dd[1] + '">' + esc(kindLabel(m)) + '</span>'; }

@@ -8,7 +8,9 @@
  *   applyFix(sb, orgId, fixId, opts)      -> {fix, changed, detail}: one safe fix, run now
  *   autoFix(sb, orgId, items, opts)       -> the fixes done: only fixes switched on, only for items that need them
  *   watchHealth(sb, opts)                 -> {orgs, checked, fixed, alerted}: the minute job calls it; it works at most once
- *                                            every 15 minutes per workspace and tells the owner (email + phone) about newly red items
+ *                                            every 15 minutes per workspace and tells the owner (email + the bell, which also
+ *                                            reaches the phone) about newly red items: only when two checks in a row found
+ *                                            them red, and once per item until it has been fine for a whole day
  *
  * Statuses: ok (working), warn (needs a look soon), bad (broken now), off (not set up, nothing to check).
  * Safe fixes only (they change nothing a guest, a price or an availability depends on):
@@ -16,14 +18,17 @@
  *   clear-pause     lift a pause or back-off that has run out on a building that is working again
  *   learn-translation  fold the translation corrections your team typed into style notes (translate-learn.js)
  *   retry-alerts    send again the staff alerts stuck in the queue for 30 minutes or more
+ * By hand only (a button on the page, never automatic):
+ *   resend-nights   send Orbique's own availability again for the nights that differ at the booking sites (nightcheck.js)
  * Everything else (resending guest messages, rates, availability, money, domains) stays a person's decision.
  * Never reads or returns a key; details are plain English.
  */
 import { records, blob } from './channex-db.js';
-import { alertSettings, emailConfig, pushConfig, sendEmail, sendPush } from './alerts.js';
+import { alertSettings, emailConfig, pushConfig, sendEmail } from './alerts.js';
 import { translateConfig } from './translate.js';
 import { learn, pendingFixes } from './translate-learn.js';
 import { waConfig } from './whatsapp.js';
+import { nightItems, resendNights } from './nightcheck.js';
 
 const MIN = 60000;
 const HOUR = 3600000;
@@ -33,8 +38,10 @@ export const FIXES = {
   'unstick-queue': { label: 'Clear stuck sends', about: 'Clears locks left behind by a send that stopped (older than 10 minutes). The send then runs again by itself.' },
   'clear-pause': { label: 'Lift expired pauses', about: 'Lifts a pause or back-off that has run out on a building that is working again.' },
   'learn-translation': { label: 'Learn from translation corrections', about: 'Turns the corrections your team types under a wrong translation into style notes that later translations follow.' },
-  'retry-alerts': { label: 'Resend stuck alerts', about: 'Sends again the staff alerts (email, WhatsApp, phone) that sat in the queue for 30 minutes or more.' }
+  'retry-alerts': { label: 'Resend stuck alerts', about: 'Sends again the staff alerts (email, WhatsApp, phone) that sat in the queue for 30 minutes or more.' },
+  'resend-nights': { label: 'Send these nights again', about: 'Sends the availability Orbique holds again, for the nights that differ only.', manual: true }
 };
+const AUTO_IDS = Object.keys(FIXES).filter((id) => !FIXES[id].manual);
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const clean = (s, max = 200) => (s === undefined || s === null ? '' : String(s).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max));
@@ -61,14 +68,14 @@ export async function healthSettings(sb, orgId) {
   const v = await blob(sb, orgId, 'healthSettings').catch(() => null);
   const have = isObj(v) && isObj(v.auto) ? v.auto : {};
   const auto = {};
-  for (const id of Object.keys(FIXES)) auto[id] = have[id] !== false;      // the safe fixes are on until the owner switches one off
+  for (const id of AUTO_IDS) auto[id] = have[id] !== false;      // the safe fixes are on until the owner switches one off
   return { auto, alert: !(isObj(v) && v.alert === false) };
 }
 
 export async function saveHealthSettings(sb, orgId, body) {
   const cur = await healthSettings(sb, orgId);
   const next = { auto: Object.assign({}, cur.auto), alert: cur.alert };
-  if (isObj(body && body.auto)) for (const id of Object.keys(FIXES)) if (typeof body.auto[id] === 'boolean') next.auto[id] = body.auto[id];
+  if (isObj(body && body.auto)) for (const id of AUTO_IDS) if (typeof body.auto[id] === 'boolean') next.auto[id] = body.auto[id];
   if (typeof (body && body.alert) === 'boolean') next.alert = body.alert;
   const r = await sb.from('blobs').upsert({ org_id: orgId, key: 'healthSettings', data: { v: next } }, { onConflict: 'org_id,key' });
   if (r.error) throw new Error('Could not save: ' + clean(r.error.message, 120));
@@ -98,7 +105,8 @@ async function checkDatabase(c) {
 async function checkJobs(c) {
   const out = [];
   let cron = null;
-  const r = await c.sb.rpc('health_cron');
+  let r = await c.sb.rpc('health_cron');
+  if (r.error) r = await c.sb.rpc('health_cron'); // a busy database: ask once more before judging another way
   if (!r.error && Array.isArray(r.data)) cron = r.data;
   if (cron && cron.length) {
     for (const j of cron) {
@@ -119,12 +127,13 @@ async function checkJobs(c) {
         bad === 0 ? 'The last ' + plural(n.data.length, 'call') + ' were answered.' : bad + ' of the last ' + n.data.length + ' calls failed (latest: ' + (last.timed_out ? 'timed out' : 'code ' + last.status_code) + ').'));
     }
   } else {
-    // no schedule readable (before the 0027 update, or a plain database): judge from the sync's own heartbeat
-    const live = rows(await c.sb.from('channex_properties').select('updated_at').eq('org_id', c.orgId).eq('status', 'live')).map((p) => Date.parse(p.updated_at));
-    if (live.length) {
-      const age = c.now - Math.max(...live);
-      out.push(item('job-tick', 'core', 'Minute job (sends, syncs, timed messages, alerts)', age <= 10 * MIN ? 'ok' : age <= 30 * MIN ? 'warn' : 'bad', 'The sync last ran ' + ago(age) + '.'));
-    } else out.push(item('job-tick', 'core', 'Minute job', 'off', 'No connected booking sites to judge it by.'));
+    // The schedule could not be read. That says nothing about the job itself, so judge by the job's own footprint: this
+    // watch is run by it every 15 minutes (not by channex_properties.updated_at, which only moves when something is sent).
+    const st = c.watch ? null : await blob(c.sb, c.orgId, 'healthState').catch(() => null);
+    const age = c.watch ? 0 : c.now - Date.parse((st && st.at) || '');
+    out.push(Number.isFinite(age)
+      ? item('job-tick', 'core', 'Minute job (sends, syncs, timed messages, alerts)', age <= 30 * MIN ? 'ok' : age <= 60 * MIN ? 'warn' : 'bad', c.watch ? 'Running now.' : 'It last checked everything ' + ago(age) + '.')
+      : item('job-tick', 'core', 'Minute job', 'off', 'Nothing to judge it by yet.'));
   }
   out.push(item('version', 'core', 'App version', 'ok', c.env.VERCEL_GIT_COMMIT_SHA ? 'Running release ' + String(c.env.VERCEL_GIT_COMMIT_SHA).slice(0, 7) + '.' : 'Release number not known here.'));
   return out;
@@ -213,8 +222,10 @@ async function checkResend(c) {
 
 async function checkTimed(c) {
   const recs = await records(c.sb, c.orgId, 'journeySent', (q) => q.eq('data->>state', 'failed')).catch(() => []);
-  const recent = recs.filter((r) => c.now - myt(r.at) < 3 * DAY);
-  if (!recent.length) return [item('timed', 'messages', 'Timed guest messages', 'ok', 'No message failed in the last 3 days.')];
+  const late = recs.filter((r) => c.now - myt(r.at) < 3 * DAY);
+  // a booking site that takes no messages for one booking is not a fault: the bell said so once, and there is nothing to repair
+  const refused = late.filter((r) => r.refused).length, recent = late.filter((r) => !r.refused);
+  if (!recent.length) return [item('timed', 'messages', 'Timed guest messages', 'ok', refused ? 'Working. ' + plural(refused, 'message') + ' in the last 3 days went to a booking whose site takes no messages: write to that guest by hand.' : 'No message failed in the last 3 days.')];
   const why = {};
   recent.forEach((r) => { const k = clean(r.error, 120) || 'unknown'; why[k] = (why[k] || 0) + 1; });
   const top = Object.keys(why).sort((a, b) => why[b] - why[a])[0];
@@ -282,8 +293,15 @@ async function checkWebsite(c) {
   return out;
 }
 
+async function checkNights(c) {
+  const live = rows(await c.sb.from('channex_properties').select('channex_property_id, status').eq('org_id', c.orgId)).filter((p) => p.status === 'live');
+  if (!live.length) return [];
+  const NAME = { nights: 'Nights match on the booking sites', 'nights-moved': 'Nights hidden by a moved guest', 'nights-closed': 'Nights closed on one site only' };
+  return nightItems(await blob(c.sb, c.orgId, 'nightCheck'), c.now).map((i) => Object.assign(item(i.id, 'channels', NAME[i.id], i.status, '', i.fix), { detail: clean(i.detail, 900) }));
+}
+
 const CHECKS = [
-  ['database', 'core', 'Database', checkDatabase], ['jobs', 'core', 'Background jobs', checkJobs], ['channels', 'channels', 'Booking sites', checkChannels],
+  ['database', 'core', 'Database', checkDatabase], ['jobs', 'core', 'Background jobs', checkJobs], ['channels', 'channels', 'Booking sites', checkChannels], ['nights', 'channels', 'Nights match on the booking sites', checkNights],
   ['inbound', 'messages', 'Booking emails coming in', checkInbound], ['resend', 'messages', 'Email sending', checkResend], ['timed', 'messages', 'Timed guest messages', checkTimed],
   ['alerts', 'messages', 'Staff alerts', checkAlerts], ['whatsapp', 'messages', 'WhatsApp', checkWhatsApp], ['translate', 'guests', 'Translation', checkTranslation],
   ['money', 'money', 'Card payments', checkMoney], ['website', 'website', 'Website', checkWebsite]
@@ -291,7 +309,7 @@ const CHECKS = [
 
 /** Runs every check; a check that itself breaks shows as one red row, never as a crash. */
 export async function runHealth(sb, orgId, opts = {}) {
-  const c = { sb, orgId, now: opts.now || Date.now(), env: opts.env || process.env, fetch: opts.fetch || globalThis.fetch };
+  const c = { sb, orgId, now: opts.now || Date.now(), env: opts.env || process.env, fetch: opts.fetch || globalThis.fetch, watch: !!opts.watch };
   const results = await Promise.all(CHECKS.map(async ([id, group, name, fn]) => {
     try { return await fn(c); } catch (e) {
       return [item('check-' + id, group, name, 'bad', 'This check could not run: ' + clean(e && e.message, 160))];
@@ -306,6 +324,10 @@ export async function runHealth(sb, orgId, opts = {}) {
 /* ---------- the safe fixes ---------- */
 
 const FIX_RUN = {
+  'resend-nights': async (c) => {
+    const n = await resendNights(c.sb, c.orgId);
+    return { changed: n, detail: n ? 'Sending ' + plural(n, 'night') + ' again. Orbique compares them once more in about 10 minutes.' : 'No night differs.' };
+  },
   'unstick-queue': async (c) => {
     const cut = new Date(c.now - 10 * MIN).toISOString();
     const a = rows(await c.sb.from('channex_outbox').update({ claimed_at: null }).eq('org_id', c.orgId).lt('claimed_at', cut).select('id'));
@@ -341,7 +363,7 @@ export async function applyFix(sb, orgId, fixId, opts = {}) {
 
 export async function autoFix(sb, orgId, items, opts = {}) {
   const set = opts.settings || await healthSettings(sb, orgId);
-  const wanted = [...new Set(items.filter((i) => i.fix && set.auto[i.fix]).map((i) => i.fix))];
+  const wanted = [...new Set(items.filter((i) => i.fix && !(FIXES[i.fix] || {}).manual && set.auto[i.fix]).map((i) => i.fix))];
   const done = [];
   for (const id of wanted) {
     try { const r = await applyFix(sb, orgId, id, { now: opts.now, by: 'auto' }); if (r.changed) done.push(r); } catch (e) { console.error('[health] fix', id, e && e.message); }
@@ -351,7 +373,7 @@ export async function autoFix(sb, orgId, items, opts = {}) {
 
 /* ---------- the watch (called by the minute job) ---------- */
 
-/** sendEmail and sendPush answer with text: "sent ..." or "skipped: why" / "failed: why". */
+/** sendEmail answers with text: "sent ..." or "skipped: why" / "failed: why". */
 const delivered = (r) => typeof r === 'string' ? /^sent/i.test(r) : !!r;
 
 function alertMessage(bad) {
@@ -360,34 +382,58 @@ function alertMessage(bad) {
   return { title: 'Orbique health check: ' + plural(bad.length, 'thing') + ' not working', lines, text: lines.join('\n') };
 }
 
+/**
+ * Which red items to tell the owner about now.
+ *   bad   the red item ids of this check; prev  the red ids of the check before; told  {id: {at, last, sent}}
+ * An item counts once two checks in a row found it red (one slow answer is not a fault), and is told once: while it stays
+ * red, or turns red again within a day, nobody is told again. -> {fresh: [ids], told: next map}
+ */
+export const QUIET_MS = DAY;
+export function toTell(bad, prev, told, now) {
+  const next = {};
+  for (const [id, t] of Object.entries(isObj(told) ? told : {})) if (isObj(t) && (bad.includes(id) || now - Date.parse(t.last) < QUIET_MS)) next[id] = Object.assign({}, t);
+  const iso = new Date(now).toISOString();
+  const fresh = [];
+  for (const id of bad) {
+    if (next[id]) next[id].last = iso;
+    if (prev.includes(id) && !(next[id] && next[id].sent)) fresh.push(id);
+  }
+  return { fresh, told: next };
+}
+
 export async function watchHealth(sb, opts = {}) {
   const now = opts.now || Date.now();
   const props = rows(await sb.from('channex_properties').select('org_id').eq('status', 'live'));
   const orgs = [...new Set(props.map((p) => p.org_id))];
   const out = { orgs: orgs.length, checked: 0, fixed: 0, alerted: 0 };
+  const ro = Object.assign({}, opts, { watch: true });
   for (const orgId of orgs) {
     const st = (await blob(sb, orgId, 'healthState').catch(() => null)) || {};
     if (!opts.force && st.at && now - Date.parse(st.at) < WATCH_EVERY_MS) continue;
-    let report = await runHealth(sb, orgId, opts);
+    let report = await runHealth(sb, orgId, ro);
     out.checked++;
     const settings = await healthSettings(sb, orgId);
     const fixes = await autoFix(sb, orgId, report.items, { settings, now });
-    if (fixes.length) { out.fixed += fixes.length; report = await runHealth(sb, orgId, opts); }
+    if (fixes.length) { out.fixed += fixes.length; report = await runHealth(sb, orgId, ro); }
     const bad = report.items.filter((i) => i.status === 'bad');
-    const sig = bad.map((i) => i.id).sort().join(',');
-    const next = { at: new Date(now).toISOString(), overall: report.overall, sig, notified: st.notified || '' };
-    if (settings.alert && sig && sig !== st.notified) {
-      const msg = alertMessage(bad);
-      let sent = false;
+    const ids = bad.map((i) => i.id).sort();
+    const tell = toTell(ids, String(st.sig || '').split(',').filter(Boolean), st.told, now);
+    const iso = new Date(now).toISOString();
+    // bellAt: a new value makes the database put one line in the bell (migration 0038), which also goes to the phone
+    const next = { at: iso, overall: report.overall, sig: ids.join(','), told: tell.told, bellAt: st.bellAt || null, bellText: st.bellText || null };
+    if (settings.alert && tell.fresh.length) {
+      const items = bad.filter((i) => tell.fresh.includes(i.id));
+      const msg = alertMessage(items);
+      const unheard = items.filter((i) => !tell.told[i.id]);
+      if (unheard.length) { next.bellAt = iso; next.bellText = unheard.map((i) => i.name + ': ' + i.detail).join(' · ').slice(0, 240); out.alerted++; }
+      let sent = true; // nowhere to send an email: the bell is the message
       try {
         const al = await alertSettings(sb, orgId);
         const ec = emailConfig(opts.env || process.env);
-        if (ec.configured && al.emails.length) { const r = await (opts.sendEmail || sendEmail)(ec, al.emails, msg, { fetch: opts.fetch }); if (delivered(r)) sent = true; }
-        const pc = pushConfig(opts.env || process.env);
-        if (pc.configured) { const r = await (opts.sendPush || sendPush)(sb, pc, orgId, msg, { kind: 'health' }, { fetch: opts.fetch }); if (delivered(r)) sent = true; }
-      } catch (e) { console.error('[health] alert', e && e.message); }
-      if (sent) { next.notified = sig; out.alerted++; }
-    } else if (!sig) next.notified = '';
+        if (ec.configured && al.emails.length) sent = delivered(await (opts.sendEmail || sendEmail)(ec, al.emails, msg, { fetch: opts.fetch }));
+      } catch (e) { sent = false; console.error('[health] alert', e && e.message); }
+      for (const i of items) next.told[i.id] = { at: (next.told[i.id] && next.told[i.id].at) || iso, last: iso, sent };
+    }
     await sb.from('blobs').upsert({ org_id: orgId, key: 'healthState', data: { v: next } }, { onConflict: 'org_id,key' });
   }
   return out;

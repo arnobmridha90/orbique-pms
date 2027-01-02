@@ -26,7 +26,7 @@
     };
   })();
 
-  var PRESETS = ['today', 'yesterday', 'last7', 'last30', 'mtd', 'lastMonth', 'last90', 'qtd', 'ytd', 'since'];
+  var PRESETS = ['today', 'yesterday', 'last7', 'last30', 'mtd', 'last90', 'qtd', 'ytd', 'since'];
   var CLAIMS = [['all', 'All'], ['pending', 'Claims pending'], ['approved', 'Approved, to pay back'], ['reimbursed', 'Paid back'], ['rejected', 'Rejected'], ['none', 'Not a claim']];
   var CLAIM_PILL = { pending: ['Waiting for approval', 'warn'], approved: ['Approved · to pay back', 'info'], reimbursed: ['Paid back', 'ok'], rejected: ['Rejected', 'bad'] };
   var st = { preset: 'last30', from: null, to: null, type: '', cls: '', person: '', prop: '', claim: 'all', q: '', limit: 50, form: null, lastId: null, viewer: null, by: 'type' };

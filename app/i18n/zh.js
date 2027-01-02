@@ -89,6 +89,8 @@ O.I18N.zh = {
 "This month": "本月",
 "Last month": "上個月",
 "Next month": "下個月",
+"Go to month": "前往月份",
+"To the end of {month}": "至{month}底",
 "Last month, same days": "上個月同期",
 "Quarter to date": "本季至今",
 "Last quarter": "上一季",
@@ -10235,6 +10237,14 @@ O.I18N.zh = {
 "Choose a day from 1 to 31": "請選擇 1 到 31 之間的日期",
 "{n} working day": "{n} 個工作日",
 "Payouts coming up: {total}": "即將到帳的款項：{total}",
+/* night by night check */
+"Night by night on each booking site": "各预订网站逐晚对比",
+"Comparing…": "正在对比…",
+"Compare nights now": "立即对比房晚",
+"Every morning Orbique compares the next 90 nights with what the booking sites are given. The first result shows here.": "Orbique 每天早上会把未来 90 晚与提供给预订网站的数据进行对比。首次结果会显示在这里。",
+"Nights that can be booked out of the next {n}. Compared {when}.": "未来 {n} 晚中可预订的晚数。对比时间：{when}。",
+"An email and a phone alert when something stays broken for two checks in a row. Once per problem, not every time it is checked.": "当某项连续两次检查都有故障时，发送一封邮件和一条手机提醒。每个问题只提醒一次，不会每次检查都提醒。",
+"Nights compared": "房晚已对比",
 /* swap units */
 "Swap units": "互換單位",
 "Swap with {unit}": "與{unit}互換",

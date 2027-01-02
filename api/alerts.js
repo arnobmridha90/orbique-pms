@@ -14,7 +14,8 @@
  *                                                      health check's learning fix turns corrections into style notes, api/_lib/translate-learn.js)
  *   team-translate     any active member of orgId      {ids, to}: Team chat messages (up to 40, only chats the member is
  *                                                      in) in language `to` -> {configured, to, items, pending} (0025)
- *   health             the account owner               every check of the Health page -> {report, settings, log, fixes} (0027)
+ *   health             the account owner               every check of the Health page -> {report, settings, log, fixes, nights} (0027)
+ *   health-nights      the account owner               compare every night with the booking sites now -> {nights} (api/_lib/nightcheck.js)
  *   health-settings    the account owner               {auto: {<fix id>: bool}, alert: bool}: which safe fixes run by themselves, and whether
  *                                                      a newly red check is sent to the owner -> {settings}
  *   health-fix         the account owner               {fix}: run one safe fix now -> {result}
@@ -31,6 +32,9 @@ import TONES from './_lib/shared/tones.cjs';
 import { teamTranslate } from './_lib/team-translate.js';
 import { saveFix } from './_lib/translate-learn.js';
 import { TranslateError } from './_lib/translate.js';
+import { checkNow, nightView } from './_lib/nightcheck.js';
+import { blob } from './_lib/channex-db.js';
+import { channexConfig } from './_lib/channex.js';
 import { runHealth, healthSettings, saveHealthSettings, healthLog, applyFix, FIXES } from './_lib/healthcheck.js';
 
 const ALERT_ROLES = ['owner', 'ops'];
@@ -61,8 +65,15 @@ export function notifyPrefs(v, staffId) {
 const ACTIONS = {
   health: async (sb, body, me) => {
     const { orgId } = await member(sb, body, me, OWNER_ONLY);
-    const [report, settings, log] = await Promise.all([runHealth(sb, orgId), healthSettings(sb, orgId), healthLog(sb, orgId)]);
-    return { report, settings, log, fixes: FIXES };
+    const [report, settings, log, nights] = await Promise.all([runHealth(sb, orgId), healthSettings(sb, orgId), healthLog(sb, orgId), blob(sb, orgId, 'nightCheck').catch(() => null)]);
+    return { report, settings, log, fixes: FIXES, nights: nightView(nights) };
+  },
+  'health-nights': async (sb, body, me) => {
+    const { orgId } = await member(sb, body, me, OWNER_ONLY);
+    if (!channexConfig().key) throw bad('not-configured', 'The channel manager is not set up on the server.');
+    const last = await blob(sb, orgId, 'nightCheck').catch(() => null);
+    if (last && last.at && Date.now() - Date.parse(last.at) < 60000) return { nights: nightView(last) };
+    return { nights: nightView(await checkNow(sb, orgId, { throws: true })) };
   },
   'health-settings': async (sb, body, me) => {
     const { orgId } = await member(sb, body, me, OWNER_ONLY);

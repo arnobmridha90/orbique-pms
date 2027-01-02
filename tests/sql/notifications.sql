@@ -90,7 +90,12 @@ begin
   insert into public.blobs (org_id, key, data) values (o, 'healthState', '{"v":{"overall":"ok","sig":""}}');
   update public.blobs set data = '{"v":{"overall":"bad","sig":"s1"}}' where org_id = o and key = 'healthState';
   select count(*) into n from public.notifications where org_id = o and kind in ('rates_changed', 'sys_health');
-  if n <> 2 then raise exception 'prices/health: expected 2, got %', n; end if;
+  if n <> 1 then raise exception 'a red item alone does not ring the bell (0038): expected 1, got %', n; end if;
+  update public.blobs set data = '{"v":{"overall":"bad","sig":"s1","bellAt":"t1","bellText":"Email: refused"}}' where org_id = o and key = 'healthState';
+  update public.blobs set data = '{"v":{"overall":"bad","sig":"s1,s2","bellAt":"t1","bellText":"Email: refused"}}' where org_id = o and key = 'healthState';
+  update public.blobs set data = '{"v":{"overall":"ok","sig":"","bellAt":"t1"}}' where org_id = o and key = 'healthState';
+  select count(*) into n from public.notifications where org_id = o and kind = 'sys_health' and vars->>'text' = 'Email: refused';
+  if n <> 1 then raise exception 'health: one bell line per alert, got %', n; end if;
 
   -- channel manager problem
   insert into public.channex_alerts (org_id, kind, message, ref) values (o, 'double_booking', 'Two bookings', '{"bookingId":"B-2"}');
@@ -103,7 +108,7 @@ begin
   if soon > to_char(now() at time zone 'Asia/Kuala_Lumpur', 'HH24:MI') then
     insert into public.records (org_id, coll, id, data) values (o, 'bookings', 'B-3', jsonb_build_object('id', 'B-3', 'status', 'confirmed', 'channel', 'direct', 'checkIn', today, 'checkInTime', soon, 'checkOut', '2030-03-01', 'propertyId', 'P-9'));
     insert into public.records (org_id, coll, id, data) values (o, 'tasks', 'T-4', jsonb_build_object('id', 'T-4', 'title', 'Clean', 'status', 'todo', 'bookingId', 'B-3', 'due', today || 'T' || soon));
-    insert into public.records (org_id, coll, id, data) values (o, 'bookings', 'B-4', jsonb_build_object('id', 'B-4', 'status', 'confirmed', 'channel', 'airbnb', 'checkIn', today, 'checkOut', '2030-01-01', 'propertyId', 'P-9'));
+    insert into public.records (org_id, coll, id, data) values (o, 'bookings', 'B-4', jsonb_build_object('id', 'B-4', 'status', 'confirmed', 'codeStatus', 'sent', 'channel', 'airbnb', 'checkIn', today, 'checkOut', '2030-01-01', 'propertyId', 'P-9'));
   end if;
   perform public.notif_tick();
   perform public.notif_tick();
