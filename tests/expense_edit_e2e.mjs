@@ -32,7 +32,7 @@ async function open(opts) {
     D.expenses.push({ id: 'EX-A', date: '2026-11-20', propertyId: D.properties[0].id, type: 'Utilities', costClass: 'opex', amount: 200, paidBy: O.state.viewer, method: 'Company card', receipt: false, note: 'Electricity', recordedBy: O.state.viewer, createdAt: '2026-11-20T10:00' },
       { id: 'EX-OLD', date: '2026-11-19', propertyId: null, type: 'Transport', costClass: 'opex', amount: 30, paidBy: O.state.viewer, method: 'Company card', receipt: true, receiptImg: px, receiptName: 'old.png · 1 KB', note: '', recordedBy: O.state.viewer, createdAt: '2026-11-19T10:00' },
       { id: 'EX-RENT', date: '2026-12-01', propertyId: D.properties[0].id, type: 'Rent', costClass: 'opex', amount: 3000, paidBy: O.state.viewer, method: 'Bank transfer', receipt: false, note: '', recordedBy: O.state.viewer, sourceKey: 'k', createdAt: '2026-11-18T10:00' });
-    O.go('expenses');
+    O.go('expenses', { tab: 'expenses' });
   });
   await pg.waitForSelector('.pg-expenses .ex-form');
   return pg;

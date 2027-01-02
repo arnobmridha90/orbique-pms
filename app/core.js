@@ -2221,7 +2221,7 @@
   O.LANGS = [['en', 'English', 'EN'], ['bn', 'বাংলা', 'Bangla'], ['ms', 'Bahasa Malaysia', 'MS'], ['zh', '中文（福建話）', 'Hokkien']];
   O.LOCALES = { en: 'en-MY', bn: 'bn-BD-u-nu-latn', ms: 'ms-MY', zh: 'zh-TW' };
   O.I18N = O.I18N || {};
-  var NAV_EN = { overview: 'Overview', operate: 'Operate', insights: 'Insights', finance: 'Finance', grow: 'Grow', manage: 'Manage', dashboard: 'Dashboard', bookings: 'Bookings', calendar: 'Calendar', reviews: 'Reviews', inbox: 'Inbox', team: 'Team chat', greetings: 'Greeting Messages', tasks: 'Tasks & Cleaning', statistics: 'Statistics', reports: 'Reports', invoices: 'Invoices & Receipts', expenses: 'Expenses', financials: 'Financials', website: 'Website Builder', livesite: 'Live Website', guestapp: 'Guest App', properties: 'Properties', channels: 'Channels', inventory: 'Inventory', pricing: 'Pricing', netrates: 'Net Rates', planner: 'Profit Planner', automations: 'Automations', owner: 'Owner Portal', staff: 'Staff Access', brand: 'Brand & Setup', settings: 'Settings', health: 'System health', more: 'More', home: 'Home', platform: 'Platform admin' };
+  var NAV_EN = { overview: 'Overview', operate: 'Operate', insights: 'Insights', finance: 'Finance', grow: 'Grow', manage: 'Manage', dashboard: 'Dashboard', bookings: 'Bookings', calendar: 'Calendar', reviews: 'Reviews', inbox: 'Inbox', team: 'Team chat', greetings: 'Greeting Messages', tasks: 'Tasks & Cleaning', statistics: 'Statistics', reports: 'Reports', invoices: 'Invoices & Receipts', expenses: 'Revenue & Expenses', financials: 'Financials', website: 'Website Builder', livesite: 'Live Website', guestapp: 'Guest App', properties: 'Properties', channels: 'Channels', inventory: 'Inventory', pricing: 'Pricing', netrates: 'Net Rates', planner: 'Profit Planner', automations: 'Automations', owner: 'Owner Portal', staff: 'Staff Access', brand: 'Brand & Setup', settings: 'Settings', health: 'System health', more: 'More', home: 'Home', platform: 'Platform admin' };
   O.NAV_EN = NAV_EN;
   var I = (function () {
     var own = Object.prototype.hasOwnProperty, caches = {}, pats = {}, frags = {};
@@ -2424,7 +2424,7 @@
   O.tpl = I.tpl;
   O.i18nKeep = I.keep;
   /* O.t: the menu's labels by page id (and any English string) */
-  O.t = function (key) { return Object.prototype.hasOwnProperty.call(NAV_EN, key) ? I.tr(NAV_EN[key]) : I.tr(key); };
+  O.t = function (key) { if (key === 'expenses' && !O.can('reports.finance')) return I.tr('Expenses'); /* only people with the finance records see the revenue side */ return Object.prototype.hasOwnProperty.call(NAV_EN, key) ? I.tr(NAV_EN[key]) : I.tr(key); };
   /* the translations are separate files in the web build (O.I18N_URL, scripts/build.mjs): a language's file loads the
      first time it is chosen (the service worker keeps it), English needs none; the single-file build has them inline */
   O.i18nLoad = function (lang, done) {

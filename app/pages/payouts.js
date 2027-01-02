@@ -24,10 +24,11 @@
   function oops(e) { U.toast(FI.errorText(e), 'bad'); }
 
   /* one payout: its site, date and amount, and the stays it covers */
-  P.edit = function (item) {
+  /* pre: a new payout with its site, amount and stays already filled in (app/pages/moneytracker.js) */
+  P.edit = function (item, pre) {
     if (!FI.canEdit()) return;
-    var x = item ? JSON.parse(JSON.stringify(item)) : { kind: 'payout', site: sites()[0] || 'airbnb', date: D.TODAY, stays: [] }, mine = {}, on = {}, touched = !!(item && x.stays.length);
-    (x.stays || []).forEach(function (s) { mine[s.id] = s; on[s.id] = true; });
+    var x = item ? JSON.parse(JSON.stringify(item)) : Object.assign({ kind: 'payout', site: sites()[0] || 'airbnb', date: D.TODAY, stays: [] }, pre || {}), mine = {}, on = {}, touched = !!(x.stays || []).length;
+    (x.stays || []).forEach(function (s) { if (item) mine[s.id] = s; on[s.id] = true; });
     var fl = function (id, l, h) { return '<div class="field"><label for="po-' + id + '">' + l + '</label>' + h + '</div>'; };
     var acts = [{ label: 'Cancel' }, { label: 'Save', kind: 'primary', onClick: function (close, el) { save(close, el); return false; } }];
     if (item) acts.unshift({ label: 'Delete', onClick: function (close) { U.confirm('Delete this payout? Its stays count as not paid again.', 'Delete', 'danger').then(function (ok) { if (ok) FI.remove(x.id).then(function () { close(); U.toast('Deleted'); }, oops); }); return false; } });

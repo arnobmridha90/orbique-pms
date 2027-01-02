@@ -116,11 +116,11 @@ test('site payouts: not confirmed until a date is set, then late or on the way',
 
 test('13 weeks of cash: starts from the newest balance, rent on its day, nothing unsold in the cautious case', () => {
   const X = base({ items: [{ id: 'x', kind: 'balance', amount: 100, date: '2027-02-01' }, { id: 'y', kind: 'balance', amount: 4000, date: '2027-02-27' }] });
-  X.bookings.push(B('a', 'airbnb', '2027-03-10', '2027-03-12', 400, 100)); /* paid 11 March: week 2 */
+  X.bookings.push(B('a', 'airbnb', '2027-03-10', '2027-03-12', 400, 100)); /* sent 11 March, 5 working days at the bank: 18 March, week 3 */
   const c = F.engine(X).cash;
   near(c.start, 4000); assert.equal(c.stale, false);
   near(c.weeks[0].rent, 1900); /* 1 March: A's 1000 and B's 900 */
-  near(c.weeks[1].booked, 300); near(sum(c.weeks.map((w) => w.rent)), 5700); /* March, April, May */
+  near(c.weeks[2].booked, 300); near(sum(c.weeks.map((w) => w.rent)), 5700); /* March, April, May */
   assert.ok(c.cases.cautious.end < c.cases.expected.end && c.cases.expected.end < c.cases.strong.end);
   near(c.cases.cautious.line[0].close, 4000 - 1900);
 });
