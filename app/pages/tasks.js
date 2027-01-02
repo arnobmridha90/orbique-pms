@@ -222,6 +222,15 @@
       if (!inWindow || c.dismissed[pl.id] || taken(kind, b.propertyId, day)) return;
       D.tasks.push(pl); byId[pl.id] = pl; res.created.push(pl); res.changed++;
     }
+    /* a booking changed unit (moved or swapped): its automatic tasks nobody started go with it, before new ones are made */
+    D.tasks.forEach(function (t) {
+      if (!t || !t.bookingId || !untouched(t) || dayOf(t) < T) return;
+      var b = D.booking(t.bookingId); if (!b || !liveBooking(b) || !prop(b.propertyId) || b.propertyId === t.propertyId) return;
+      var was = housekeeperOf(prop(t.propertyId)), ids = W.ids(t), pl = plan(t.auto, b, dayOf(t), c);
+      t.propertyId = b.propertyId;
+      if (!ids.length || (ids.length === 1 && ids[0] === was)) { t.assigneeId = pl.assigneeId; t.assigneeIds = pl.assigneeIds; } /* someone picked by hand stays */
+      t.due = pl.due; t.autoDue = pl.due; t.priority = pl.priority; res.changed++;
+    });
     function drop(t) { var i = D.tasks.indexOf(t); if (i >= 0) { D.tasks.splice(i, 1); delete byId[t.id]; res.changed++; } }
     D.bookings.slice().sort(function (a, b) { return a.id < b.id ? -1 : a.id > b.id ? 1 : 0; }).forEach(function (b) {
       if (!b || !b.id || !prop(b.propertyId)) return;

@@ -2,7 +2,7 @@
  * Private module: Vercel does not expose files under api/_lib as endpoints.
  *
  * Settings: the workspace's `website` blob (edited by Orbique; see DEFAULTS):
- *   {slug, enabled, origins: [extra https origins], types: {key: {typeId, name, plans: {flexible, nonref, weekly}}},
+ *   {slug, enabled, origins: [extra https origins], types: {key: {typeId, name, plans: {flexible, nonref, weekly}, fixedRate}},
  *    publicMarkupPct, baseGuests, maxGuests, extraBedFee, holdMinutes, freeCancelDays, emailFrom, replyTo, address, brand,
  *    whatsapp}
  *   address: the street address in the guest's confirmation (else the building's); replyTo: else emailFrom's address
@@ -10,6 +10,9 @@
  * Prices: a night's rate is the plan's own Orbique rate (channelRates days, else its parent plan with the rule, else
  * defaultRate) with the workspace's last-minute deal, the same number the booking sites get before their markup.
  * Members pay that; everyone else pays it plus publicMarkupPct. A fifth guest adds the extra bed fee per night.
+ * A type with a fixedRate (Live website -> Website prices) costs that every night for everyone instead: no markup, no
+ * last-minute deal and no cheaper weekly or non-refundable rate. Closed nights and minimum stays still come from its
+ * plans, and nothing here is sent to the booking sites.
  *
  *   quoteStay(input)            pure: one unit type's options for a stay (unit-tested)
  *   calendarDays(input)         pure: nightly prices and restrictions for a date picker
@@ -99,6 +102,12 @@ export function originAllowed(origin, site) {
 
 /* ---------- pricing (pure) ---------- */
 
+/** The price a website room type costs every night, or null when it follows the workspace's pricing. */
+export function fixedRate(type) {
+  const n = money(type && type.fixedRate);
+  return n > 0 && n <= 100000 ? n : null;
+}
+
 /**
  * One unit type's ways to book a stay.
  *   input {plans: Map id -> plan, days: Map planId -> {iso: day}, type: {plans: {flexible, nonref, weekly}},
@@ -114,6 +123,7 @@ export function quoteStay(input) {
   for (let d = input.checkIn; d < input.checkOut; d = addDays(d, 1)) dates.push(d);
   const extraGuests = Math.max(0, (input.guests || 1) - s.baseGuests);
   const extraBed = money(extraGuests * s.extraBedFee * nights);
+  const fixed = fixedRate(input.type);
   const options = [];
   for (const key of OPTION_ORDER) {
     const planId = input.type && input.type.plans && input.type.plans[key];
@@ -132,11 +142,10 @@ export function quoteStay(input) {
     for (const d of dates) {
       const r = restrictionValue(plan, own[d], { ctx: ctx(d) });
       if (r.stop_sell && opt.bookable) { opt.bookable = false; opt.why = 'closed'; }
-      let rate = r.rate !== undefined ? Number(r.rate) : null;
+      let rate = fixed !== null ? fixed : r.rate !== undefined ? Number(r.rate) : null;
       if (rate === null || !(rate > 0)) { if (opt.bookable) { opt.bookable = false; opt.why = 'no_rate'; } rate = 0; }
-      const f = lastMinuteFactor(input.lastMinute, d, input.today);
-      const member = money(rate * f);
-      const pub = money(member * (1 + s.publicMarkupPct / 100));
+      const member = fixed !== null ? rate : money(rate * lastMinuteFactor(input.lastMinute, d, input.today));
+      const pub = fixed !== null ? rate : money(member * (1 + s.publicMarkupPct / 100));
       opt.nightly.push({ date: d, member, public: pub });
       memberSum += member; publicSum += pub;
     }
@@ -149,8 +158,10 @@ export function quoteStay(input) {
     options.push(opt);
   }
   // the weekly plan is only worth showing once it applies
-  const shown = options.filter((o) => o.plan !== 'weekly' || o.bookable);
+  let shown = options.filter((o) => o.plan !== 'weekly' || o.bookable);
   const best = shown.find((o) => o.bookable) || null;
+  // one price, so one way to book it: the same price on stricter terms is not a choice
+  if (fixed !== null && best) shown = [best];
   return { nights, options: shown, best };
 }
 
@@ -163,16 +174,16 @@ export function calendarDays(input) {
   const s = input.settings || siteSettings(null);
   const out = [];
   const pick = (key) => { const id = input.type && input.type.plans && input.type.plans[key]; const p = id && input.plans.get(id); return p && !archived(p) ? [id, p] : null; };
-  const flex = pick('flexible'), nonref = pick('nonref');
+  const flex = pick('flexible'), nonref = pick('nonref'), fixed = fixedRate(input.type);
   for (const d of input.dates) {
     const row = { date: d, available: Math.max(0, input.avail.get(d) || 0), member: null, public: null, refundable: null, minStay: 1, noArrival: false, noDeparture: false };
     for (const [key, hit] of [['flexible', flex], ['nonref', nonref]]) {
       if (!hit) continue;
       const [id, plan] = hit;
       const r = restrictionValue(plan, (input.days.get(id) || {})[d], { ctx: { plans: input.plans, dayOf: (pid) => ((input.days.get(pid) || {})[d]) } });
-      if (r.stop_sell || r.rate === undefined || !(Number(r.rate) > 0)) continue;
-      row.member = money(Number(r.rate) * lastMinuteFactor(input.lastMinute, d, input.today));
-      row.public = money(row.member * (1 + s.publicMarkupPct / 100));
+      if (r.stop_sell || (fixed === null && !(Number(r.rate) > 0))) continue;
+      row.member = fixed !== null ? fixed : money(Number(r.rate) * lastMinuteFactor(input.lastMinute, d, input.today));
+      row.public = fixed !== null ? fixed : money(row.member * (1 + s.publicMarkupPct / 100));
       row.refundable = key === 'flexible';
       row.minStay = r.min_stay_arrival;
       row.noArrival = r.closed_to_arrival;
@@ -189,7 +200,9 @@ export function notes(s) {
   return {
     tourismTax: 'Malaysia charges a tourism tax of RM10 per room per night to guests who are not Malaysian. It is paid at check-in and is not included in the price.',
     cancellation: s.freeCancelDays > 0 ? `Free cancellation until ${s.freeCancelDays} days before arrival.` : 'Cancellation terms are shown at booking.',
-    nonRefundable: 'Non-refundable: the lower price cannot be refunded if you cancel or change your dates.',
+    nonRefundable: Object.values(s.types || {}).some((t) => fixedRate(t) !== null)
+      ? 'Non-refundable: the price cannot be refunded if you cancel or change your dates.'
+      : 'Non-refundable: the lower price cannot be refunded if you cancel or change your dates.',
     extraBed: s.extraBedFee > 0 ? `A ${s.baseGuests + 1}th guest sleeps on an extra bed for RM${s.extraBedFee} a night.` : null,
     currency: 'Prices are in Malaysian ringgit (MYR).'
   };
