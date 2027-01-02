@@ -20,7 +20,7 @@
   function unitOf(b) { var p = D.propById[b.propertyId]; return p ? p.unitNo || p.short || p.name : ''; }
   function money(v) { return fmt.money(v, { dp: 2 }); }
   function amt(v) { var n = R.amountOf(v); return n == null ? null : Math.round(n * 100) / 100; }
-  function expected(b) { return ((+b.accommodation || 0) + (+b.cleaningFee || 0) - (+b.platformFee || 0)) * (O.metrics.live(b) ? 1 : O.metrics.kept(b) || 0); }
+  function expected(b) { return ((+b.accommodation || 0) + (+b.cleaningFee || 0) + O.stayprice.extras(b) - (+b.platformFee || 0)) * (O.metrics.live(b) ? 1 : O.metrics.kept(b) || 0); }
   function oops(e) { U.toast(FI.errorText(e), 'bad'); }
 
   /* one payout: its site, date and amount, and the stays it covers */

@@ -9,6 +9,7 @@
 import { must, selectAll, addDays, todayMY } from './channex-db.js';
 import FH from './shared/finhealth.cjs';
 import MT from './shared/moneytrack.cjs';
+import SP from './shared/stayprice.cjs';
 
 export const KIND = 'payouts_soon';
 export const FROM_HOUR = 9, TO_HOUR = 12; // Malaysia time; a missed 9 o'clock is made up for until noon
@@ -16,7 +17,7 @@ export const FROM_HOUR = 9, TO_HOUR = 12; // Malaysia time; a missed 9 o'clock i
 /** A saved booking as shared/finhealth.cjs wants it (the same sums as app/pages/healthreports.js). */
 export function stay(b) {
   const live = b.status !== 'cancelled', k = live ? 0 : Number(b.keptPct) || 0;
-  return { id: b.id, site: b.channel, unit: b.propertyId || null, in: String(b.checkIn || '').slice(0, 10), out: String(b.checkOut || '').slice(0, 10), gross: (+b.accommodation || 0) + (+b.cleaningFee || 0), fee: +b.platformFee || 0, live, kept: k > 0 ? Math.min(k, 1) : 0, guest: (b.guest && b.guest.name) || '' };
+  return { id: b.id, site: b.channel, unit: b.propertyId || null, in: String(b.checkIn || '').slice(0, 10), out: String(b.checkOut || '').slice(0, 10), gross: (+b.accommodation || 0) + (+b.cleaningFee || 0) + SP.extras(b), fee: +b.platformFee || 0, live, kept: k > 0 ? Math.min(k, 1) : 0, guest: (b.guest && b.guest.name) || '' };
 }
 
 /** What to tell one workspace's owners today, or null. items: finance_items' data, with the settings row as settings. */

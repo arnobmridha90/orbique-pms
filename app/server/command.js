@@ -339,7 +339,7 @@
           b.nightly = Math.round(s.total / b.nights); b.accommodation = s.total; b.cleaningFee = 0; b.tourismTax = 0;
           b.total = s.total; b.revenue = s.total; b.platformFee = res.fee; b.payout = Math.round((s.total - res.fee) * 100) / 100;
         } else if (s.total !== undefined) O.bookingTools.agree(b, s.total);
-        else { delete b.agreedTotal; b.nightly = s.price; O.bookingTools.reprice(b, D.propById[b.propertyId] || { id: b.propertyId }); }
+        else { delete b.agreedTotal; delete b.monthlyPrice; b.nightly = s.price; O.bookingTools.reprice(b, D.propById[b.propertyId] || { id: b.propertyId }); }
         touch(b); return;
       }
       case 'set_still_charged': if (s.charged_percent > 0) b.keptPct = s.charged_percent / 100; else delete b.keptPct; touch(b); return;
