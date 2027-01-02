@@ -89,6 +89,8 @@ O.I18N.ms = {
 "This month": "Bulan ini",
 "Last month": "Bulan lepas",
 "Next month": "Bulan depan",
+"Go to month": "Pergi ke bulan",
+"To the end of {month}": "Hingga akhir {month}",
 "Last month, same days": "Bulan lepas, hari yang sama",
 "Quarter to date": "Suku tahun setakat ini",
 "Last quarter": "Suku tahun lepas",

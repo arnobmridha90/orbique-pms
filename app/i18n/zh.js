@@ -89,6 +89,8 @@ O.I18N.zh = {
 "This month": "本月",
 "Last month": "上個月",
 "Next month": "下個月",
+"Go to month": "前往月份",
+"To the end of {month}": "至{month}底",
 "Last month, same days": "上個月同期",
 "Quarter to date": "本季至今",
 "Last quarter": "上一季",
