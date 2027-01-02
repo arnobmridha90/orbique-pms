@@ -124,6 +124,12 @@ Booking-site chat through Channex (its paid Messages app) is built but switched 
 `inquiry`, `reservation_request`, `message_thread_booking_assigned`) arrive on `/api/channex-webhook` like booking events and go to the booking's conversation the same way (`xid` `cx:<id>`, the
 thread in `cx`). Conversation and message fields are described at the top of `supabase/migrations/0010_inbox.sql`.
 
+## POST /api/assistant
+
+The in-app assistant (`api/assistant.js`, `api/_lib/command.js`), account owner only. `{orgId, text, context, clock, history,
+images, rounds}`; answers with one JSON object per line while it works (up to five minutes) and changes nothing itself. The page
+calls it with `O.auth.assistant(body, onEvent, signal)`. See `docs/notes/assistant.md`.
+
 ## POST /api/site
 
 The workspace's own website content (`api/site.js`, `api/_lib/site.js`), used by the Live website page

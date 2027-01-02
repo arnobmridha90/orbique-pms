@@ -242,6 +242,8 @@ O.I18N_IGNORE = [
   "/about",
   "/api/account",
   "/api/alerts",
+  "/api/assistant",
+  "(pointer: coarse)",
   "/api/channex",
   "/api/health",
   "/api/messages",

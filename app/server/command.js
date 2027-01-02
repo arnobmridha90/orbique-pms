@@ -1,10 +1,14 @@
 /* ===================================================================
    The assistant (app/server/command.js, production only; Arnob, 2026-11-27: "I can write inside the app what I want and it gets done").
    The account owner types a request ("swap Phyllis and dongdong", "Premier RM320 on 31 Dec", "block 47-7 5 to 8 Dec").
-   Claude (api/_lib/command.js, /api/messages action command) turns it into a plan of steps; this file checks every
+   Claude (api/_lib/command.js, POST /api/assistant) turns it into a plan of steps; this file checks every
    step against the workspace (api/_lib/shared/command.cjs, O.command), shows the plan, and carries it out with the same
    functions the pages use (O.pickUnit, O.channel.setDays, blocks, the booking form's repricing).
-   - A plan with one impossible step changes nothing.
+   - A long request goes in rounds (solve): Claude can look things up first (O.command_look answers from the page's own
+     data), and a plan with steps that cannot be done goes back once or twice with what is wrong.
+   - A plan with one impossible step changes nothing by itself; the owner can choose to do the steps that are fine.
+   - Plans of more than FEW steps, corrected ones, ones read from a picture and ones with an open question wait for Confirm,
+     where single steps can be unticked.
    - Risky plans (cancellations, date changes, prices over more than 7 nights or far from today's, stopping sales) wait
      for one tap on Confirm. A cut of the open nights ("20% off Deluxe until 8 Jan", app/pages/ratecut.js) also asks for the
      owner's fingerprint, as it does on the Calendar. The rest is done straight away.
@@ -18,8 +22,10 @@
   if (!O.auth || !O.auth.enabled || !O.auth.enabled() || !O.command) return;
   O.sync.blob('assistantLog', 'demo', 40);
 
-  var LOG_MAX = 40, MAX_CTX = 118000; /* a little under MAX_CONTEXT in api/_lib/command.js */
-  var st = { turns: [], busy: false, pending: null, modal: null };
+  var LOG_MAX = 40, MAX_CTX = 290000; /* a little under MAX_CONTEXT in api/_lib/command.js */
+  var LOG_CHARS = 600000;             /* what the saved runs may hold for Undo; older runs keep only their lines */
+  var MAX_TEXT = 20000, MAX_IMAGES = 4, FEW = 8, LOOKS = 5, FIXES = 2;
+  var st = { turns: [], busy: false, modal: null, draft: '', images: [], ctl: null };
 
   function canUse() { var r = O.auth.role && O.auth.role(); return r === 'owner' && !(O.auth.readOnly && O.auth.readOnly()) && !(O.auth.isPreviewing && O.auth.isPreviewing()); }
   function unitNo(id) { var p = id && D.propById[id]; return p ? p.unitNo || p.short || p.name : ''; }
@@ -43,13 +49,15 @@
       payMethods: D.payMethods, claimMethod: CLAIM, bookingPayMethods: PAY,
       items: stockItems(), onHand: onHand, pages: pageNames(), report: report,
       cutPlan: O.ratecut && O.ratecut.canUse() ? O.ratecut.plan : null,
+      reviews: D.reviews, siteName: function (b) { return U.bookingSite(b); },
+      dayOf: function (typeId, iso) { var m = mainPlan(typeId); return m ? O.channel.day(m.id, iso) : null; },
       hasPlan: function (id) { return !!mainPlan(id); },
       rateOf: function (typeId, iso) { var mp = mainPlan(typeId); var r = mp ? O.channel.planRate(mp.id, iso) : null; return r > 0 ? r : null; }
     };
   }
   function context() {
     var T = D.TODAY, from = d.add(T, -90), to = d.add(T, 365), L = [];
-    L.push('Today: ' + T + ' (' + d.dowName(T) + '), Malaysia time ' + String(D.NOW || '').slice(11, 16) + '. Prices in RM.');
+    L.push('Today: ' + T + ' (' + d.dowName(T) + '), Malaysia time. Prices in RM.');
     L.push('', 'Room types (id | name | max guests | units):');
     D.unitTypes.filter(function (t) { return !t.archived; }).forEach(function (t) {
       if (t.listingOf) { L.push(t.id + ' | ' + t.name + ' | the own listing of unit ' + unitNo(t.listingOf) + ', not a room type to pick for cut_open_nights'); return; }
@@ -85,7 +93,7 @@
         String(b.notes || '').replace(/\s+/g, ' ').slice(0, 80)].join(' | ');
       if (left || row.length + 1 > room) { left++; return; } room -= row.length + 1; L.push(row);
     });
-    if (left) L.push('(' + left + ' more bookings did not fit in this list: say so if the answer may depend on them)');
+    if (left) L.push('(' + left + ' more bookings did not fit in this list: look them up if the answer may depend on them)');
     return L.join('\n');
   }
 
@@ -291,7 +299,9 @@
     }
   }
 
-  function doStep(s, rates, blocksAdded, res, log) {
+  /* refs: the bookings this plan made, by the name its later steps use for them */
+  function doStep(s, rates, blocksAdded, res, log, refs) {
+    if (refs[s.booking] || refs[s.booking_b]) s = Object.assign({}, s, { booking: refs[s.booking] || s.booking, booking_b: refs[s.booking_b] || s.booking_b });
     var C = O.command, w = { units: D.properties, types: D.unitTypes, bookings: D.bookings };
     var b = s.booking ? C.findBooking(w, s.booking) : null;
     switch (s.action) {
@@ -325,7 +335,7 @@
           time: s.arrival_time || '15:00', price: s.price || 0, agreed: s.total || 0, total: s.total || 0, fee: res.fee || 0, name: res.name, country: res.country, phone: res.phone, email: res.email,
           notes: s.note !== undefined ? s.note : (s.part ? O.tpl('Long stay: booking {n} of {of}', { n: s.part.n, of: s.part.of }) : ''), part: s.part || null };
         if (!v.price && s.total) v.price = Math.round(s.total / d.diff(s.check_in, s.check_out));
-        var nb = O.bookingTools.build(v); nb.createdVia = 'assistant'; touch(nb);
+        var nb = O.bookingTools.build(v); nb.createdVia = 'assistant'; touch(nb); if (s.ref) refs[s.ref] = nb.id;
         return;
       }
       case 'cancel_booking': {
@@ -386,12 +396,12 @@
   /* how: the way the owner confirmed a price cut (O.ratecut.verify) */
   function apply(plan, text, how) {
     var before = snapBookings();
-    var rates = [], added = [], removed = [], log = tracker();
+    var rates = [], added = [], removed = [], refs = {}, log = tracker();
     plan.steps.forEach(function (r) {
       var s = r.step; if (isShow(r)) return;
       if (s.action === 'unblock_dates') {
         s.block_ids.forEach(function (id) { var i = D.blocks.findIndex(function (x) { return x.id === id; }); if (i >= 0) { removed.push(JSON.parse(JSON.stringify(D.blocks[i]))); D.blocks.splice(i, 1); } });
-      } else doStep(s, rates, added, r.resolved || {}, log);
+      } else doStep(s, rates, added, r.resolved || {}, log, refs);
     });
     var unitChange = plan.steps.some(function (r) { return /^(block_dates|unblock_dates|cancel_booking|edit_booking|create_booking)$/.test(r.step.action); });
     if (unitChange && D.unitTypes.length) O.reassignUnits(); /* a freed unit may take a booking that had none */
@@ -407,17 +417,27 @@
     var changed = [];
     D.bookings.forEach(function (b) { var now = JSON.stringify(b); if (before[b.id] !== now) changed.push({ id: b.id, was: before[b.id] ? JSON.parse(before[b.id]) : null, now: now }); });
     var run = {
-      id: O.uid('AS'), at: D.NOW, by: O.state.viewer, request: String(text).slice(0, 500),
+      id: O.uid('AS'), at: D.NOW, by: O.state.viewer, request: String(text).slice(0, 2000),
       lines: done, bookings: changed, blocksAdded: added, blocksRemoved: removed,
       rates: rates, cuts: cuts, rows: log.rows(), undone: false
     };
     if (told.length < done.length) run.told = told;
     if (!Array.isArray(D.assistantLog)) D.assistantLog = [];
     D.assistantLog.unshift(run); if (D.assistantLog.length > LOG_MAX) D.assistantLog.length = LOG_MAX;
+    trimLog();
     run.lines.forEach(function (l) { audit(O.tpl('Assistant: {what}', { what: l })); });
     O.emit('data', { type: 'assistant' });
     if (told.length && O.notify && O.notify.add) O.notify.add('asst:' + run.id, 'assistant', { text: told.join('; ').slice(0, 280) }, { assistant: run.id, page: 'bookings' });
     return run;
+  }
+
+  /* a big run keeps a copy of every record it changed: the newest runs keep theirs, older ones can no longer be undone */
+  function trimLog() {
+    var n = 0;
+    D.assistantLog.forEach(function (r, i) {
+      n += JSON.stringify(r).length; if (!i || n <= LOG_CHARS || r.old) return;
+      r.old = true; r.bookings = []; r.rates = []; r.rows = []; r.blocksAdded = []; r.blocksRemoved = []; r.cuts = [];
+    });
   }
 
   /* a run that only cut prices can also be undone on the Calendar (Earlier cuts) */
@@ -432,6 +452,7 @@
   function undo(id) {
     var run = (D.assistantLog || []).filter(function (r) { return r.id === id; })[0];
     if (!run || isUndone(run)) return { ok: false, message: O.tr('This change was already undone.') };
+    if (run.old) return { ok: false, message: O.tr('This change is too old to undo here.') };
     var skipped = [];
     var gone = [];
     (run.bookings || []).forEach(function (c) {
@@ -479,11 +500,12 @@
 
   /* ---------------- the window ---------------- */
   function planHTML(t) {
-    var h = '';
+    var h = '', many = t.check && t.check.steps.length > 1;
     if (t.reply) h += '<div class="as-reply">' + esc(t.reply) + '</div>';
     if (t.check && t.check.steps.length) {
-      h += '<ol class="as-steps">' + t.check.steps.map(function (r) {
-        return '<li class="' + (r.ok ? 'ok' : 'bad') + '"><span>' + esc(r.text || r.step.action) + '</span>' +
+      h += '<ol class="as-steps">' + t.check.steps.map(function (r, i) {
+        var tick = t.state === 'confirm' && many && !isShow(r);
+        return '<li class="' + (r.ok ? 'ok' : 'bad') + '">' + (tick ? '<label class="as-tick"><input type="checkbox" data-as-step="' + i + '"' + (t.off && t.off[i] ? '' : ' checked') + '><span>' + esc(r.text) + '</span></label>' : '<span>' + esc(r.text || r.step.action.replace(/_/g, ' ')) + '</span>') +
           r.problems.map(function (p) { return '<div class="as-prob">' + esc(p) + '</div>'; }).join('') +
           r.warn.map(function (p) { return '<div class="as-warn">' + esc(p) + '</div>'; }).join('') +
           (r.lines && r.ok ? '<div class="as-lines">' + r.lines.map(function (x) { return '<div>' + esc(x) + '</div>'; }).join('') + '</div>' : '') + (r.table && r.ok ? tableHTML(r.table) : '') +
@@ -491,13 +513,19 @@
       }).join('') + '</ol>';
     }
     if (t.cannot && t.cannot.length) h += '<div class="as-cannot"><b>' + esc(O.tr('Not done (Orbique cannot do this yet):')) + '</b><ul>' + t.cannot.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>';
-    if (t.state === 'blocked') h += '<div class="as-state bad">' + esc(O.tr('Nothing was changed: fix the request and try again.')) + '</div>';
+    if (t.questions && t.questions.length) h += '<div class="as-cannot as-ask"><b>' + esc(O.tr('Your answer is needed for:')) + '</b><ul>' + t.questions.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></div>';
+    if (t.state === 'blocked') {
+      var fine = t.check.steps.filter(function (r) { return r.ok && !isShow(r); }).length;
+      h += '<div class="as-state bad">' + esc(O.tr('Nothing was changed: fix the request and try again.')) + '</div>' + (t.check.over ? '<div class="as-prob">' + esc(t.check.problems[t.check.problems.length - 1]) + '</div>' : '') +
+        (fine && t === st.turns[st.turns.length - 1] ? '<button type="button" class="btn btn-ghost btn-sm" data-as="good">' + esc(O.tpl('Go on with the steps that can be done ({n})', { n: fine })) + '</button>' : '');
+    }
+    if (t.state === 'failed') h += '<button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" data-as="again">' + O.icon('refresh') + esc(O.tr('Try again')) + '</button>';
     if (t.state === 'verify') h += '<div class="as-state warn">' + esc(O.tr('Waiting for the fingerprint…')) + '</div>';
-    if (t.state === 'confirm') h += (t.note ? '<div class="as-state bad">' + esc(t.note) + '</div>' : '') + '<div class="as-state warn">' + esc(O.tr('Check the plan, then confirm.')) + '</div><div class="row-flex wrap" style="gap:6px;margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-as="confirm">' + esc(O.tr('Confirm and do it')) + '</button><button type="button" class="btn btn-ghost btn-sm" data-as="drop">' + esc(O.tr('Don\'t do it')) + '</button></div>';
+    if (t.state === 'confirm') h += (t.note ? '<div class="as-state bad">' + esc(t.note) + '</div>' : '') + '<div class="as-state warn">' + esc(many ? O.tr('Check the plan, untick what you do not want, then confirm.') : O.tr('Check the plan, then confirm.')) + '</div><div class="row-flex wrap" style="gap:6px;margin-top:6px"><button type="button" class="btn btn-primary btn-sm" data-as="confirm">' + esc(O.tr('Confirm and do it')) + '</button><button type="button" class="btn btn-ghost btn-sm" data-as="drop">' + esc(O.tr('Don\'t do it')) + '</button></div>';
     if (t.state === 'dropped') h += '<div class="as-state">' + esc(O.tr('Not done.')) + '</div>';
     if (t.state === 'done') {
       var run = (D.assistantLog || []).filter(function (r) { return r.id === t.runId; })[0];
-      h += '<div class="as-state ok">' + esc(run && isUndone(run) ? O.tr('Done, then undone.') : O.tr('Done.')) + '</div>' + (run && !isUndone(run) ? '<button type="button" class="btn btn-ghost btn-sm" data-as-undo="' + esc(run.id) + '">' + O.icon('refresh') + esc(O.tr('Undo')) + '</button>' : '');
+      h += '<div class="as-state ok">' + esc(run && isUndone(run) ? O.tr('Done, then undone.') : O.tr('Done.')) + '</div>' + (run && !isUndone(run) && !run.old ? '<button type="button" class="btn btn-ghost btn-sm" data-as-undo="' + esc(run.id) + '">' + O.icon('refresh') + esc(O.tr('Undo')) + '</button>' : '');
     }
     return h;
   }
@@ -506,21 +534,30 @@
     if (!runs.length) return '';
     return '<details class="as-hist"><summary>' + esc(O.tr('Earlier changes')) + '</summary>' + runs.map(function (r) {
       var who = D.staffById(r.by);
-      return '<div class="as-run"><div class="xs muted">' + esc(O.fmt.dateTime(r.at) + (who ? ' · ' + who.name : '')) + (isUndone(r) ? ' · ' + esc(O.tr('undone')) : '') + '</div><div class="small">' + esc(r.lines.join('; ')) + '</div>' +
-        (isUndone(r) ? '' : '<button type="button" class="btn btn-quiet btn-sm" data-as-undo="' + esc(r.id) + '">' + esc(O.tr('Undo')) + '</button>') + '</div>';
+      return '<div class="as-run"><div class="xs muted">' + esc(O.fmt.dateTime(r.at) + (who ? ' · ' + who.name : '')) + (isUndone(r) ? ' · ' + esc(O.tr('undone')) : '') + '</div><div class="small">' + esc(r.lines.slice(0, 6).join('; ') + (r.lines.length > 6 ? ' ' + O.tpl('and {n} more', { n: r.lines.length - 6 }) : '')) + '</div>' +
+        (isUndone(r) || r.old ? '' : '<button type="button" class="btn btn-quiet btn-sm" data-as-undo="' + esc(r.id) + '">' + esc(O.tr('Undo')) + '</button>') + '</div>';
     }).join('') + '</details>';
   }
+  /* what the assistant is doing right now */
+  function busyHTML(t) {
+    var p = t.now || {}, x = p.phase === 'looking' ? O.tr('Looking things up…') : p.phase === 'writing' ? (p.steps ? O.tpl('Writing the plan: {n} steps so far…', { n: p.steps }) : O.tr('Writing the plan…')) : p.phase === 'fixing' ? O.tr('Checking the plan and correcting it…') : p.phase === 'again' ? O.tr('Busy, trying again…') : O.tr('Working on it…');
+    return '<span class="muted as-now">' + esc(x) + '</span>' + (t.long ? '<div class="xs muted">' + esc(O.tr('A long request can take a few minutes. You can close this window and keep working in Orbique.')) + '</div>' : '') +
+      '<button type="button" class="btn btn-quiet btn-sm" data-as="stop">' + esc(O.tr('Stop')) + '</button>';
+  }
+  function thumbs(list, del) { return list.map(function (x, i) { return '<span class="as-pic"><img alt="" src="data:' + esc(x.type) + ';base64,' + esc(x.data) + '">' + (del ? '<button type="button" data-as-del="' + i + '" aria-label="' + esc(O.tr('Remove')) + '">×</button>' : '') + '</span>'; }).join(''); }
   function paint() {
     var el = st.modal && st.modal.el; if (!el || !document.body.contains(el)) return;
     var log = O.$('.as-log', el);
     log.innerHTML = st.turns.length ? st.turns.map(function (t) {
-      return t.role === 'user' ? '<div class="as-me">' + esc(t.text) + '</div>' : '<div class="as-bot">' + (t.busy ? '<span class="muted">' + esc(O.tr('Working on it…')) + '</span>' : planHTML(t)) + '</div>';
+      return t.role === 'user' ? '<div class="as-me">' + esc(t.text) + (t.images && t.images.length ? '<div class="as-pics">' + thumbs(t.images) + '</div>' : '') + '</div>' : '<div class="as-bot">' + (t.busy ? busyHTML(t) : planHTML(t)) + '</div>';
     }).join('') : '<div class="as-hint small muted">' + esc(O.tr('Type what you want done, as you would ask a colleague. For example:')) + '<ul>' +
-      ['Swap the guests in 48-1 and 26-3A tomorrow', 'Move the Trip.com guest arriving Saturday to 47-7', 'Premier RM350 on 24 and 31 Dec', '20% off all open nights until Sunday', 'Block 43-6 from 5 to 8 Dec for painting', 'Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night', 'Aircon in 47-7 is leaking, ask for a repair', 'Add an expense: RM240 electricity for 43-6', 'How much did each unit earn last month?']
+      ['Swap the guests in 48-1 and 26-3A tomorrow', 'Move the Trip.com guest arriving Saturday to 47-7', 'Premier RM350 on 24 and 31 Dec', '20% off all open nights until Sunday', 'Block 43-6 from 5 to 8 Dec for painting', 'Book 43-6 for Ali, 2 guests, 10 to 13 Jan, RM260 a night', 'Aircon in 47-7 is leaking, ask for a repair', 'Add an expense: RM240 electricity for 43-6', 'How much did each unit earn last month?', 'List the bookings that are not paid yet']
         .map(function (x) { return '<li><button type="button" class="as-ex" data-as-ex>' + esc(O.tr(x)) + '</button></li>'; }).join('') + '</ul>' +
-      esc(O.tr('It never messages guests. Changes can be undone.')) + '</div>';
+      esc(O.tr('Long lists are fine too: paste everything in one message, or add a photo. It never messages guests. Changes can be undone.')) + '</div>';
     O.$('.as-histwrap', el).innerHTML = historyHTML();
-    log.scrollTop = log.scrollHeight;
+    O.$('.as-new', el).innerHTML = thumbs(st.images, true);
+    /* a new answer: its start stays in view when it is longer than the window */
+    var lastEl = log.lastElementChild; log.scrollTop = lastEl && lastEl.classList.contains('as-bot') && lastEl.offsetHeight > log.clientHeight ? lastEl.offsetTop - log.offsetTop - 8 : log.scrollHeight;
     var go = O.$('[data-as=send]', el); if (go) go.disabled = st.busy;
   }
   /* "open the calendar": the page behind, or the booking on top; the assistant closes first */
@@ -529,58 +566,139 @@
     if (st.modal && st.modal.close) st.modal.close();
     setTimeout(function () { if (s.resolved.bookingId) O.bookingTools.open(s.resolved.bookingId); else O.go(s.resolved.page); }, 0);
   }
-  function send(text) {
-    text = String(text || '').trim(); if (!text || st.busy) return;
+  /* one request, in as many rounds as it takes: look things up, plan, and correct a plan that cannot be done as it is */
+  function solve(req, bot, signal) {
+    var rounds = [], looks = 0, fixes = 0, last = null;
+    var now = function (phase, steps) { bot.now = { phase: phase, steps: steps || 0 }; paintBusy(bot); };
+    var round = function () {
+      return O.auth.assistant(Object.assign({ rounds: rounds }, req), function (e) { now(fixes && e.phase !== 'again' ? 'fixing' : e.phase, e.steps); }, signal).then(function (res) {
+        if (res.look && res.look.length) {
+          if (looks++ >= LOOKS) throw new Error(O.tr('The assistant could not finish this request. Try it in smaller parts.'));
+          now('looking'); var w = world();
+          rounds.push({ look: res.look, found: res.look.map(function (q) { return O.command_look.text(O.command_look.run(q, w)); }).join('\n\n') });
+          return round();
+        }
+        var steps = (res.steps || []).map(O.command.normalize).filter(Boolean), check = O.command.checkPlan(steps, world());
+        last = { res: res, check: check, fixed: fixes };
+        if (!steps.length || check.ok || fixes >= FIXES) return last;
+        fixes++; now('fixing');
+        rounds.push({ plan: { reply: res.reply, steps: steps, cannot: res.cannot || [], questions: res.questions || [] }, problems: O.command.problemsText(check) });
+        return round();
+      }, function (e) { if (last && !(signal && signal.aborted)) return last; throw e; }); /* the correction did not arrive: show the plan as it was */
+    };
+    return round();
+  }
+  function paintBusy(bot) { var el = st.modal && st.modal.el, x = el && bot.busy && O.$('.as-bot:last-child .as-now', el); if (x) { var d2 = document.createElement('div'); d2.innerHTML = busyHTML(bot); x.textContent = d2.firstChild.textContent; } }
+  function isOpen() { var el = st.modal && st.modal.el; return !!(el && document.body.contains(el)); }
+
+  function send(text, images) {
+    text = String(text || '').trim(); images = images || []; if (st.busy || (!text && !images.length)) return false;
+    if (!text) text = O.tr('Look at the picture and do what it needs.');
+    if (text.length > MAX_TEXT) { U.toast(O.tpl('That is {n} characters; one request can have {max}. Send it in two parts.', { n: text.length, max: MAX_TEXT }), 'bad'); return false; }
     /* i18n:off (what the model reads) */
-    var hist = st.turns.filter(function (t) { return !t.busy; }).slice(-6).map(function (t) { return { role: t.role, text: t.role === 'user' ? t.text : (t.reply || '') + (t.check && t.check.steps.length ? ' [' + t.check.steps.map(function (r) { return r.text + (r.table ? ': ' + [r.table.cols].concat(r.table.rows, [r.table.total]).map(function (x) { return x.join(' | '); }).join(' / ') : ''); }).join('; ') + ']' + (t.state === 'done' ? ' (done)' : t.state === 'blocked' ? ' (not done)' : '') : '') }; });
+    var hist = st.turns.filter(function (t) { return !t.busy && !t.failed; }).slice(-12).map(function (t) {
+      if (t.role === 'user') return { role: 'user', text: t.text + (t.images && t.images.length ? ' [with ' + t.images.length + ' picture(s), no longer attached]' : '') };
+      var off = t.off || {}, state = { done: ' (done)', blocked: ' (not done)', dropped: ' (not done)', confirm: ' (not done)' }[t.state] || '';
+      return { role: 'assistant', text: (t.reply || '') + (t.check && t.check.steps.length ? ' [' + t.check.steps.map(function (r, i) { return r.text + (off[i] ? ' (left out by the owner)' : '') + (r.table ? ': ' + [r.table.cols].concat(r.table.rows.slice(0, 40), [r.table.total || []]).map(function (x) { return x.join(' | '); }).join(' / ') : ''); }).join('; ') + ']' + state : '') +
+        (t.cannot && t.cannot.length ? ' Not possible: ' + t.cannot.join('; ') : '') + (t.questions && t.questions.length ? ' Asked: ' + t.questions.join('; ') : '') };
+    });
     /* i18n:on */
-    st.turns.forEach(function (t) { if (t.state === 'confirm') t.state = 'dropped'; });
-    st.turns.push({ role: 'user', text: text });
-    var bot = { role: 'assistant', busy: true }; st.turns.push(bot); st.busy = true; paint();
-    O.auth.inbox('command', { text: text, context: context(), history: hist }).then(function (res) {
-      st.busy = false; bot.busy = false;
-      bot.reply = res.reply || ''; bot.cannot = res.cannot || [];
-      var steps = (res.steps || []).map(O.command.normalize).filter(Boolean);
-      bot.check = O.command.checkPlan(steps, world());
-      if (!steps.length) bot.state = '';
+    st.turns.forEach(function (t) { if (t.state === 'confirm') t.state = 'dropped'; else if (t.state === 'failed') t.state = ''; });
+    var me = { role: 'user', text: text, images: images }, bot = { role: 'assistant', busy: true, long: text.length > 400 || images.length > 0 };
+    st.turns.push(me, bot); st.busy = true; st.ctl = typeof AbortController === 'function' ? new AbortController() : null; paint();
+    var signal = st.ctl ? st.ctl.signal : null, slow = setTimeout(function () { bot.long = true; if (bot.busy) paint(); }, 15000);
+    var finish = function () { clearTimeout(slow); st.busy = false; st.ctl = null; bot.busy = false; };
+    solve({ text: text, context: context(), clock: String(D.NOW || '').slice(11, 16), history: hist, images: images }, bot, signal).then(function (out) {
+      finish();
+      var res = out.res; bot.request = text;
+      bot.reply = res.reply || ''; bot.cannot = res.cannot || []; bot.questions = res.questions || [];
+      bot.check = O.command.checkPlan(out.check.steps.map(function (r) { return r.step; }), world()); if (out.check.over) bot.check = out.check;
+      var n = bot.check.steps.length;
+      if (!n) bot.state = '';
       else if (!bot.check.ok) bot.state = 'blocked';
-      else if (bot.check.readOnly) { bot.state = ''; openPage(bot.check); }
-      else if (bot.check.risky) bot.state = 'confirm';
-      else { var run = apply(bot.check, text); bot.state = 'done'; bot.runId = run.id; openPage(bot.check); }
-      bot.request = text; paint();
-    }, function (e) {
-      st.busy = false; bot.busy = false; bot.reply = errText(e); bot.state = ''; paint();
+      else if (bot.check.readOnly) { bot.state = ''; if (isOpen()) openPage(bot.check); }
+      else if (bot.check.risky || n > FEW || out.fixed || images.length || bot.questions.length) bot.state = 'confirm';
+      else { var run = apply(bot.check, text); bot.state = 'done'; bot.runId = run.id; if (isOpen()) openPage(bot.check); }
+      if (!isOpen()) U.toast(bot.state === 'confirm' ? O.tr('The assistant has a plan ready. Open it to confirm.') : O.tr('The assistant has answered.'), 'ok');
+      paint();
+    }).catch(function (e) {
+      finish(); me.failed = bot.failed = true; /* not part of the conversation */
+      var stopped = e && (e.stopped || (signal && signal.aborted));
+      bot.reply = stopped ? O.tr('Stopped. Nothing was changed.') : errText(e); bot.state = 'failed'; bot.request = text; bot.images = images;
+      if (!isOpen() && !stopped) U.toast(bot.reply, 'bad');
+      paint();
+    });
+    return true;
+  }
+
+  /* a picture made small enough to send: at most 1568 px, as JPEG */
+  function addImages(files) {
+    Array.prototype.slice.call(files || []).filter(function (f) { return f && /^image\//.test(f.type); }).forEach(function (f) {
+      var rd = new FileReader();
+      rd.onload = function () {
+        var im = new Image();
+        im.onload = function () {
+          if (st.images.length >= MAX_IMAGES) { U.toast(O.tpl('At most {n} pictures.', { n: MAX_IMAGES }), 'bad'); return; }
+          var k = Math.min(1, 1568 / Math.max(im.width, im.height)), cv = document.createElement('canvas'), q = 0.85, data;
+          cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+          var c2 = cv.getContext('2d'); c2.fillStyle = '#fff'; c2.fillRect(0, 0, cv.width, cv.height); c2.drawImage(im, 0, 0, cv.width, cv.height);
+          do { data = cv.toDataURL('image/jpeg', q).split(',')[1]; q -= 0.15; } while (data.length > 900000 && q > 0.2);
+          st.images.push({ type: 'image/jpeg', data: data }); paint();
+        };
+        im.onerror = function () { U.toast(O.tr('This picture could not be read.'), 'bad'); };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(f);
     });
   }
   function open() {
     if (!canUse()) { U.toast(O.tr('Only the account owner can use the assistant.'), 'bad'); return; }
     if (st.modal && st.modal.el && document.body.contains(st.modal.el)) return;
     var body = O.html('<div class="as-wrap"><div class="as-log" aria-live="polite"></div><div class="as-histwrap"></div>' +
-      '<form class="as-form"><textarea class="input" rows="2" maxlength="1500" placeholder="' + esc(O.tr('What should Orbique do?')) + '" aria-label="' + esc(O.tr('What should Orbique do?')) + '"></textarea>' +
+      '<div class="as-pics as-new"></div><form class="as-form"><button type="button" class="icon-btn" data-as="photo" title="' + esc(O.tr('Add a photo')) + '" aria-label="' + esc(O.tr('Add a photo')) + '">' + O.icon('camera') + '</button><input type="file" accept="image/*" multiple hidden><textarea class="input" rows="2" placeholder="' + esc(O.tr('What should Orbique do?')) + '" aria-label="' + esc(O.tr('What should Orbique do?')) + '"></textarea>' +
       '<button type="submit" class="btn btn-primary" data-as="send">' + esc(O.tr('Go')) + '</button></form></div>');
     st.modal = U.modal({ title: O.tr('Assistant'), sub: O.tr('Type a change and Orbique does it'), body: body, cls: 'as-modal', autofocus: false,
       onOpen: function (el) { var ta = O.$('textarea', el); setTimeout(function () { try { ta.focus(); } catch (e) { /* ignore */ } }, 50); } });
     var el = st.modal.el, ta = O.$('textarea', el);
-    O.$('.as-form', el).addEventListener('submit', function (e) { e.preventDefault(); var v = ta.value; ta.value = ''; send(v); });
-    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); O.$('.as-form', el).requestSubmit ? O.$('.as-form', el).requestSubmit() : O.$('[data-as=send]', el).click(); } });
+    /* what was typed stays when the window is closed; the box grows with a long request */
+    var grow = function () { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(window.innerHeight * 0.35)) + 'px'; };
+    var file = O.$('input[type=file]', el), touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    ta.value = st.draft; setTimeout(grow, 0);
+    ta.addEventListener('input', function () { st.draft = ta.value; grow(); });
+    file.addEventListener('change', function () { addImages(file.files); file.value = ''; });
+    ta.addEventListener('paste', function (e) { var f = e.clipboardData && e.clipboardData.files; if (f && f.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); addImages(f); } /* cells copied from a spreadsheet come as text and a picture: the text is what counts */ });
+    O.$('.as-form', el).addEventListener('submit', function (e) { e.preventDefault(); var pics = st.images; if (!send(ta.value, pics)) return; st.images = []; ta.value = st.draft = ''; grow(); paint(); });
+    /* on a phone Enter starts a new line, so a list can be typed; Go sends */
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); O.$('.as-form', el).requestSubmit ? O.$('.as-form', el).requestSubmit() : O.$('[data-as=send]', el).click(); } });
     el.addEventListener('click', function (e) {
-      var ex = e.target.closest('[data-as-ex]'); if (ex) { ta.value = ex.textContent; ta.focus(); return; }
+      var ex = e.target.closest('[data-as-ex]'); if (ex) { ta.value = st.draft = ex.textContent; grow(); ta.focus(); return; }
+      var del = e.target.closest('[data-as-del]'); if (del) { st.images.splice(+del.dataset.asDel, 1); paint(); return; }
       var u = e.target.closest('[data-as-undo]');
       if (u) {
         var r = undo(u.dataset.asUndo);
         if (r.ok && r.cuts) r.cuts.then(function (kept) { if (kept) U.toast(O.tpl('Cut undone. {n} nights were changed since and were kept.', { n: kept })); paint(); }, function (e2) { U.toast(errText(e2), 'bad'); });
         U.toast(r.ok ? (r.skipped.length ? O.tpl('Undone, except {names}: changed again since.', { names: r.skipped.join(', ') }) : O.tr('Undone.')) : r.message, r.ok && !r.skipped.length ? 'ok' : 'bad'); paint(); return; }
       var a = e.target.closest('[data-as]'); if (!a) return;
+      if (a.dataset.as === 'photo') { file.click(); return; }
+      if (a.dataset.as === 'stop') { if (st.ctl) st.ctl.abort(); return; }
+      var end = st.turns[st.turns.length - 1];
+      if (a.dataset.as === 'again' || a.dataset.as === 'good') {
+        if (st.busy || !end) return;
+        if (a.dataset.as === 'again' && end.state === 'failed') send(end.request, end.images);
+        if (a.dataset.as === 'good' && end.state === 'blocked') { end.check = O.command.checkGood(end.check.steps.map(function (r) { return r.step; }), world()); end.state = end.check.steps.length ? 'confirm' : ''; paint(); }
+        return;
+      }
       var t = st.turns.filter(function (x) { return x.state === 'confirm'; }).pop(); if (!t) return;
       if (a.dataset.as === 'drop') { t.state = 'dropped'; paint(); return; }
       if (a.dataset.as === 'confirm') {
         if (st.busy) return;
         var doIt = function (how) {
-          t.check = O.command.checkPlan(t.check.steps.map(function (r) { return r.step; }), world()); /* the data may have moved on */
+          var off = t.off || {}; t.check = O.command.checkPlan(t.check.steps.filter(function (r, i) { return !off[i]; }).map(function (r) { return r.step; }), world()); t.off = null; /* the data may have moved on */
+          if (!t.check.steps.length) { t.state = 'dropped'; paint(); return; }
           if (!t.check.ok) { t.state = 'blocked'; paint(); return; }
           var run = apply(t.check, t.request, how); t.state = 'done'; t.runId = run.id; paint(); openPage(t.check);
         };
-        if (!t.check.steps.some(isCut)) { doIt(); return; }
+        if (!t.check.steps.some(function (r, i) { return isCut(r) && !(t.off && t.off[i]); })) { doIt(); return; }
         st.busy = true; t.state = 'verify'; t.note = ''; paint();
         O.ratecut.verify().then(function (v) {
           st.busy = false;
@@ -588,6 +706,10 @@
           t.state = 'confirm'; t.note = v.message || O.tr('Not confirmed. Nothing was changed.'); paint();
         }, function (e2) { st.busy = false; t.state = 'confirm'; t.note = errText(e2); paint(); });
       }
+    });
+    el.addEventListener('change', function (e) {
+      var i = e.target.dataset && e.target.dataset.asStep; if (i === undefined) return;
+      var t = st.turns.filter(function (x) { return x.state === 'confirm'; }).pop(); if (t) { t.off = t.off || {}; if (e.target.checked) delete t.off[i]; else t.off[i] = true; }
     });
     paint();
   }

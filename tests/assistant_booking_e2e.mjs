@@ -36,7 +36,7 @@ const ids = await pg.evaluate((code) => {
   window.__calls = [];
   let on = true;
   O.auth = { enabled: () => on, role: () => 'owner', orgId: () => 'org', readOnly: () => false, isPreviewing: () => false,
-    inbox: (action, body) => { window.__calls.push({ action, body }); return Promise.resolve({ reply: 'Booking 43-1 for Camille as three monthly stays.', steps: [{ action: 'create_booking', unit: unit.id, check_in: '2027-01-09', check_out: '2027-04-08', copy_guest_from: 'BK-CAMILLE', total: 4800, split: 'monthly' }], cannot: [] }); } };
+    assistant: (body) => { window.__calls.push({ action: "command", body }); return Promise.resolve({ reply: 'Booking 43-1 for Camille as three monthly stays.', steps: [{ action: 'create_booking', unit: unit.id, check_in: '2027-01-09', check_out: '2027-04-08', copy_guest_from: 'BK-CAMILLE', total: 4800, split: 'monthly' }], cannot: [] }); } };
   O.notify = { add: () => {} };
   (0, eval)(code); on = false;
   O.emit('workspace');

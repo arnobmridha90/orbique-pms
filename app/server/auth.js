@@ -86,6 +86,30 @@
     if (!S.org) return Promise.reject(new Error('Open a workspace first.'));
     return A.call('/api/messages', Object.assign({ action: action, orgId: S.org.id }, body || {}));
   };
+  /* POST /api/assistant {text, context, ...}: the assistant, which can work for minutes and answers in lines as it goes
+     (api/assistant.js). onEvent gets each progress line; resolves with the result. signal: an AbortSignal to stop it. */
+  A.assistant = function (body, onEvent, signal) {
+    if (!S.org) return Promise.reject(new Error('Open a workspace first.'));
+    var lost = function () { var e = new Error('Orbique could not be reached. Check your connection and try again.'); e.stopped = !!(signal && signal.aborted); return e; };
+    return sb().auth.getSession().then(function (r) {
+      var tok = r && r.data && r.data.session ? r.data.session.access_token : null, h = { 'Content-Type': 'application/json' }; if (tok) h.Authorization = 'Bearer ' + tok;
+      return fetch(apiBase() + '/api/assistant', { method: 'POST', headers: h, body: JSON.stringify(Object.assign({ orgId: S.org.id }, body)), signal: signal });
+    }).then(null, function () { throw lost(); }).then(function (res) {
+      if (!res.ok) return res.json().catch(function () { return null; }).then(function (j) { var e = new Error((j && j.message) || 'Something went wrong. Please try again.'); e.status = res.status; throw e; });
+      var out = null, buf = '', dec = new TextDecoder();
+      var take = function (line) {
+        var j = null; if (!line.trim()) return; try { j = JSON.parse(line); } catch (e) { return; }
+        if (j.type === 'result') out = j; else if (j.type === 'error') { var e2 = new Error(j.message); e2.told = true; throw e2; } else if (j.type === 'progress' && onEvent) onEvent(j);
+      };
+      var feed = function (text) { var l = (buf + text).split('\n'); buf = l.pop(); l.forEach(take); };
+      var end = function () { take(buf); if (!out) throw lost(); return out; };
+      if (!res.body || !res.body.getReader) return res.text().then(function (x) { feed(x); return end(); }, function () { throw lost(); });
+      var rd = res.body.getReader();
+      return (function next() {
+        return rd.read().then(null, function () { throw lost(); }).then(function (c) { if (c.done) return end(); feed(dec.decode(c.value, { stream: true })); return next(); });
+      })();
+    });
+  };
   /* live changes to the open workspace's channel manager rows (connections, alerts, waiting changes): cb(table, payload).
      Returns a function that stops listening. */
   A.channexRealtime = function (cb) {
