@@ -37,8 +37,51 @@ function isDate(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s
 
 /* Orbique's rules of thumb, changed by the owner in the reports. They are starting points, not industry facts. */
 var TARGETS = { margin: 0.25, cushion: 0.25, cashMonths: 3, topSite: 0.4, rentShare: 0.5, rating: 4.8 };
-/* when a booking site's money usually arrives: days after check-in ('in') or check-out ('out'); changed per site */
-var PAYOUT = { airbnb: ['in', 1], other: ['out', 14] };
+/* when a booking site's money reaches the bank, changed per site by the owner. [how, n, bank]:
+   'in' / 'out'   the site pays n days after check-in / check-out
+   'week'         it pays every week on weekday n (0 is Sunday) for the stays that checked out before that day
+   'month'        it pays on day n of a month for the stays that checked out in the month before
+   bank           working days the bank needs after that (0 when left out).
+   These starting values are estimates from the sites' own help pages; anything else counts as 14 days after check-out. */
+var PAYOUT = { airbnb: ['in', 1, 5], agoda: ['out', 1, 5], vrbo: ['in', 1, 5], other: ['out', 14] };
+function weekday(s) { return new Date(utc(s)).getUTCDay(); }
+function workdays(s, n) { while (n > 0) { s = add(s, 1); if (weekday(s) % 6) n--; } return s; }
+function payoutRule(S, site) { return ((S || {}).payoutDays || {})[site] || PAYOUT[site] || PAYOUT.other; }
+function payoutOn(r, inn, out) {
+  var n = num(r[1]), x;
+  if (r[0] === 'week') { x = add(out, 1); while (weekday(x) !== ((n % 7) + 7) % 7) x = add(x, 1); }
+  else if (r[0] === 'month') x = onDay(addMonths(monthStart(out), 1), n);
+  else x = add(r[0] === 'in' ? inn : out, n);
+  return workdays(x, Math.min(20, num(r[2])));
+}
+/* what a booking site should send for a stay, and what it has sent (finance records of kind 'payout', each with the stays
+   it covers). A stay's own amount is used when the statement gave one; the rest is shared by what was expected. */
+function expects(b) { return (num(b.gross) - num(b.fee)) * (b.live ? 1 : num(b.kept)); }
+function payments(bookings, items) {
+  var of = {}, by = {}; bookings.forEach(function (b) { of[b.id] = b; });
+  (items || []).forEach(function (it) {
+    if (it.kind !== 'payout' || !isDate(it.date)) return;
+    var st = (it.stays || []).filter(function (s) { return of[s.id]; }), own = sum(st, function (s) { return s.amount == null ? 0 : num(s.amount); }), blank = st.filter(function (s) { return s.amount == null; }), expBlank = sum(blank, function (s) { return Math.max(0, expects(of[s.id])); }), rest = num(it.amount) - own;
+    st.forEach(function (s) { var e = Math.max(0, expects(of[s.id])), v = s.amount != null ? num(s.amount) : expBlank ? rest * e / expBlank : rest / blank.length, p = by[s.id] || (by[s.id] = { paid: 0, last: null, ok: false }); p.paid += v; if (!p.last || it.date > p.last) p.last = it.date; if (it.ok) p.ok = true; });
+  });
+  /* a stay counts as paid once at least 90% has come (fees are often a little different), or when the owner accepts less */
+  return { of: of, by: by, settled: function (b) { var p = by[b.id], e = expects(b); return !!p && (p.ok || e - p.paid <= Math.max(2, e * 0.1)); } };
+}
+/* the payouts still to reach the bank, stay by stay, up to `days` ahead. state: 'coming', 'check' (the date has passed: has
+   it arrived?) or 'hold' (the owner marked the site as holding payouts back: no date is promised). Also used by the server
+   for the owner's alert (api/_lib/payout-alert.js), so it takes plain records and needs no units. */
+function arrivals(bookings, items, S, today, days) {
+  var P = payments(bookings, items), out = [], until = add(today, days == null ? 90 : days); S = S || {};
+  bookings.forEach(function (b) {
+    if (b.site === 'direct' || (!b.live && !b.kept) || !isDate(b.in) || !isDate(b.out)) return;
+    var e = expects(b), got = P.by[b.id], flagged = !!(S.unpaid || {})[b.id], upto = (S.paidUpto || {})[b.site]; if (!(e > 0) || P.settled(b)) return;
+    if (!flagged && !got && upto && b.out <= upto) return;
+    var hold = !!(S.payoutHold || {})[b.site], due = payoutOn(payoutRule(S, b.site), b.in, b.out);
+    if (hold ? b.out > today : due > until) return; if (due < today && !flagged && !got && b.out < add(today, -60)) return;
+    out.push({ id: b.id, site: b.site, guest: b.guest || '', unit: b.unit || null, in: b.in, out: b.out, due: due, amount: Math.round((e - (got ? got.paid : 0)) * 100) / 100, state: hold ? 'hold' : due < today ? 'check' : 'coming', est: !(S.payoutDays || {})[b.site] });
+  });
+  return out.sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : a.in < b.in ? -1 : 1; });
+}
 var BILL_TYPES = /utilit|internet|electric|water|sewer|maintenance fee/i;
 var FREQ = { monthly: 1, bimonthly: 2, quarterly: 3, halfyearly: 6, yearly: 12 };
 var CASES = ['cautious', 'expected', 'strong'];
@@ -220,23 +263,17 @@ function engine(X) {
 
   /* ---------------- owed to you / what you owe ---------------- */
   function bucket(due) { if (!due || due >= today) return 'notdue'; var n = diff(due, today); return n <= 30 ? 'd30' : n <= 60 ? 'd60' : 'd61'; }
-  function payoutDue(b) { var r = (S.payoutDays || {})[b.site] || PAYOUT[b.site] || PAYOUT.other; return add(r[0] === 'in' ? b.in : b.out, num(r[1])); }
+  function payoutDue(b) { return payoutOn(payoutRule(S, b.site), b.in, b.out); }
   function paidFor(k, ms, kind) { return recorded(ms, k, kind === 'rent' ? isRent : isBill) > 0 || (kind === 'rent' && missing(ms).matched.some(function (x) { return x.unit === k; })); }
-  /* what the booking sites really paid: payments written down or read from a statement (items of kind 'payout', each with
-     the stays it covers). A stay's own amount is used when the statement gave one; the rest is shared by what was expected. */
-  function expects(b) { return (b.gross - b.fee) * (b.live ? 1 : num(b.kept)); }
-  var bookingOf = {}, paidBy = {}, TOL = function (x) { return Math.max(2, x * 0.01); }; X.bookings.forEach(function (b) { bookingOf[b.id] = b; });
+  var PM = payments(X.bookings, items), bookingOf = PM.of, paidBy = PM.by, settled = PM.settled, TOL = function (x) { return Math.max(2, x * 0.01); };
   var payouts = { list: [], sites: [], open: [], received: 0, recent: 0, diff: 0, spare: 0 };
   items.forEach(function (it) {
     if (it.kind !== 'payout' || !isDate(it.date)) return;
-    var st = (it.stays || []).filter(function (s) { return bookingOf[s.id]; }), own = sum(st, function (s) { return s.amount == null ? 0 : num(s.amount); }), blank = st.filter(function (s) { return s.amount == null; }), exp = sum(st, function (s) { return expects(bookingOf[s.id]); }), expBlank = sum(blank, function (s) { return Math.max(0, expects(bookingOf[s.id])); }), rest = num(it.amount) - own;
-    st.forEach(function (s) { var e = Math.max(0, expects(bookingOf[s.id])), v = s.amount != null ? num(s.amount) : expBlank ? rest * e / expBlank : rest / blank.length, p = paidBy[s.id] || (paidBy[s.id] = { paid: 0, last: null, ok: false }); p.paid += v; if (!p.last || it.date > p.last) p.last = it.date; if (it.ok) p.ok = true; });
+    var st = (it.stays || []).filter(function (s) { return bookingOf[s.id]; }), exp = sum(st, function (s) { return expects(bookingOf[s.id]); });
     var df = num(it.amount) - exp; payouts.list.push({ id: it.id, item: it, site: it.site, date: it.date, amount: num(it.amount), expected: st.length ? exp : null, diff: st.length ? df : null, stays: st.length, state: !st.length ? 'none' : Math.abs(df) <= TOL(exp) ? 'match' : df < 0 ? 'less' : 'more' });
     payouts.received += num(it.amount); if (it.date >= add(today, -90)) payouts.recent += num(it.amount); if (!st.length) payouts.spare += num(it.amount);
   });
   payouts.list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.amount - a.amount; });
-  /* a stay counts as paid once at least 90% has come (fees are often a little different), or when the owner accepts less */
-  function settled(b) { var p = paidBy[b.id], e = expects(b); return !!p && (p.ok || e - p.paid <= Math.max(2, e * 0.1)); }
   var owed = (function () {
     var o = { stays: [], sites: {}, deposits: [], other: [], payables: [], loans: [], held: [], claims: [], bills: [], taxDue: 0 };
     X.bookings.forEach(function (b) {
@@ -289,10 +326,10 @@ function engine(X) {
       if (b.site === 'direct' || b.in > today || (!b.live && !b.kept)) return; var e = expects(b), p = paidBy[b.id]; if (!(e > 0)) return;
       if (!settled(b)) payouts.open.push({ id: b.id, site: b.site, guest: b.guest, unit: keyOf[b.unit] || null, in: b.in, out: b.out, due: payoutDue(b), amount: e - (p ? p.paid : 0) });
       if (!p) return;
-      var r = by[b.site] || (by[b.site] = { site: b.site, stays: 0, gross: 0, expected: 0, paid: 0, days: [], est: 0 }), rule = (S.payoutDays || {})[b.site] || PAYOUT[b.site] || PAYOUT.other;
-      r.rule = rule; if (!settled(b)) return; r.stays++; r.gross += b.gross * (b.live ? 1 : num(b.kept)); r.expected += e; r.paid += p.paid; r.days.push(diff(rule[0] === 'in' ? b.in : b.out, p.last)); if (b.feeEst) r.est++;
+      var r = by[b.site] || (by[b.site] = { site: b.site, stays: 0, gross: 0, expected: 0, paid: 0, days: [], plan: [], est: 0 }), rule = payoutRule(S, b.site);
+      r.rule = rule; if (!settled(b)) return; r.stays++; r.gross += b.gross * (b.live ? 1 : num(b.kept)); r.expected += e; r.paid += p.paid; r.days.push(diff(rule[0] === 'in' ? b.in : b.out, p.last)); r.plan.push(diff(rule[0] === 'in' ? b.in : b.out, payoutDue(b))); if (b.feeEst) r.est++;
     });
-    payouts.sites = Object.keys(by).map(function (k) { var r = by[k]; r.diff = r.paid - r.expected; r.fee = r.gross ? 1 - r.expected / r.gross : null; r.realFee = r.gross ? 1 - r.paid / r.gross : null; r.day = r.days.length ? Math.round(median(r.days)) : null; r.newDay = r.days.length >= 3 && r.day >= 0 && r.day <= 90 && Math.abs(r.day - num(r.rule[1])) >= 2 ? r.day : null; return r; }).filter(function (r) { return r.stays; }).sort(function (a, b) { return b.paid - a.paid; });
+    payouts.sites = Object.keys(by).map(function (k) { var r = by[k]; r.diff = r.paid - r.expected; r.fee = r.gross ? 1 - r.expected / r.gross : null; r.realFee = r.gross ? 1 - r.paid / r.gross : null; r.day = r.days.length ? Math.round(median(r.days)) : null; r.planDay = r.plan.length ? Math.round(median(r.plan)) : null; r.newDay = (r.rule[0] === 'in' || r.rule[0] === 'out') && r.days.length >= 3 && r.day >= 0 && r.day <= 90 && Math.abs(r.day - r.planDay) >= (num(r.rule[2]) ? 3 : 2) ? r.day : null; return r; }).filter(function (r) { return r.stays; }).sort(function (a, b) { return b.paid - a.paid; });
     payouts.open.sort(function (a, b) { return a.out < b.out ? 1 : a.out > b.out ? -1 : 0; }); payouts.diff = sum(payouts.sites, function (r) { return r.diff; }); payouts.matched = sum(payouts.sites, function (r) { return r.stays; });
   })();
 
@@ -320,6 +357,35 @@ function engine(X) {
   })();
   function month2(ms) { var p = pl(ms, monthEnd(ms)); p.avail = p.nights + sum(active, function (k) { var n = 0; for (var x = ms; x <= monthEnd(ms); x = add(x, 1)) if (nightOf(k, x) === 'open') n++; return n; }); p.occ = p.avail ? p.nights / p.avail : null; return p; }
 
+  /* ---------------- what has to be paid, one by one, up to `end` ----------------
+     [{date, f, kind, type, title, unit, amount, late, guess}]. late: its day has passed and nobody recorded it. guess: a
+     fixed cost of last month (a salary, say) whose day has passed this month without a record; the forecast leaves it out. */
+  function dues(end) {
+    var L = [], thisM = X.expenses.filter(function (e) { return e.cls !== 'capex' && e.date >= thisMonth && e.date <= monthEnd(today); });
+    /* a cost that repeats from the records is paid for this month once a like amount of that type is recorded */
+    function paidNow(r) { for (var i = 0; i < thisM.length; i++) { var e = thisM[i]; if (e.type === r.type && ((e.unit && keyOf[e.unit]) || null) === r.unit && Math.abs(e.amount - r.amount) <= r.amount * 0.25) { thisM.splice(i, 1); return true; } } return false; }
+    recur.forEach(function (r) {
+      var f = r.kind === 'rent' ? 'rent' : r.kind === 'bill' ? 'bills' : 'other', x;
+      function one(date, amount, guess) { L.push({ date: date, f: f, kind: r.kind, type: r.type, unit: r.unit, amount: amount, late: !!guess, guess: !!guess }); }
+      if (r.months > 1) { if (isDate(r.nextDue)) { x = r.nextDue; for (var g = 0; x <= end && g < 60; g++) { if (x >= today && !(r.paidUntil && r.paidUntil >= x)) one(x, r.real); x = onDay(addMonths(monthStart(x), r.months), r.day); } } return; }
+      var done = r.src === 'record' && baseMonth < thisMonth && paidNow(r);
+      for (var m = thisMonth; m <= end; m = addMonths(m, 1)) {
+        var due = onDay(m, r.day); if (due > end) continue;
+        if (due < today) { if (r.src === 'record' && m > baseMonth && !done) one(due, r.amount, true); continue; }
+        if (r.end && due > r.end) continue; if (r.start && due < r.start) continue;
+        if (r.src === 'file' ? (r.paidUntil && r.paidUntil >= due) || (m === thisMonth && paidFor(r.unit, m, r.kind)) : m <= baseMonth || (done && m === thisMonth)) continue;
+        one(due, r.real || r.amount);
+      }
+    });
+    function debt(x, kind, date, amount, late) { L.push({ id: x.id, date: date, f: 'payable', kind: kind, title: x.title, party: x.party, unit: x.unit || null, amount: amount, late: !!late }); }
+    owed.bills.forEach(function (x) { debt(x, /^rent:/.test(x.id) ? 'rent' : 'bill', x.due, x.left, true); });
+    owed.claims.forEach(function (x) { debt(x, 'claim', today, x.left); });
+    owed.payables.forEach(function (x) { debt(x, 'payable', x.due || today, x.left, x.due && x.due < today); });
+    owed.loans.forEach(function (x) { var pay = num(x.item.monthly), left = x.left; if (!pay) { if (x.due) debt(x, 'loan', x.due, left, x.due < today); return; } for (var m = thisMonth; m <= end && left > 0; m = addMonths(m, 1)) { var due = onDay(m, +x.item.day || 1); if (due < today || due > end) continue; var a = Math.min(pay, left); debt(x, 'loan', due, a); left -= a; } });
+    return L.filter(function (x) { return x.date <= end && x.amount > 0; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : b.amount - a.amount; });
+  }
+  function payoutsAhead(days) { return arrivals(X.bookings, items, S, today, days); }
+
   /* ---------------- 13 weeks of cash ---------------- */
   var cash = (function () {
     var W = []; for (var i = 0; i < 13; i++) W.push({ from: add(today, i * 7), to: add(today, i * 7 + 6), booked: 0, owed: 0, rent: 0, bills: 0, other: 0, payable: 0, varBooked: 0, salesExp: 0, salesStr: 0, varExp: 0, varStr: 0 });
@@ -328,7 +394,7 @@ function engine(X) {
     X.bookings.forEach(function (b) {
       if (b.site === 'direct') { if (b.live && !b.paid && b.in > today) put(b.in, 'booked', num(b.total)); return; }
       if (!b.live && !b.kept) return;
-      if (b.in > today) put(payoutDue(b), 'booked', (b.gross - b.fee) * (b.live ? 1 : b.kept));
+      if (b.in > today && !(S.payoutHold || {})[b.site]) put(payoutDue(b), 'booked', (b.gross - b.fee) * (b.live ? 1 : b.kept));
     });
     owed.siteList.forEach(function (s) { s.list.forEach(function (x) { if (x.state === 'soon') put(x.due, 'booked', x.amount); else if (x.state === 'late') put(add(today, 7), 'booked', x.amount); }); });
     owed.other.forEach(function (x) { put(x.due && x.due > today ? x.due : add(today, 14), 'owed', x.left); });
@@ -339,19 +405,7 @@ function engine(X) {
       W[i].varBooked = w.nights * run.varPerNight; W[i].varExp = e * run.varPerNight; W[i].varStr = s * run.varPerNight;
       if (i < 12 && recent.perNight) { W[i + 1].salesExp += e * recent.perNight; W[i + 1].salesStr += s * recent.perNight; }
     });
-    recur.forEach(function (r) {
-      var f = r.kind === 'rent' ? 'rent' : r.kind === 'bill' ? 'bills' : 'other';
-      if (r.months > 1) { if (isDate(r.nextDue)) for (var x = r.nextDue, g = 0; x <= end && g < 60; g++) { if (x >= today && !(r.paidUntil && r.paidUntil >= x)) put(x, f, r.real); x = onDay(addMonths(monthStart(x), r.months), r.day); } return; }
-      for (var m = thisMonth; m <= end; m = addMonths(m, 1)) {
-        var due = onDay(m, r.day); if (due < today || due > end) continue;
-        if (r.end && due > r.end) continue; if (r.start && due < r.start) continue;
-        if (r.src === 'file' ? (r.paidUntil && r.paidUntil >= due) || (m === thisMonth && paidFor(r.unit, m, r.kind)) : m <= baseMonth) continue;
-        put(due, f, r.real || r.amount);
-      }
-    });
-    owed.bills.concat(owed.claims).forEach(function (x) { W[0].payable += x.left; });
-    owed.payables.forEach(function (x) { put(x.due && x.due > today ? x.due : today, 'payable', x.left); });
-    owed.loans.forEach(function (x) { var pay = num(x.item.monthly), left = x.left; if (!pay) { if (x.due) put(x.due > today ? x.due : today, 'payable', left); return; } for (var m = thisMonth; m <= end && left > 0; m = addMonths(m, 1)) { var due = onDay(m, +x.item.day || 1); if (due < today || due > end) continue; var a = Math.min(pay, left); put(due, 'payable', a); left -= a; } });
+    dues(end).forEach(function (x) { if (!x.guess) put(x.date < today ? today : x.date, x.f, x.amount); });
     var o = { weeks: W, start: balance ? num(balance.amount) : null, at: balance ? balance.date : null, stale: !!(balance && diff(balance.date, today) > 10), cases: {} };
     CASES.forEach(function (c) {
       var v = o.start || 0, line = [], low = null, worst = null, inn = 0, out = 0;
@@ -739,7 +793,7 @@ function engine(X) {
       if (payouts.matched) v.why.push(Math.abs(payouts.diff) <= TOL(sum(payouts.sites, function (r) { return r.expected; })) ? T('The sites paid what the bookings showed.') : T(payouts.diff < 0 ? 'The sites paid {x} less than the bookings showed.' : 'The sites paid {x} more than the bookings showed.', { x: { m: Math.abs(payouts.diff) } }));
       payouts.sites.slice(0, 3).forEach(function (r) { if (Math.abs(r.realFee - r.fee) >= 0.005) v.why.push(T('{site} really kept {p} of what guests paid; Orbique has {q}.', { site: { s: r.site }, p: { p: r.realFee, dp: 1 }, q: { p: r.fee, dp: 1 } })); });
       if (owed.late) v.means.push(T('{x} is past the usual payout date. Ask the site before the stay gets old.', { x: { m: owed.late } }));
-      payouts.sites.forEach(function (r) { if (r.newDay != null) v.means.push(T('{site} usually pays {n} days after {part}, not {m}. Set that in Payment dates for a better forecast.', { site: { s: r.site }, n: { n: r.newDay }, m: { n: r.rule[1] }, part: { w: r.rule[0] === 'in' ? 'check-in' : 'check-out' } })); });
+      payouts.sites.forEach(function (r) { if (r.newDay != null) v.means.push(T('{site} usually pays {n} days after {part}, not {m}. Set that in Payment dates for a better forecast.', { site: { s: r.site }, n: { n: r.newDay }, m: { n: r.planDay }, part: { w: r.rule[0] === 'in' ? 'check-in' : 'check-out' } })); });
       if (payouts.spare) v.means.push(T('{x} arrived without a stay beside it. Open those payouts and tick the stays.', { x: { m: payouts.spare } }));
       if (!v.means.length) v.means.push(payouts.list.length ? T('Nothing is late.') : T('Paste a bank statement or a site’s payout file, and Orbique looks for the stays.'));
       acts(function (a) { return /^(late|short)/.test(a.id); }); v.sure = sure(['payouts']);
@@ -904,7 +958,8 @@ function engine(X) {
   }
 
   return { today: today, thisMonth: thisMonth, first: first, focus: focus, months: months, units: units, unit: U, active: active, keys: keys, targets: targets, run: run, recur: recur, recent: recent, pl: pl, month: month, range: range, missing: missing, breakEven: breakEven, avail: avail,
+    raw: X, dues: dues, payoutsAhead: payoutsAhead, unitKeyOf: keyOf, rentPaid: function (k) { return paidFor(k, thisMonth, 'rent'); },
     owed: owed, payouts: payouts, budgets: budgets, budget: budget, budgetStart: budgetStart, cash: cash, invest: invest, demand: demand, sites: sites, market: market, balance: balance, score: score, rating: rating, gaps: gapList, complete: complete, actions: actions, review: review, risks: risks, questions: questions, view: view, whatifBase: whatifBase, whatif: whatif, add: ADD, addUnit: addUnit, leases: leases, guests: guests, alerts: alerts, offers: offers, askFields: ASK, growthView: growthView, payDay: payDay, adviceSnapshot: adviceSnapshot, payoutDue: payoutDue };
 }
 
-module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };
+module.exports = { engine: engine, TARGETS: TARGETS, PAYOUT: PAYOUT, payoutRule: payoutRule, payoutOn: payoutOn, arrivals: arrivals, CASES: CASES, spread: spread, remaining: remaining, addMonths: addMonths, monthEnd: monthEnd, T: T };

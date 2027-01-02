@@ -62,6 +62,7 @@
     bk_receipt: ['money', '🧾', 'Receipt sent: {guest}', 'invoices'],
     expense_new: ['money', '💸', 'New expense: {type}', 'expenses'],
     bk_unpaid: ['money', '⚠️', 'Not paid yet: {guest}', 'bookings'],
+    payouts_soon: ['money', '🏦', 'Payouts coming up: {total}', 'expenses'],
     gst_msg: ['messages', '💬', 'New message from {guest}', 'inbox', true],
     review_new: ['messages', '⭐', 'New review from {guest}', 'reviews'],
     gst_request: ['messages', '🙋', 'Guest request: {type}', 'tasks'],
@@ -92,6 +93,7 @@
     sys_health: ['problems', '🩺', 'System health needs a look', 'health']
   };
 
+  var OWNER = { payouts_soon: 1 };
   function kind(r) { return K[r.kind] || ['problems', '🔔', 'Something changed', 'dashboard']; }
   function unit(id) { var p = id && D.propById && D.propById[id]; return p ? p.short || p.name : ''; }
   function who(r) { var s = r.actor_staff && D.staffById && D.staffById[r.actor_staff]; return s ? s.name : ''; }
@@ -119,6 +121,7 @@
     }
     if (k === 'daily_summary') return O.tpl('{n} guests staying', { n: v.inHouse || 0 });
     if (k === 'stock_low') return O.tpl('{qty} left (reorder at {reorder})', { qty: v.qty == null ? '?' : v.qty, reorder: v.reorder == null ? '?' : v.reorder });
+    if (k === 'payouts_soon') return (Array.isArray(v.list) ? v.list : []).map(function (x) { return plat(x.site) + ' ' + money(x.amount) + ' (' + range(x.date) + ')'; }).join(' · ');
     if (k === 'expense_new') return [money(v.amount), unit(v.unit), v.text].filter(Boolean).join(' · ');
     if (k === 'owner_msg' || k === 'msg_failed' || /^sys_/.test(k)) return [unit(v.unit), v.step, v.text || v.error].filter(Boolean).join(' · ');
     if (k === 'avail_block' || k === 'avail_open') return [unit(v.unit), range(v.from, v.to), v.text].filter(Boolean).join(' · ');
@@ -144,7 +147,7 @@
     var v = Object.assign({}, r.vars || {}), k = kind(r);
     if (!v.guest) v.guest = O.tr('Guest');
     v.who = who(r) || O.tr('the team'); v.chat = chatName(v); v.staff = staffName(v.staff) || v.staff || ''; v.title = v.title || O.tr('Task');
-    v.type = v.type || O.tr('Other'); v.from = v.from || '';
+    v.type = v.type || O.tr('Other'); v.from = v.from || ''; if (r.kind === 'payouts_soon') v.total = money(v.total);
     if (r.kind === 'gst_msg' && v.count > 1) return O.tpl('{n} new messages from {guest}', { n: v.count, guest: v.guest });
     return O.tpl(k[2], v);
   }
@@ -155,6 +158,8 @@
     if (f.task || /^task_|^damage_|^gst_request|^ready_late|^bk_noclean/.test(k)) return ['tasks', f.task ? { taskId: f.task } : {}];
     if (f.assistant) return { assistant: f.assistant };
     if (f.booking) return { booking: f.booking };
+    if (k === 'expense_new') return ['expenses', { tab: 'expenses' }];
+    if (k === 'payouts_soon') return ['expenses', { tab: 'payouts' }];
     if (f.page) return [f.page];
     return [kind(r)[3]];
   }
@@ -163,6 +168,7 @@
   function visible(r) {
     var k = kind(r);
     if (!O.allowed(k[3])) return false;
+    if (OWNER[r.kind] && !O.isOwner()) return false; /* the server sends these to account owners only */
     if (/^task_/.test(r.kind) && !O.can('tasks.others')) { var me = O.auth.staffId(); return !!me && (r.vars && r.vars.to || []).indexOf(me) >= 0; }
     return true;
   }
@@ -246,7 +252,7 @@
        and whether they see everyone's tasks */
     prefs: function () {
       var m = O.store.get(MUTE, {}) || {};
-      return { kinds: Object.keys(K).filter(function (k) { try { return O.allowed(K[k][3]); } catch (e) { return false; } }),
+      return { kinds: Object.keys(K).filter(function (k) { try { return O.allowed(K[k][3]) && (!OWNER[k] || O.isOwner()); } catch (e) { return false; } }),
         quiet: Object.keys(G).filter(function (g) { return !!m[g]; }), allTasks: !!(O.can && O.can('tasks.others')) };
     },
     /* the app adds the few it works out itself (low stock), once a day per item */

@@ -1,4 +1,5 @@
-/* Orbique Command Center v4 — Expenses
+/* Orbique Command Center v4 — Expenses (the Expenses tab of Revenue & Expenses: app/pages/moneytracker.js draws the other
+   tabs, for people who may see the finance records; everyone else gets this page alone)
    Where staff and the owner record what they spend: date, amount, type dropdown (Others asks what it was for),
    cost type (operating or capital, suggested from the type), property or company, paid by, payment method, receipts
    (photos and PDFs: chosen, taken or pasted; pages/expense-files.js), note. The account owner can edit a saved expense. "Paid personally (claim)" creates a claim that waits for an account owner's approval. List with date
@@ -637,6 +638,7 @@
   O.page('expenses', {
     desc: 'Record what you spend, attach the receipt, and claim back money you paid yourself',
     render: function (root, ctx) {
+      var MT = O.moneyTracker; if (MT && MT.can() && MT.render(root, ctx)) return;
       var v = me();
       if (!st.form || st.viewer !== v.id) { st.form = newForm(); st.viewer = v.id; }
       if (!canAll()) st.person = '';
@@ -664,7 +666,7 @@
       var pendLabel = canApprove() ? 'Claims to approve' : 'Your claims pending';
 
       ctx.setActions(O.curSwitchHTML() + '<button type="button" class="btn btn-ghost" data-top="csv"' + (list.length ? '' : ' disabled title="Nothing to export"') + '>' + O.icon('download') + 'Export CSV</button>' + (canRecord() ? '<button type="button" class="btn btn-primary" data-top="new">' + O.icon('plus') + 'Record expense</button>' : ''));
-      root.innerHTML = '<div class="pg-expenses">' + U.kpis([
+      root.innerHTML = (MT && MT.can() ? MT.tabs('expenses') : '') + '<div class="pg-expenses">' + U.kpis([
         { label: canAll() ? 'Operating costs' : 'Your operating costs', value: money(opex), delta: fmt.change(opex, prevOpex), deltaOpts: { invert: true }, sub: '<span class="lg">' + esc(O.tpl('vs prior {days}', { days: fmt.plural(nDays, 'day') })) + '</span><span class="sm">' + esc(O.tpl('vs prior {n}d', { n: nDays })) + '</span>', title: 'Running costs of the month, counted in profit. Compared with ' + U.rangeLabel(pr.from, pr.to) + ': ' + money(prevOpex), hl: true },
         { label: canAll() ? 'Capital spending' : 'Your capital spending', value: money(capex), sub: capL.length ? fmt.plural(capL.length, 'purchase') + '<span class="lg"> · kept out of profit</span>' : 'None in range', title: 'Long-lasting purchases for a property, shown below operating profit in Financials' },
         { label: pendLabel, value: money(sum(pendAll)), sub: pendAll.length ? fmt.plural(pendAll.length, 'claim') + ' waiting' + (apprAll.length ? '<span class="lg"> · ' + money(sum(apprAll)) + ' to pay back</span>' : '') : apprAll.length ? money(sum(apprAll)) + ' approved, to pay back' : 'Nothing waiting', title: 'Approved claims not yet paid back: ' + money(sum(apprAll)) },
@@ -680,6 +682,7 @@
 
       /* arriving from Financials (a person) or a claims link: show the filtered list, not the form */
       if (ctx.fresh && ctx.params && (ctx.params.person || ctx.params.claim)) setTimeout(function () { var l = O.$('.pg-expenses .ex-list'); if (l) l.scrollIntoView({ block: 'start' }); }, 60);
+      if (MT && MT.can()) MT.wireTabs(root, ctx);
       O.curSwitchWire(ctx.actionsEl);
       ctx.actionsEl.onclick = function (e) {
         var x = e.target.closest('[data-top]'); if (!x) return;

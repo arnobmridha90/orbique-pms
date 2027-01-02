@@ -397,6 +397,8 @@
           else O.go('bookings');
           return;
         }
+        if (nd.nkind === 'payouts_soon') { O.go('expenses', { tab: 'payouts' }); return; }
+        if (nd.nkind === 'expense_new') { O.go('expenses', { tab: 'expenses' }); return; }
         if (nd.page && O.pages[nd.page] && O.allowed(nd.page)) { O.go(nd.page); return; }
         var bell = O.$('#bell-btn'); if (bell) bell.click();
       })(20);
