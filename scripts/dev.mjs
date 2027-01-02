@@ -144,7 +144,7 @@ function vercelish(req, res, url) {
   };
 }
 
-function readBody(req, limit = 1024 * 1024) {
+function readBody(req, limit = 4.5 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
     req.on('data', (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error('body too large'), { status: 413 })); req.destroy(); } else chunks.push(c); });

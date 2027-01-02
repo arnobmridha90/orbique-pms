@@ -1123,7 +1123,7 @@
   function bubbleInner(c, m, i) {
     var key = c.id + ':' + i;
     /* a photo or video the team sent from Orbique: kept in Storage, opened from a signed address ('media') */
-    if (m.file && m.file.path && !m.url) {
+    if (m.file && m.file.path && !m.url && m.type !== 'file') {
       var got = live.media[key];
       if (got && got.url) return shownMedia(m, key, got.url);
       var vk = m.type === 'video' ? 'Video' : 'Photo';
@@ -1145,7 +1145,7 @@
     }
     if (m.type === 'file') {
       var e = ext(m.name || m.text), kind = e === 'PDF' ? '' : /DOC|TXT|XLS|CSV|PPT/.test(e) ? 'doc' : /PNG|JPG|JPEG|GIF|HEIC|WEBP/.test(e) ? 'img' : 'gen';
-      return { media: true, cap: m.caption, html: '<div class="fileb"><span class="fi ' + kind + '">' + esc(e) + '</span><span class="fn"><b>' + esc(m.name || m.text) + '</b><span>' + esc(m.size || '') + (m.size ? ' · ' : '') + esc(e) + '</span></span>' + (m.url ? '<button type="button" class="dl" data-dl="' + key + '" aria-label="Download ' + esc(m.name) + '">' + O.icon('download') + '</button>' : '') + '</div>' + (m.caption ? '<div class="cap">' + esc(m.caption) + '</div>' : '') };
+      return { media: true, cap: m.caption, html: '<div class="fileb"><span class="fi ' + kind + '">' + esc(e) + '</span><span class="fn"><b>' + esc(m.name || m.text) + '</b><span>' + esc(m.size || '') + (m.size ? ' · ' : '') + esc(e) + '</span></span>' + (m.url ? '<button type="button" class="dl" data-dl="' + key + '" aria-label="Download ' + esc(m.name) + '">' + O.icon('download') + '</button>' : m.file && m.file.path ? '<button type="button" class="dl" data-wamedia="' + key + '" aria-label="Open ' + esc(m.name) + '">' + (live.busy['m' + key] ? '…' : O.icon('download')) + '</button>' : '') + '</div>' + (m.caption ? '<div class="cap">' + esc(m.caption) + '</div>' : '') };
     }
     if (m.type === 'voice') {
       var wave = waveFor(m, key), b = bk(c);

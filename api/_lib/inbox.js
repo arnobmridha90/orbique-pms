@@ -563,14 +563,16 @@ export async function relinkChats(sb, opts = {}) {
 const SECTION_DEFAULT = {
   inbox: { ops: 'edit', housekeeping: 'edit', frontdesk: 'edit', maintenance: 'view', accountant: 'none' },
   reviews: { ops: 'edit', frontdesk: 'edit' },
-  guestapp: { ops: 'edit', housekeeping: 'edit', frontdesk: 'edit' }
+  guestapp: { ops: 'edit', housekeeping: 'edit', frontdesk: 'edit' },
+  invoices: { ops: 'edit', frontdesk: 'edit', accountant: 'edit' }
 };
 const ACTION_DEFAULT = {
   'inbox.send': ['ops', 'housekeeping', 'frontdesk'],
   'inbox.notes': ['ops', 'housekeeping', 'frontdesk'],
   'inbox.greetings': ['ops', 'frontdesk'],
   'reviews.reply': ['ops', 'frontdesk'],
-  'guestapp.doorCodes': ['ops', 'frontdesk']
+  'guestapp.doorCodes': ['ops', 'frontdesk'],
+  'invoices.send': ['ops', 'frontdesk', 'accountant']
 };
 const LV = { none: 0, view: 1, edit: 2 };
 

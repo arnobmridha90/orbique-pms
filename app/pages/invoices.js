@@ -99,11 +99,10 @@
     '.inv-menu .pop-opt svg{width:15px;height:15px;color:var(--muted);}',
     '.inv-menu .pop-opt[disabled]{opacity:0.45;cursor:not-allowed;}',
     '.inv-menu .pop-opt{justify-content:flex-start;}',
-    '.inv-bsend .bs-row{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);}',
+    '.inv-bsend .bs-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:center;cursor:pointer;padding:9px 0;border-bottom:1px solid var(--border);}',
     '.inv-bsend .bs-row:last-child{border-bottom:none;}',
     '.inv-bsend .bs-row .bs-nm{font-weight:700;font-size:13px;text-align:left;} .inv-bsend .bs-row .bs-nm span{font-weight:600;font-size:12px;color:var(--muted);margin-left:4px;} .inv-bsend .bs-row .bs-sb{font-size:11.5px;color:var(--muted);margin-top:1px;overflow-wrap:anywhere;}',
     '.inv-bsend .bs-list{max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:0 12px;}',
-    '.inv-bsend .select{padding-top:6px;padding-bottom:6px;}',
     '@media (max-width:1100px){.pg-invoices .inv-bottom{grid-template-columns:minmax(0,1fr);}}',
     '@media (max-width:760px){',
     ' .pg-invoices .inv-table thead{display:none;}',
@@ -130,7 +129,6 @@
     ' .pg-invoices .inv-guest .inv-nm{max-width:none;}',
     ' .pg-invoices .set-row{flex-direction:column;} .pg-invoices .set-row .ctl{align-items:flex-start;}',
     ' .pg-invoices .set-num, .pg-invoices .sst-fields{grid-template-columns:minmax(0,1fr);}',
-    ' .inv-bsend .bs-row{grid-template-columns:minmax(0,1fr);}',
     ' .pg-invoices .inv-await{padding:12px 14px;} .pg-invoices .inv-await .aw-od{padding-left:0;border-left:none;} .pg-invoices .inv-await .aw-acts{margin-left:0;width:100%;} .pg-invoices .inv-await .aw-acts .btn-ghost{flex:1;min-height:40px;}',
     ' .pg-invoices .inv-table td.c-rst .inv-due{display:inline;margin:0;}',
     '}'
@@ -177,11 +175,6 @@
   }
   function sum(list, f) { return list.reduce(function (s, x) { return s + f(x); }, 0); }
   function unsent(list) { return list.filter(function (b) { return !b.invoiceSent || (b.paidAt && !b.receiptSent); }); }
-  function viaFor(b, setting) { /* which channel an automatic send uses */
-    var v = setting || 'auto';
-    if (v === 'auto') return b.channel === 'direct' ? 'WhatsApp' : 'Email';
-    return v;
-  }
   function addrFor(b, via) { return via === 'WhatsApp' ? b.guest.phone : b.guest.email; }
   /* guest phone and email are shown only with bookings.contacts (local copies; see docs/notes/v4-finance.md) */
   function canContacts() { return O.can('bookings.contacts'); }
@@ -194,11 +187,6 @@
     return (m[1].charAt(0) || '') + '•••@' + m[2];
   }
   function shownAddr(b, via) { var a = addrFor(b, via); return canContacts() ? a : via === 'WhatsApp' ? maskPhone(a) : maskEmail(a); }
-  function stamp(b, kind, via) {
-    var s = { via: via, at: D.TODAY, time: D.NOW_TIME, to: addrFor(b, via) };
-    if (kind === 'invoice') b.invoiceSent = s; else b.receiptSent = s;
-    D.sentLog.unshift({ at: D.NOW, bookingId: b.id, kind: kind, via: via, to: s.to });
-  }
   function seqOf(no) { var m = /(\d+)\D*$/.exec(String(no || '')); return m ? +m[1] : 0; }
   function nextNo(kind, skipId) {
     var key = kind === 'invoice' ? 'invoiceNo' : 'receiptNo';
@@ -241,7 +229,7 @@
     function hint() {
       var m = O.invoice.money(b), v = +O.$('#inv-pa', body).value || 0, left = Math.round((m.owed - v) * 100) / 100;
       O.$('.pay-hint', body).textContent = left > 0 ? O.tpl('Saved as a part payment. {amount} of the charges is still to pay, and the invoice shows it.', { amount: m2(left) })
-        : O.tpl('Receipt {no} is created as soon as you save.', { no: nextNo('receipt') }) + ' ' + (S.autoReceipt === 'off' ? O.tr('Automatic sending is off, so you can send it yourself afterwards.') : O.tr('It is sent to the guest automatically.'));
+        : O.tpl('Receipt {no} is created as soon as you save.', { no: nextNo('receipt') }) + ' ' + (S.autoReceipt === 'off' || !canSend() ? '' : O.tr('The send window opens next, so you can send it to the guest.'));
     }
     paint();
     body.addEventListener('input', function (e) { if (e.target.id === 'inv-pa') { O.$('.pay-err', body).textContent = ''; hint(); } });
@@ -265,10 +253,9 @@
           }
           var dep = Math.round((m.got + v - m.total) * 100) / 100; if (dep > 0) b.depositPaid = dep; /* refundable: kept out of the total */
           O.invoice.markPaid(b, how); b.paidAt = pd;
-          var msg = 'Payment recorded. Receipt ' + b.receiptNo + ' created';
-          if (S.autoReceipt !== 'off') { var via = viaFor(b, S.autoReceipt); stamp(b, 'receipt', via); msg += ' and sent by ' + via; }
-          U.toast(msg + '.');
+          U.toast('Payment recorded. Receipt ' + b.receiptNo + ' created.');
           O.emit('data', { type: 'payment', bookingId: b.id });
+          if (S.autoReceipt !== 'off' && canSend()) setTimeout(function () { O.invoice.send(D.booking(b.id) || b, ['receipt']); }, 0); /* a person presses Send */
         }
       }]
     });
@@ -287,49 +274,68 @@
     if (!canSend()) { U.toast(NO_SEND + '. An account owner can allow it in Staff Access.', 'bad'); return; }
     O.invoice.send(b, b.paidAt ? ['invoice', 'receipt'] : ['invoice']);
   }
-  function bulkSend(list) {
-    var onlyNew = true;
+  /* email many guests, one after the other. hand: the rows were ticked by hand (else only stays that have not ended start ticked) */
+  function bulkSend(list, hand) {
+    var onlyNew = true, busy = false, stop = false, pick = {}, state = {}, go;
+    list.forEach(function (b) { pick[b.id] = hand || b.checkOut >= D.TODAY; });
     var body = O.html('<div class="stack inv-bsend">' +
-      '<div class="note">Each guest gets their own invoice, plus the payment receipt when the booking is paid. Platform guests default to email, direct guests to WhatsApp. Change the channel per guest below.</div>' +
+      '<div class="note">Each guest gets an email with their own invoice, plus the payment receipt when the booking is paid. Guests with no email address are skipped: send theirs on WhatsApp from the booking.</div>' +
       '<label class="check"><input type="checkbox" name="onlynew" checked><span>Skip documents that were already sent</span></label>' +
       '<div class="bs-list">' + list.map(function (b) {
-        return '<div class="bs-row" data-id="' + b.id + '"><div style="min-width:0"><div class="bs-nm">' + esc(b.guest.name) + '<span>' + esc(b.invoiceNo) + '</span></div><div class="bs-sb bs-docs"></div></div>' +
-          '<select class="select" aria-label="' + esc(O.tpl('Send {guest} by', { guest: b.guest.name })) + '" data-via><option' + (b.channel === 'direct' ? ' selected' : '') + '>WhatsApp</option><option' + (b.channel !== 'direct' ? ' selected' : '') + '>Email</option></select></div>';
-      }).join('') + '</div><div class="small muted bs-sum"></div></div>');
+        return '<label class="bs-row" data-id="' + esc(b.id) + '"><input type="checkbox" class="check-in" data-pick aria-label="' + esc(O.tpl('Send to {guest}', { guest: b.guest.name })) + '"><div style="min-width:0"><div class="bs-nm">' + esc(b.guest.name) + '<span>' + esc(b.invoiceNo) + '</span></div><div class="bs-sb bs-docs"></div></div></label>';
+      }).join('') + '</div><div class="small muted bs-sum" role="status"></div></div>');
     function docsFor(b) {
       var out = [];
       if (!onlyNew || !b.invoiceSent) out.push('invoice');
       if (b.paidAt && (!onlyNew || !b.receiptSent)) out.push('receipt');
       return out;
     }
+    function able(b) { return !!b && state[b.id] !== 'ok' && !!O.invoice.emailOf(b) && docsFor(b).length > 0; }
+    function todo() { return list.map(function (b) { return D.booking(b.id); }).filter(function (b) { return b && pick[b.id] && able(b); }); }
     function paint() {
-      var nDocs = 0, nGuests = 0;
       O.$$('.bs-row', body).forEach(function (row) {
-        var b = D.booking(row.dataset.id), docs = docsFor(b), via = O.$('[data-via]', row).value;
-        nDocs += docs.length; if (docs.length) nGuests++;
-        O.$('.bs-docs', row).textContent = docs.length ? O.i18nKeep(docs.map(function (k) { return k === 'invoice' ? O.tr('Invoice') : O.tpl('Receipt {no}', { no: b.receiptNo }); }).join(' + ') + ' → ' + shownAddr(b, via)) : O.tr('Nothing new to send');
+        var b = D.booking(row.dataset.id); if (!b) return;
+        var docs = docsFor(b), box = O.$('[data-pick]', row), s = state[b.id], el = O.$('.bs-docs', row);
+        box.disabled = busy || !able(b); box.checked = s === 'ok' || (able(b) && !!pick[b.id]);
+        el.style.color = s && s !== 'ok' && s !== 'busy' ? 'var(--bad)' : '';
+        el.textContent = s === 'ok' ? O.tr('Sent') : s === 'busy' ? O.tr('Sending…') : s ? O.tpl('Not sent. {why}', { why: O.tr(s) })
+          : !docs.length ? O.tr('Nothing new to send') : !O.invoice.emailOf(b) ? O.tr('No email address on the booking')
+          : O.i18nKeep(docs.map(function (k) { return k === 'invoice' ? O.tr('Invoice') : O.tpl('Receipt {no}', { no: b.receiptNo }); }).join(' + ') + ' → ' + shownAddr(b, 'Email'));
       });
-      O.$('.bs-sum', body).textContent = nDocs ? O.tpl('{docs} to {guests}.', { docs: fmt.plural(nDocs, 'document'), guests: fmt.plural(nGuests, 'guest') }) : 'Everything selected has already been sent. Untick the box above to send again.';
+      var n = todo().length, no = list.filter(function (b) { return !O.invoice.emailOf(b); }).length;
+      if (!busy) O.$('.bs-sum', body).textContent = O.i18nKeep((n ? O.tpl('{guests} will get an email.', { guests: fmt.plural(n, 'guest') }) : O.tr('Nobody to email.')) + (no ? ' ' + O.tpl('{guests} with no email address.', { guests: fmt.plural(no, 'guest') }) : ''));
+      if (go) { go.disabled = busy || !n; go.textContent = busy ? O.tr('Sending…') : O.tpl('Send {n}', { n: n }); }
     }
-    body.addEventListener('change', function (e) { if (e.target.name === 'onlynew') onlyNew = e.target.checked; paint(); });
-    paint();
+    body.addEventListener('change', function (e) {
+      if (e.target.name === 'onlynew') onlyNew = e.target.checked;
+      if (e.target.hasAttribute('data-pick')) pick[e.target.closest('.bs-row').dataset.id] = e.target.checked;
+      paint();
+    });
     U.modal({
-      title: 'Send ' + list.length + ' selected', sub: 'Invoices and receipts go to each guest separately', body: body, size: 'wide',
-      actions: [{ label: 'Cancel' }, {
-        label: 'Send', kind: 'primary', onClick: function () {
-          var n = { invoice: 0, receipt: 0 }, via = { WhatsApp: 0, Email: 0 }, guests = 0;
-          O.$$('.bs-row', body).forEach(function (row) {
-            var b = D.booking(row.dataset.id), docs = docsFor(b), v = O.$('[data-via]', row).value;
-            if (!docs.length) return;
-            guests++; via[v]++;
-            docs.forEach(function (k) { stamp(b, k, v); n[k]++; });
-          });
-          if (!guests) { U.toast('Nothing to send. Everything selected was already sent.', 'bad'); return false; }
-          st.sel = {};
-          var parts = []; if (n.invoice) parts.push(fmt.plural(n.invoice, 'invoice')); if (n.receipt) parts.push(fmt.plural(n.receipt, 'receipt'));
-          var vparts = []; if (via.WhatsApp) vparts.push(O.tpl('{n} by WhatsApp', { n: via.WhatsApp })); if (via.Email) vparts.push(O.tpl('{n} by email', { n: via.Email }));
-          U.toast(O.tpl('Sent {docs} to {guests} ({how})', { docs: fmt.andList(parts), guests: fmt.plural(guests, 'guest'), how: O.i18nKeep(vparts.join(', ')) }));
-          O.emit('data', { type: 'sent' });
+      title: 'Email invoices and receipts', sub: O.tpl('{guests} in this list', { guests: fmt.plural(list.length, 'guest') }), body: body, size: 'wide', autofocus: false,
+      onClose: function () { stop = true; },
+      onOpen: function (el) { go = O.$('#bs-go', el); paint(); },
+      actions: [{ label: 'Close' }, {
+        label: 'Send', kind: 'primary', id: 'bs-go', onClick: function () {
+          if (busy) return false;
+          var q = todo(), sent = 0, bad = 0, demo = false, i = 0; if (!q.length) return false;
+          busy = true; stop = false;
+          (function next() {
+            if (stop || i >= q.length) {
+              busy = false; st.sel = {};
+              if (sent) O.emit('data', { type: 'sent' });
+              if (!stop) paint();
+              U.toast(demo ? O.tpl('{guests} marked as sent. This is a sample workspace, so no email went out.', { guests: fmt.plural(sent, 'guest') })
+                : O.tpl(bad ? 'Emailed {guests}. {bad} not sent: see the list.' : 'Emailed {guests}', { guests: fmt.plural(sent, 'guest'), bad: bad }), bad ? 'bad' : undefined);
+              return;
+            }
+            var b = D.booking(q[i].id), t0 = Date.now(); i++;
+            if (!able(b)) { next(); return; }
+            state[b.id] = 'busy'; paint(); O.$('.bs-sum', body).textContent = O.tpl('Sending {i} of {n}. Keep this window open.', { i: i, n: q.length });
+            O.invoice.email(b, docsFor(b)).then(function (r) { state[b.id] = 'ok'; sent++; demo = demo || !!r.demo; }, function (e) { state[b.id] = (e && e.message) || 'Please try again.'; bad++; })
+              .then(function () { paint(); setTimeout(next, Math.max(0, demo ? 0 : 700 - (Date.now() - t0))); }); /* the email service takes two a second */
+          })();
+          return false;
         }
       }]
     });
@@ -462,8 +468,8 @@
     return '<div class="card"><div class="card-head"><div><h3>Invoice settings</h3><div class="sub">Applies to every invoice and receipt created from now on</div></div></div><div class="card-body">' +
       (ro ? '<div class="inv-ro">' + O.icon('lock') + 'You can see these settings. Your access does not include changing them.</div>' : '') +
       '<fieldset class="inv-set"' + (ro ? ' disabled' : '') + '>' +
-      '<div class="set-row"><div><div class="t">Send the invoice automatically</div><div class="s">When a booking is confirmed. Auto uses WhatsApp for direct guests and email for platform guests.</div></div><div class="ctl">' + seg('autoInvoice', S.autoInvoice, sendOpts, 'Send the invoice automatically') + '</div></div>' +
-      '<div class="set-row"><div><div class="t">Send the receipt automatically</div><div class="s">When payment arrives, from the platform payout or a direct payment.</div></div><div class="ctl">' + seg('autoReceipt', S.autoReceipt, sendOpts, 'Send the receipt automatically') + '</div></div>' +
+      '<div class="set-row"><div><div class="t">Open the send window for new bookings</div><div class="s">After you add a direct booking, its invoice is ready to send. You press Send. Auto uses email when the booking has an address, else WhatsApp.</div></div><div class="ctl">' + seg('autoInvoice', S.autoInvoice, sendOpts, 'Open the send window for new bookings') + '</div></div>' +
+      '<div class="set-row"><div><div class="t">Open the send window after a payment</div><div class="s">After you record a full payment, its receipt is ready to send. You press Send.</div></div><div class="ctl">' + seg('autoReceipt', S.autoReceipt, sendOpts, 'Open the send window after a payment') + '</div></div>' +
       '<div class="set-row" style="display:block"><div class="t">Numbering</div><div class="s">Use {YYYY}, {YY} and {MM} for the date and end with {seq}, the running number. Numbers never repeat or skip.</div>' +
       '<div class="set-num"><div class="field"><label for="inv-pat">Invoices</label><input class="input" id="inv-pat" data-pat="invPattern" value="' + esc(S.invPattern) + '"><span class="hint">Next: <b class="nx-inv">' + esc(nextNo('invoice')) + '</b></span></div>' +
       '<div class="field"><label for="rcp-pat">Receipts</label><input class="input" id="rcp-pat" data-pat="rcpPattern" value="' + esc(S.rcpPattern) + '"><span class="hint">Next: <b class="nx-rcp">' + esc(nextNo('receipt')) + '</b></span></div></div></div>' +
@@ -523,11 +529,11 @@
     });
     ev.sort(function (a, b) { return a.at !== b.at ? (a.at < b.at ? 1 : -1) : (a.kind === 'receipt' ? -1 : 1); });
     ev = ev.filter(function (e) { return e.at <= D.NOW || e.b.invoiceSent && e.b.invoiceSent.time; }).slice(0, 7);
-    return '<div class="card"><div class="card-head"><div><h3>Recently sent</h3><div class="sub">Newest first, including automatic sends</div></div></div><div class="card-body" style="padding-top:4px;padding-bottom:4px">' +
+    return '<div class="card"><div class="card-head"><div><h3>Recently sent</h3><div class="sub">Newest first</div></div></div><div class="card-body" style="padding-top:4px;padding-bottom:4px">' +
       (ev.length ? ev.map(function (e) {
         return '<div class="log-row"><span class="log-ic" aria-hidden="true">' + O.icon(e.via === 'WhatsApp' ? 'whatsapp' : 'mail') + '</span><div style="min-width:0"><div>' + O.tpl('{doc} to {guest}', { doc: { raw: '<b>' + esc(e.kind === 'invoice' ? O.tpl('Invoice {no}', { no: e.b.invoiceNo }) : O.tpl('Receipt {no}', { no: e.b.receiptNo })) + '</b>' }, guest: { raw: esc(e.b.guest.name) } }) + '</div><div class="small muted">' + esc(e.via) + ' · ' + esc(prop(e.b.propertyId).short) + '</div></div><span class="when">' + esc(e.at.slice(0, 10) === D.TODAY ? O.tpl('Today, {time}', { time: fmt.time(e.at.slice(11, 16)) }) : d.fmt(e.at.slice(0, 10))) + '</span></div>';
       }).join('') : U.empty('Nothing has been sent yet.', '✉')) +
-      '</div><div class="card-foot">Email and WhatsApp delivery is not connected in this version. Sending updates the status and this log.</div></div>';
+      '</div><div class="card-foot">Emails go out from Orbique. WhatsApp ones were marked as sent by your team.</div></div>';
   }
 
   /* ------------------------------------------------------------------ page */
@@ -575,7 +581,7 @@
           if (!canSet()) return;
           S[sg.dataset.set] = sg.dataset.v;
           var lbl = sg.dataset.set === 'autoInvoice' ? 'Invoices' : 'Receipts';
-          U.toast(sg.dataset.v === 'off' ? lbl + ' will not be sent automatically' : lbl + ' will be sent automatically ' + (sg.dataset.v === 'auto' ? 'on the guest’s usual channel' : 'by ' + sg.dataset.v));
+          U.toast(O.tpl(sg.dataset.v === 'off' ? '{docs}: the send window will not open by itself' : '{docs}: the send window will open, ready to send', { docs: O.tr(lbl) }));
           O.emit('data', { type: 'invoiceSettings' }); return;
         }
         var tg = t.closest('[data-tog]');
@@ -597,7 +603,7 @@
           else if (act === 'csv') exportCSV(rows());
           else if (act === 'clear') { st.status = 'all'; st.plat = ''; st.prop = ''; st.q = ''; ctx.rerender(); }
           else if (act === 'more-rows') { st.limit += 25; ctx.rerender(); }
-          else if (act === 'bulksend') bulkSend(Object.keys(st.sel).map(D.booking).filter(Boolean));
+          else if (act === 'bulksend') bulkSend(Object.keys(st.sel).map(D.booking).filter(Boolean), true);
           else if (act === 'bulkcsv') exportCSV(Object.keys(st.sel).map(D.booking).filter(Boolean));
           else if (act === 'selnone') { st.sel = {}; ctx.rerender(); }
           else if (act === 'brand') O.go('brand');
