@@ -60,6 +60,7 @@ export const KINDS = {
   bk_receipt: ['money', '🧾', 'Receipt sent: {guest}'],
   expense_new: ['money', '💸', 'New expense: {type}'],
   bk_unpaid: ['money', '⚠️', 'Not paid yet: {guest}'],
+  payouts_soon: ['money', '🏦', 'Payouts coming up: {total}'],
   gst_msg: ['messages', '💬', 'New message from {guest}'],
   review_new: ['messages', '⭐', 'New review from {guest}'],
   gst_request: ['messages', '🙋', 'Guest request: {type}'],
@@ -114,7 +115,7 @@ export function pushText(row, ctx = {}) {
   const tv = Object.assign({}, v, {
     guest: clean(v.guest, 80) || 'Guest', who: staffName(row.actor_staff) || 'the team',
     chat: v.chat || (v.chatKind === 'all' ? 'Everyone' : 'Chat'), staff: staffName(v.staff) || v.staff || '',
-    title: v.title || 'Task', type: v.type || 'Other', from: v.from || ''
+    title: v.title || 'Task', type: v.type || 'Other', from: v.from || '', total: kind === 'payouts_soon' ? money(v.total) : v.total
   });
   let title = kind === 'gst_msg' && Number(v.count) > 1 ? v.count + ' new messages from ' + tv.guest : fill(k[2], tv);
   const bits = [];
@@ -131,6 +132,7 @@ export function pushText(row, ctx = {}) {
     bits.push(v.text);
   } else if (kind === 'daily_summary') bits.push((v.inHouse || 0) + ' guests staying');
   else if (kind === 'stock_low') bits.push((v.qty == null ? '?' : v.qty) + ' left (reorder at ' + (v.reorder == null ? '?' : v.reorder) + ')');
+  else if (kind === 'payouts_soon') bits.push(...(Array.isArray(v.list) ? v.list : []).map((x) => (SITE[x.site] || x.site) + ' ' + money(x.amount) + ' (' + shortDate(x.date) + ')'));
   else if (kind === 'expense_new') bits.push(money(v.amount), unit(v.unit), v.text);
   else if (kind === 'owner_msg' || kind === 'msg_failed' || /^sys_/.test(kind)) bits.push(unit(v.unit), v.step, v.text || v.error);
   else if (kind === 'avail_block' || kind === 'avail_open') bits.push(unit(v.unit), range(v.from, v.to), v.text);

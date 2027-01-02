@@ -696,5 +696,6 @@ O.I18N_IGNORE = [
   "Business health: {x}",
   "Records are {x}% complete. Page 2 onwards shows each report; the last page lists what is missing and what each figure means.",
   "demo finance records",
-  "Nights booked for"
+  "Nights booked for",
+  "Revenue-and-expenses"
 ];

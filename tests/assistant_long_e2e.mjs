@@ -61,7 +61,7 @@ const f = await pg.evaluate(() => { const D = O.data, u = D.properties.find((p) 
 const steps = [{ action: 'create_booking', unit: f.u, check_in: f.day, check_out: f.day2, guest_name: 'Long List', price: 250, ref: 'new1' }, { action: 'record_payment', booking: 'new1', method: 'Cash' }, { action: 'edit_booking', booking: 'new1', note: 'from the list' }]
   .concat(Array.from({ length: 30 }, (_, i) => ({ action: 'create_task', title: 'List task ' + (i + 1), unit: f.u, due: f.day + 'T09:00' })), Array.from({ length: 10 }, (_, i) => ({ action: 'add_expense', amount: 100 + i, expense_type: f.etype, note: 'bill ' + i })), f.bks.slice(0, 9).map((b, i) => ({ action: 'edit_booking', booking: b, note: 'list note ' + i })));
 const text = 'Please do all of this:\n' + steps.map((s, i) => (i + 1) + '. ' + (s.title || s.note || 'booking') + ' and some more words so that the message is long').join('\n');
-const before = await snap(); gap = 12;
+const before = await snap(); gap = 30; /* slow enough for the counter to be seen on a busy computer */
 await ask(text, [planned(steps, { questions: ['Which cleaner for task 4?'] })], false);
 await pg.waitForFunction(() => /\d+ steps so far/.test((O.$('.as-now') || {}).textContent || ''), null, { timeout: 5000 }).then(() => check(true, 'the steps are counted while the plan is written'), () => check(false, 'the steps are counted while the plan is written'));
 if (shot) await pg.screenshot({ path: shot.replace(/\.png$/, '-busy.png') });
