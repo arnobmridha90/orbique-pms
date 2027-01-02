@@ -1208,7 +1208,7 @@
       '</div>' +
       '<div class="nb-paysec"><div class="nb-sec">Payment</div>' +
       '<div class="nb-pay">' + U.seg([['no', 'Not paid yet'], ['yes', 'Paid now']], 'no', 'data-paid') + '<select class="select" name="method" aria-label="Payment method" hidden>' + methods.map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></div>' +
-      (O.can('invoices.send') ? '<label class="check"><input type="checkbox" name="send"><span>Open the send window for the invoice after saving</span></label>' : '') + '</div>' +
+      (O.can('invoices.send') ? '<label class="check"><input type="checkbox" name="send"' + ((D.invoiceSettings || {}).autoInvoice === 'off' ? '' : ' checked') + '><span>Open the send window for the invoice after saving</span></label>' : '') + '</div>' +
       '<div class="nb-err" role="alert"></div>' +
       '</div><div class="nb-side"><div class="nb-avail"></div><div class="nb-sum"></div><div class="nb-proto"></div></div></div>');
     var $ = function (s) { return O.$(s, body); };

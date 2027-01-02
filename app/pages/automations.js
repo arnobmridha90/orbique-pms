@@ -27,8 +27,8 @@
         text: 'Check-out is at {checkout_time} tomorrow. Want to stay until 2:00 PM? Reply LATE and we will confirm if the unit is free (RM 60). Thanks for staying with us, a review helps other guests find {property}.' }
     ],
     rules: [
-      { id: 'r-inv', group: 'money', isNew: true, on: true, icon: 'invoices', when: 'A booking is confirmed', then: 'Create the invoice and send it to the guest', detail: 'Invoice number assigned automatically. Direct bookings get it on WhatsApp, platform bookings by email. Same switch as the invoice settings in Invoices & Receipts.', via: 'Auto', notify: null },
-      { id: 'r-rcp', group: 'money', isNew: true, on: true, icon: 'check', when: 'Payment arrives for a booking', then: 'Create the receipt and send it to the guest', detail: 'The receipt is created as soon as the payment is recorded and sent at 6:00 PM that day, on the same channel as the invoice. Same switch as the receipt settings in Invoices & Receipts.', via: 'Auto', notify: null },
+      { id: 'r-inv', group: 'money', isNew: true, on: true, icon: 'invoices', when: 'A direct booking is added', then: 'Create the invoice and open the send window', detail: 'Invoice number assigned automatically. Nothing goes to the guest until someone presses Send. Same switch as the invoice settings in Invoices & Receipts.', via: 'Auto', notify: null },
+      { id: 'r-rcp', group: 'money', isNew: true, on: true, icon: 'check', when: 'A full payment is recorded', then: 'Create the receipt and open the send window', detail: 'The receipt is created as soon as the payment is recorded. Nothing goes to the guest until someone presses Send. Same switch as the receipt settings in Invoices & Receipts.', via: 'Auto', notify: null },
       { id: 'r-claim', group: 'money', isNew: true, on: true, icon: 'expenses', when: 'Staff record an expense they paid personally', then: 'Ask the owner to approve the claim', detail: 'The claim stays pending until an account owner approves it. Approval cannot be given to other roles.', via: 'WhatsApp', notify: 's1', notifyLocked: true },
       { id: 'r-same', group: 'ops', isNew: true, on: true, icon: 'alert', when: 'A booking is made for arrival today', then: 'Alert the ops manager and create an urgent turnover task', detail: 'If the unit still needs cleaning, the turnover for the property\'s housekeeper is marked urgent and due 15 minutes before arrival. If it is already clean, a pre-arrival inspection is created instead. The booking shows under Same-day bookings on the dashboard.', via: 'WhatsApp', notify: 's2' },
       { id: 'r-rules', group: 'guest', isNew: true, on: true, icon: 'rules', when: 'A guest opens the door code in the guest app', then: 'Show the house rules first and require acceptance', detail: 'The guest ticks agree and types their name. The door code stays hidden until rules are accepted and ID is verified.', via: null, notify: null },
@@ -143,6 +143,11 @@
   /* the invoice and receipt rules are the same switch as Invoices & Receipts → Invoice settings */
   var MONEY_KEY = { 'r-inv': 'autoInvoice', 'r-rcp': 'autoReceipt' };
   function syncMoney() {
+    /* saved before 2027-01-02: these two said they sent by themselves, which they never did */
+    AU().rules.forEach(function (r) {
+      if (r.id === 'r-inv' && /send it to the guest$/.test(r.then || '')) { r.when = 'A direct booking is added'; r.then = 'Create the invoice and open the send window'; r.detail = 'Invoice number assigned automatically. Nothing goes to the guest until someone presses Send. Same switch as the invoice settings in Invoices & Receipts.'; }
+      if (r.id === 'r-rcp' && /send it to the guest$/.test(r.then || '')) { r.when = 'A full payment is recorded'; r.then = 'Create the receipt and open the send window'; r.detail = 'The receipt is created as soon as the payment is recorded. Nothing goes to the guest until someone presses Send. Same switch as the receipt settings in Invoices & Receipts.'; }
+    });
     var S = D.invoiceSettings; if (!S) return;
     AU().rules.forEach(function (r) { var k = MONEY_KEY[r.id]; if (!k) return; r.on = S[k] !== 'off'; if (S[k] !== 'off') r.via = S[k] === 'auto' ? 'Auto' : S[k]; });
   }
@@ -154,7 +159,7 @@
     var b30, n, last = null;
     switch (r.id) {
       case 'r-inv': b30 = D.bookings.filter(function (b) { return b.invoiceSent && in30(b.invoiceSent.at); }); n = b30.length; last = b30.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; })[0]; return { n: n, last: last ? O.tpl('Last: {doc} to {guest}', { doc: last.invoiceNo || last.id, guest: last.guest.name }) : null };
-      case 'r-rcp': b30 = D.bookings.filter(function (b) { return b.receiptSent && in30(b.receiptSent.at); }); var q = receiptsQueued(); return { n: b30.length, last: q.length ? O.tpl('{count} going out at {time} today', { count: fmt.plural(q.length, 'receipt'), time: fmt.time('18:00') }) : null };
+      case 'r-rcp': b30 = D.bookings.filter(function (b) { return b.receiptSent && in30(b.receiptSent.at); }); var q = receiptsQueued(); return { n: b30.length, last: q.length ? O.tpl('{count} not sent yet today', { count: fmt.plural(q.length, 'receipt') }) : null };
       case 'r-claim': n = claims().filter(function (e) { return in30(e.date); }).length; return { n: n, last: pendingClaims().length ? O.tpl('{n} waiting for approval now', { n: pendingClaims().length }) : 'No claims waiting', warn: pendingClaims().length > 0 };
       case 'r-same': b30 = D.bookings.filter(function (b) { return b.sameDay && in30(b.createdAt); }); var td = b30.filter(function (b) { return b.checkIn === D.TODAY; }); return { n: b30.length, last: td.length ? O.tpl('Today: {list}', { list: td.map(function (b) { return b.guest.name + ' ' + fmt.time(b.createdAt); }).join(', ') }) : null, warn: td.length > 0 };
       case 'r-rules': var held = D.bookings.filter(function (b) { return live(b) && b.checkIn >= D.TODAY && b.checkIn <= d.add(D.TODAY, 1) && b.codeStatus === 'held'; }); return { n: arrivals30().length, last: held.length ? O.tpl('Code held today for {names}', { names: fmt.andList(held.map(function (b) { return b.guest.name; })) }) : 'No codes held for today or tomorrow', warn: held.length > 0, unit: 'guests' };
@@ -262,7 +267,7 @@
     });
     D.bookings.filter(function (b) { return live(b) && b.invoiceSent && b.invoiceSent.at === D.TODAY; }).forEach(function (b) { out.push({ at: b.createdAt, tone: 'var(--ok)', t: O.tpl('Invoice {no} sent to {guest}', { no: b.invoiceNo, guest: b.guest.name }), s: O.i18nKeep(O.tpl('By {via}', { via: b.invoiceSent.via }) + ' · ' + fmt.money(b.total, { cur: b })), bk: b.id }); });
     var rq = receiptsQueued();
-    if (rq.length) out.push({ at: rq.map(function (b) { return String(b.createdAt || '').slice(0, 10) === D.TODAY ? b.createdAt : D.TODAY + 'T08:00'; }).sort().pop(), tone: 'var(--info)', t: O.tpl('{count} ready to go out at {time}', { count: fmt.plural(rq.length, 'receipt'), time: fmt.time('18:00') }), s: O.tpl('{names} paid today', { names: rq.map(function (b) { return b.guest.name; }).join(', ') }), go: 'invoices' });
+    if (rq.length) out.push({ at: rq.map(function (b) { return String(b.createdAt || '').slice(0, 10) === D.TODAY ? b.createdAt : D.TODAY + 'T08:00'; }).sort().pop(), tone: 'var(--info)', t: O.tpl('{count} waiting to be sent', { count: fmt.plural(rq.length, 'receipt') }), s: O.tpl('{names} paid today', { names: rq.map(function (b) { return b.guest.name; }).join(', ') }), go: 'invoices' });
     D.bookings.filter(function (b) { return live(b) && b.checkIn === D.TODAY && b.codeStatus === 'held'; }).forEach(function (b) { out.push({ at: D.TODAY + 'T09:00', tone: 'var(--warn)', t: O.tpl('Door code held for {guest}', { guest: b.guest.name }), s: O.i18nKeep(O.tr(b.idVerified ? 'House rules not accepted yet' : 'ID not verified and house rules not accepted') + ' · ' + shortOf(b.propertyId)), bk: b.id }); });
     D.bookings.filter(function (b) { return live(b) && b.checkIn === d.add(D.TODAY, 1) && b.codeStatus !== 'held'; }).slice(0, 2).forEach(function (b) { out.push({ at: D.TODAY + 'T09:00', tone: 'var(--ok)', t: O.tpl('Check-in day message scheduled for {guest}', { guest: b.guest.name }), s: O.i18nKeep(O.tpl('Goes out tomorrow at {time}', { time: fmt.time('09:00') }) + ' · ' + shortOf(b.propertyId)), bk: b.id }); });
     pendingClaims().filter(function (e) { return d.diff(e.date, D.TODAY) <= 1; }).slice(0, 2).forEach(function (e) { var w = D.staffById(e.paidBy) || {}; out.push({ at: e.date + 'T' + (e.date === D.TODAY ? '08:30' : '18:00'), tone: 'var(--info)', t: O.tpl('Claim from {name}: {amount} {type}', { name: w.name || 'a team member', amount: fmt.money(e.amount, { cur: e }), type: (function (x) { return O.state.lang === 'en' ? x.toLowerCase() : x; })(e.type === 'Others' ? e.otherType || 'other' : e.type) }), s: O.tpl('Sent to {name} for approval', { name: (D.staffById('s1') || {}).name || 'the owner' }), go: 'expenses' }); });
@@ -321,7 +326,7 @@
     if (!r) return;
     var body = '<div class="au-modal stack"><div class="note brand"><b>When</b> ' + esc(r.when.toLowerCase()) + ' <b>then</b> ' + esc(r.then.toLowerCase()) + '.</div><div class="form-grid">' +
       (r.notify !== null || r.group === 'custom' ? '<div class="field"><label for="au-who">Who gets notified</label><select class="select" id="au-who" name="notify"' + (r.notifyLocked ? ' disabled' : '') + '>' + U.staffOptions(r.notify, { none: 'Nobody' }) + '</select>' + (r.notifyLocked ? '<span class="hint">Only account owners can approve claims.</span>' : '') + '</div>' : '') +
-      (r.via ? '<div class="field"><label for="au-via">Send by</label><select class="select" id="au-via" name="via">' + (MONEY_KEY[r.id] ? ['Auto', 'WhatsApp', 'Email'] : ['WhatsApp', 'Email', 'App', 'SMS']).map(function (v) { return '<option value="' + v + '"' + (r.via === v ? ' selected' : '') + '>' + (v === 'Auto' ? 'WhatsApp for direct guests, email for platform guests' : v === 'App' ? 'In-app notification' : v) + '</option>'; }).join('') + '</select></div>' : '') +
+      (r.via ? '<div class="field"><label for="au-via">Send by</label><select class="select" id="au-via" name="via">' + (MONEY_KEY[r.id] ? ['Auto', 'WhatsApp', 'Email'] : ['WhatsApp', 'Email', 'App', 'SMS']).map(function (v) { return '<option value="' + v + '"' + (r.via === v ? ' selected' : '') + '>' + (v === 'Auto' ? 'Email when there is an address, else WhatsApp' : v === 'App' ? 'In-app notification' : v) + '</option>'; }).join('') + '</select></div>' : '') +
       scopeField(r.scope) +
       '<div class="field full"><label for="au-detail">Details</label><textarea class="textarea" id="au-detail" name="detail">' + esc(r.detail) + '</textarea></div></div></div>';
     U.modal({
@@ -360,8 +365,8 @@
 
   var WARN_OFF = {
     'r-rules': 'Turn off the house rules check? Guests will see their door code without accepting the house rules.',
-    'r-inv': 'Turn off automatic invoices? New bookings will need an invoice sent by hand from Invoices & Receipts.',
-    'r-rcp': 'Turn off automatic receipts? Guests will not get a receipt when they pay unless someone sends it.',
+    'r-inv': 'Stop opening the send window for new bookings? You can still send invoices from Invoices & Receipts.',
+    'r-rcp': 'Stop opening the send window after a payment? You can still send receipts from Invoices & Receipts.',
     'r-same': 'Turn off same-day alerts? Late bookings for today will not alert anyone or create an urgent clean.',
     'r-claim': 'Turn off claim notifications? Claims will still wait for approval but the owner will not be told.',
     'j4': 'Pause the door code step? Guests will not receive a door code automatically.'

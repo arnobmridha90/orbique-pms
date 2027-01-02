@@ -139,8 +139,9 @@
     });
   }
 
-  O.invoice.pdf = function (b, kind) {
-    if (kind === 'receipt') return O.formal.pdf(b, 'receipt');
+  /* raw: give back {name, data (ArrayBuffer)} instead of saving the file */
+  O.invoice.pdf = function (b, kind, raw) {
+    if (kind === 'receipt') return O.formal.pdf(b, 'receipt', raw);
     if (!O.pdf.ready()) { U.toast('The PDF library did not load. Check your connection and try again.', 'bad'); return Promise.resolve(false); }
     var m = O.invoice.model(b, 'invoice');
     return Promise.all([O.theme.logoPNG(O.ws(), 480), fonts(), image(m.pay && m.pay.qr)]).then(function (got) {
@@ -220,7 +221,18 @@
         if (qr) { var w = qr.naturalWidth || 1, hh = qr.naturalHeight || 1, k = 104 / Math.max(w, hh), cv = document.createElement('canvas'); cv.width = Math.round(w * Math.min(1, 800 / Math.max(w, hh))); cv.height = Math.round(hh * Math.min(1, 800 / Math.max(w, hh))); var g2 = cv.getContext('2d'); g2.fillStyle = '#FFFFFF'; g2.fillRect(0, 0, cv.width, cv.height); g2.drawImage(qr, 0, 0, cv.width, cv.height); doc.addImage(cv.toDataURL('image/png'), 'PNG', X0 * K, (base + 4 - hh * k) * K, w * k * K, hh * k * K); }
       }
       var n = doc.getNumberOfPages(); if (n > 1) for (var i = 1; i <= n; i++) { doc.setPage(i); put(m.no + ', page ' + i + ' of ' + n, 397 + width(m.no + ', page ' + i + ' of ' + n, { s: 12 }) / 2, 1107, { s: 12, c: c.muted, r: 1 }); }
-      return O.download('Invoice-' + m.no + '.pdf', doc.output('arraybuffer'), 'application/pdf');
+      var fn = 'Invoice-' + m.no + '.pdf', bytes = doc.output('arraybuffer');
+      return raw ? { name: fn, data: bytes } : O.download(fn, bytes, 'application/pdf');
     }).catch(function (e) { if (window.console) console.error(e); U.toast('Could not make the PDF. Try again.', 'bad'); return false; });
+  };
+
+  /* the email and WhatsApp text that goes with the documents (guests get it in English, like the documents; staff can change it) */
+  O.invoice.message = function (b, kinds) {
+    var what = kinds.length > 1 ? 'invoice and payment receipt are' : kinds[0] === 'receipt' ? 'payment receipt is' : 'invoice is';
+    return 'Hi ' + String(b.guest.name || '').split(' ')[0] + ', thank you for booking ' + O.guestPlace(b).name + ' (' + d.fmtRange(b.checkIn, b.checkOut) + '). Your ' + what + ' attached.\n\n' + O.ws().name;
+  };
+  O.invoice.subject = function (b, kinds) {
+    var s = kinds.map(function (k) { return k === 'receipt' ? 'receipt ' + (b.receiptNo || '') : 'invoice ' + (b.invoiceNo || ''); }).join(' and ');
+    return s.charAt(0).toUpperCase() + s.slice(1) + ' for your stay at ' + O.guestPlace(b).name;
   };
 })();

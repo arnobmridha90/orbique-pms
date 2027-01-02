@@ -133,6 +133,12 @@ const RELAY = /(^|\.)(guest\.booking\.com|reply\.expedia\.com|m\.expediapartnerc
 export const TRIP_RELAY = /^[^\s@<>]+@guest\.c?trip\.com$/i;
 const NOREPLY = /^(no-?reply|do-?not-?reply|donotreply|noreply|notifications?|notify|alerts?|mailer-daemon|postmaster|news(letter)?|marketing|accounts?|security|payments?|payouts?|billing|automated|auto(mail)?|system|bounces?|forwarding-noreply|express|reservations?-noreply|customer\.service)([+._-]|$)/i;
 
+/** An address of a booking site itself (support, no-reply), not one that reaches the guest. */
+export function isSiteAddress(address) {
+  const d = String(address || '').toLowerCase().split('@')[1] || '';
+  return !!platformOfDomain(d) && !RELAY.test(d);
+}
+
 export function platformOfDomain(domain) {
   for (const [p, re] of PLATFORMS) if (re.test(domain)) return p;
   return null;
@@ -451,7 +457,8 @@ async function call(cfg, method, path, body, opts = {}) {
 export const fetchEmail = (cfg, id, opts) => call(cfg, 'GET', '/emails/receiving/' + encodeURIComponent(id), null, opts);
 
 /**
- * Send one email reply. msg {fromName, from (the workspace's address), to, subject, text, inReplyTo}
+ * Send one email reply. msg {fromName, from (the workspace's address), to, subject, text, inReplyTo, fresh,
+ *   attachments: [{filename, path (https link) | content (base64)}]}
  * -> Resend's email id
  */
 export async function sendEmail(cfg, msg, opts = {}) {
@@ -463,8 +470,9 @@ export async function sendEmail(cfg, msg, opts = {}) {
     subject: msg.fresh ? subject || 'Your stay' : /^re:/i.test(subject) ? subject : 'Re: ' + (subject || 'Your stay'), // fresh: a first email of ours, not an answer
     text: String(msg.text || '')
   };
-  const files = (Array.isArray(msg.attachments) ? msg.attachments : []).filter((a) => a && typeof a.path === 'string' && /^https:\/\//.test(a.path)).slice(0, 5);
-  if (files.length) body.attachments = files.map((a) => ({ filename: String(a.filename || 'file').replace(/[\\/\r\n"<>]/g, '').slice(0, 120) || 'file', path: a.path }));
+  const files = (Array.isArray(msg.attachments) ? msg.attachments : []).filter((a) => a && ((typeof a.path === 'string' && /^https:\/\//.test(a.path)) || (typeof a.content === 'string' && a.content))).slice(0, 5);
+  const fname = (a) => String(a.filename || 'file').replace(/[\\/\r\n"<>]/g, '').slice(0, 120) || 'file';
+  if (files.length) body.attachments = files.map((a) => (a.content ? { filename: fname(a), content: a.content } : { filename: fname(a), path: a.path }));
   if (msg.inReplyTo && /^<[^<>\s]{3,300}>$/.test(msg.inReplyTo)) body.headers = { 'In-Reply-To': msg.inReplyTo, References: msg.inReplyTo };
   const r = await call(cfg, 'POST', '/emails', body, opts);
   return r.id || null;

@@ -1357,7 +1357,8 @@
     var phone = bd.contactPhone || bd.phone || ws.phone || '';
     return { name: bd.contactPhone ? (bd.contactName || '') : '', phone: phone, building: bd };
   };
-  O.formal.pdf = function (b, kind) {
+  /* raw: give back {name, data (ArrayBuffer)} instead of saving the file */
+  O.formal.pdf = function (b, kind, raw) {
     var isR = kind === 'receipt';
     if (isR && !b.paidAt) { U.toast('No payment recorded yet, so there is no receipt', 'bad'); return Promise.resolve(false); }
     if (!O.pdf.ready()) { U.toast('The PDF library did not load. Check your connection and try again.', 'bad'); return Promise.resolve(false); }
@@ -1467,7 +1468,8 @@
       font('helvetica', 'normal', 7.5); color(MUTED);
       doc.text(asc((bd.name ? ws.name + ' @ ' + bd.name : ws.name) + ' is operated by ' + String(ws.legal || ws.name).replace(/\.$/, '') + '.'), X0, 287.5);
       doc.text('This is a computer-generated document. No signature is required.', X1, 287.5, { align: 'right' });
-      return O.download((isR ? 'Receipt-' : 'Confirmation-') + no + '.pdf', doc.output('arraybuffer'), 'application/pdf');
+      var fn = (isR ? 'Receipt-' : 'Confirmation-') + no + '.pdf', bytes = doc.output('arraybuffer');
+      return raw ? { name: fn, data: bytes } : O.download(fn, bytes, 'application/pdf');
     }).catch(function (e) { console.error(e); U.toast('Could not make the PDF. Try again.', 'bad'); return false; });
   };
   O.invoice.markPaid = function (b, method) {
@@ -1488,40 +1490,7 @@
     });
     return m;
   };
-  /* send invoice and/or receipt to the guest: kinds = ['invoice','receipt'] */
-  O.invoice.send = function (b, kinds) {
-    kinds = kinds || ['invoice', 'receipt'];
-    var can = { invoice: true, receipt: !!b.paidAt };
-    var ws = O.ws();
-    var body = O.html('<div class="stack">' +
-      '<div class="field"><label>Send by</label><div class="seg snd-via"><button type="button" data-v="WhatsApp" class="on">WhatsApp</button><button type="button" data-v="Email">Email</button></div></div>' +
-      '<div class="field"><label>To</label><input class="input snd-to"></div>' +
-      '<div class="field"><label>Attach</label><label class="check"><input type="checkbox" name="inv"' + (kinds.indexOf('invoice') >= 0 ? ' checked' : '') + '><span>Invoice ' + O.esc(b.invoiceNo) + ' (PDF)</span></label>' +
-      '<label class="check"><input type="checkbox" name="rcp"' + (kinds.indexOf('receipt') >= 0 && can.receipt ? ' checked' : '') + (can.receipt ? '' : ' disabled') + '><span>Payment receipt ' + O.esc(b.receiptNo || '(created when payment arrives)') + ' (PDF)</span></label></div>' +
-      '<div class="field"><label>Message</label><textarea class="textarea snd-msg" rows="4"></textarea></div></div>');
-    var via = b.channel === 'direct' ? 'WhatsApp' : 'Email';
-    function paint() {
-      O.$$('.snd-via button', body).forEach(function (x) { x.classList.toggle('on', x.dataset.v === via); });
-      O.$('.snd-to', body).value = via === 'WhatsApp' ? b.guest.phone : b.guest.email;
-    }
-    O.$('.snd-via', body).onclick = function (e) { var x = e.target.closest('button'); if (!x) return; via = x.dataset.v; paint(); };
-    O.$('.snd-msg', body).value = 'Hi ' + b.guest.name.split(' ')[0] + ', thank you for booking ' + O.guestPlace(b).name + ' (' + d.fmtRange(b.checkIn, b.checkOut) + '). Your ' + (kinds.length > 1 ? 'invoice and payment receipt are' : kinds[0] === 'receipt' ? 'payment receipt is' : 'invoice is') + ' attached. — ' + ws.name;
-    paint();
-    U.modal({
-      title: 'Send to ' + b.guest.name, sub: 'Booking ' + b.id + ' · total ' + O.fmt.money(b.total, { cur: b }), body: body,
-      actions: [{ label: 'Cancel' }, {
-        label: 'Send', kind: 'primary', onClick: function () {
-          var inv = O.$('[name=inv]', body).checked, rcp = O.$('[name=rcp]', body).checked;
-          if (!inv && !rcp) { U.toast('Choose at least one document', 'bad'); return false; }
-          var stamp = { via: via, at: D.TODAY, time: D.NOW_TIME, to: O.$('.snd-to', body).value };
-          if (inv) { b.invoiceSent = stamp; D.sentLog.unshift({ at: D.NOW, bookingId: b.id, kind: 'invoice', via: via, to: stamp.to, by: O.state.viewer }); }
-          if (rcp) { b.receiptSent = stamp; D.sentLog.unshift({ at: D.NOW, bookingId: b.id, kind: 'receipt', via: via, to: stamp.to, by: O.state.viewer }); }
-          U.toast((inv && rcp ? 'Invoice and receipt' : inv ? 'Invoice' : 'Receipt') + ' sent to ' + b.guest.name + ' on ' + via);
-          O.emit('data', { type: 'sent', bookingId: b.id });
-        }
-      }]
-    });
-  };
+  /* O.invoice.send(b, kinds), the window that emails them to the guest: pages/invoicesend.js */
   O.invoice.statusHTML = function (b, kind) {
     if (b.status === 'cancelled') return '<span class="pill neutral">Cancelled</span>';
     if (kind === 'receipt') { if (!b.paidAt) return '<span class="pill warn">Awaiting payment</span>'; return b.receiptSent ? '<span class="pill ok">Sent · ' + O.esc(b.receiptSent.via) + '</span>' : '<span class="pill info">Ready to send</span>'; }

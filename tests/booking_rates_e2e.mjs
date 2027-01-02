@@ -47,6 +47,8 @@ async function run(browser, size, tag) {
   await pg.fill(modal + ' [name=phone]', '+60 12-000 0000');
   await pg.fill(modal + ' [name=price]', '250');
   await shot('new-website');
+  check(await pg.isChecked(modal + ' [name=send]'), tag + ': the send window is offered for a direct booking');
+  await pg.uncheck(modal + ' [name=send]'); /* tests/invoice_send_e2e.mjs covers it */
   await save('Create booking');
   const web = await pg.evaluate(() => { const b = O.data.bookings.filter((x) => x.guest.name === 'Web Guest')[0]; return b && { id: b.id, channel: b.channel, otaName: b.otaName, nightly: b.nightly, nights: b.nights, total: b.total, fee: b.platformFee }; });
   check(web && web.channel === 'direct' && web.otaName === 'Website', tag + ': saved as a direct booking marked Website');

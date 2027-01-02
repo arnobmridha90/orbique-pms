@@ -20,6 +20,11 @@
  *                                               inbox.send     send that file to the guest -> {conversation}; WhatsApp gets a
  *                                                              signed link, email an attachment, booking sites (photos only)
  *                                                              a Channex attachment
+ *   send-docs   {bookingId, docs: [{kind: 'invoice' | 'receipt', name, data (PDF, base64)}], text, subject?, to?}
+ *                                               invoices.send  email the invoice and / or receipt the page drew to the
+ *                                                              booking's guest (or `to`), and keep them in the booking's
+ *                                                              chat -> {to, conversationId}; a demo workspace sends
+ *                                                              nothing and answers {demo: true}. Fails when it did not go.
  *   organize    {conversationIds | conversationId, op, listId?}
  *                                               inbox.edit     op pin / unpin, archive / unarchive, read / unread, list-add /
  *                                                              list-remove (listId), delete (to Deleted) / restore;
@@ -82,6 +87,7 @@
  * Sign-in: "Authorization: Bearer <Supabase access token>"; the caller must be an active member of an active workspace.
  * Demo workspaces never send anything. Tokens and keys never leave the server; nothing here returns them.
  */
+import { randomBytes } from 'node:crypto';
 import { ApiError, ok, fail, send, cors, readJson, bearer, bad, forbidden, conflict, tooMany, id as idField, uuid as uuidField } from './_lib/http.js';
 import { requireAdminClient, caller, getOrg, membership } from './_lib/supabase.js';
 import { channexConfig } from './_lib/channex.js';
@@ -90,11 +96,11 @@ import { waConfig, withToken, fetchMedia, phoneNumberInfo, WhatsAppError } from 
 import { connectWithSignup } from './_lib/whatsapp-connect.js';
 import { appUrl } from './_lib/alerts.js';
 import { translateConfig, translate, langCode, TranslateError, MAX_CHARS } from './_lib/translate.js';
-import { canInbox, sendReply, patchMsg, numberOf, tokenOf, inboxSettings, receiveChannex, myt, routes, VIA_NAME, MEDIA_BUCKET, checkMedia, mediaKind, mediaPath, ownsPath, signedUrl, sendMediaReply, markConv, purgeTrash, forgetConv, noteUpload, uploadSent, postNotice, noteReader } from './_lib/inbox.js';
+import { canInbox, sendReply, patchMsg, numberOf, tokenOf, inboxSettings, receiveChannex, myt, routes, VIA_NAME, MEDIA_BUCKET, checkMedia, mediaKind, mediaPath, ownsPath, signedUrl, sendMediaReply, markConv, purgeTrash, forgetConv, noteUpload, uploadSent, postNotice, noteReader, findConv, appendMsg } from './_lib/inbox.js';
 import { allowedOrg } from './channex.js';
 import { assistantConfig, facts as assistantFacts, transcript, secretsOf, suggest, lookUp, AssistantError } from './_lib/assistant.js';
 import { commandConfig, plan as commandPlan, CommandError } from './_lib/command.js';
-import { inboundConfig, addressFor } from './_lib/email-in.js';
+import { inboundConfig, addressFor, isSiteAddress, sendEmail } from './_lib/email-in.js';
 import { pullReviews, replyReview, reviewGuest } from './_lib/reviews.js';
 import { googleConfig, authUrl, signState } from './_lib/google.js';
 import { connectionOf, connView, finishConnect, locationsOf, pickLocation, syncGoogle, replyGoogle, disconnectGoogle } from './_lib/google-reviews.js';
@@ -120,7 +126,7 @@ export async function workspace(sb, body, me, need) {
   const org = await getOrg(sb, orgId);
   if (org.status !== 'active') throw forbidden('This workspace is paused. Please contact Orbique.');
   if (need === 'owner') { if (m.role !== 'owner') throw forbidden('Only the account owner of this workspace can do that.'); }
-  else if (!(await canInbox(sb, orgId, m, need || 'inbox'))) throw forbidden(need === 'inbox.send' ? 'Your access does not include messaging guests.' : need === 'reviews.reply' ? 'Your access does not include replying to reviews.' : need === 'inbox.edit' ? 'Your access to the inbox is read only.' : 'Your access does not include the inbox.');
+  else if (!(await canInbox(sb, orgId, m, need || 'inbox'))) throw forbidden(need === 'inbox.send' ? 'Your access does not include messaging guests.' : need === 'invoices.send' ? 'Your access does not include sending invoices and receipts.' : need === 'reviews.reply' ? 'Your access does not include replying to reviews.' : need === 'inbox.edit' ? 'Your access to the inbox is read only.' : 'Your access does not include the inbox.');
   return { org, member: m };
 }
 
@@ -439,6 +445,85 @@ export async function sendMediaAction(sb, body, me, opts = {}) {
   return { conversation: { id: conv.id, data } };
 }
 
+/* ---------- invoices and receipts to guests (the page draws the PDF, this emails it) ---------- */
+
+export const DOCS_MAX = 3 * 1024 * 1024; // both PDFs together; base64 grows them by a third and Vercel takes at most 4.5 MB
+const DOC_KINDS = { invoice: 'Invoice', receipt: 'Receipt' };
+
+function docsOf(list) {
+  const out = [];
+  let size = 0;
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || !DOC_KINDS[x.kind] || out.some((o) => o.kind === x.kind) || typeof x.data !== 'string') throw bad('bad-docs', 'The PDF could not be read. Please try again.');
+    const bytes = Buffer.from(x.data, 'base64');
+    if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw bad('bad-docs', 'The PDF could not be read. Please try again.');
+    size += bytes.length;
+    const name = String(x.name || '').replace(/[^\w .()-]/g, '').trim().slice(0, 100) || DOC_KINDS[x.kind];
+    out.push({ kind: x.kind, bytes, name: /\.pdf$/i.test(name) ? name : name + '.pdf' });
+  }
+  if (!out.length) throw bad('no-docs', 'Choose at least one document.');
+  if (size > DOCS_MAX) throw bad('too-big', 'The PDFs are too large to email. Use a smaller logo or QR picture, or download them and send them yourself.');
+  return out;
+}
+
+export async function sendDocs(sb, body, me, opts = {}) {
+  const ws = await workspace(sb, body, me, 'invoices.send');
+  const org = ws.org.id;
+  const now = opts.now || Date.now();
+  const booking = await record(sb, org, 'bookings', idField(body.bookingId, 'Booking'));
+  if (!booking) throw bad('not-found', 'This booking is no longer there. Refresh the page.');
+  const docs = docsOf(body.docs);
+  const text = String(body.text || '').trim();
+  if (!text) throw bad('empty', 'Write a message first.');
+  if (text.length > 4000) throw bad('too-long', 'This message is too long.');
+  const own = String((booking.guest && booking.guest.email) || '').trim();
+  const to = String(body.to || '').trim() || own; // no body.to: the caller may not see the guest's address
+  if (!/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[a-z]{2,}$/i.test(to)) throw bad('no-email', to ? 'This email address does not look right.' : 'This booking has no guest email address.');
+  if (isSiteAddress(to)) throw bad('site-address', 'This is the booking site\'s own address, not the guest\'s. Ask the guest for an email address.');
+  if (await isDemo(sb, org)) return { demo: true, to };
+  const em = opts.emailConfig || inboundConfig();
+  if (!em.key || !em.domain) throw new ApiError(503, 'not-configured', 'Email is not set up on the server yet.');
+  const from = await addressFor(sb, em, ws.org, me.id);
+  if (to.toLowerCase() === String(from).toLowerCase()) throw bad('no-email', 'This is your own address. Enter the guest\'s.');
+
+  /* the guest's answer comes back into the booking's chat. An address typed for this one email does not replace the
+     address the chat already answers to */
+  const subject = String(body.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || docs.map((x) => DOC_KINDS[x.kind]).join(' and ') + ' for your stay';
+  const same = !own || to.toLowerCase() === own.toLowerCase();
+  const convId = same ? await findConv(sb, org, 'em', to.toLowerCase(), booking.id, { emSubject: subject }, now)
+    : await findConv(sb, org, 'nk', 'bk:' + booking.id, booking.id, {}, now);
+  const conv = convId ? await record(sb, org, 'conversations', convId) : null;
+  if (!conv) throw new ApiError(500, 'server', 'The guest\'s chat could not be opened. Nothing was sent. Please try again.');
+
+  /* a copy for the chat. The email does not depend on it: without it the chat shows the file's name only */
+  for (const x of docs) {
+    const path = org + '/' + String(conv.id).replace(/[^A-Za-z0-9_-]/g, '_') + '/' + now.toString(36) + '-' + randomBytes(6).toString('hex') + '.pdf';
+    try {
+      await noteUpload(sb, org, path);
+      const up = await sb.storage.from(MEDIA_BUCKET).upload(path, x.bytes, { contentType: 'application/pdf' });
+      if (up && up.error) throw up.error;
+      x.path = path;
+    } catch (e) { console.error('[messages] invoice copy:', e && e.message); }
+  }
+  const id = await sendEmail(em, {
+    fromName: ws.org.name, from, to, subject, text, fresh: true, inReplyTo: same ? conv.emRef : null,
+    attachments: docs.map((x) => ({ filename: x.name, content: x.bytes.toString('base64') }))
+  }, { fetch: opts.fetch, timeoutMs: 20000 });
+
+  /* sent: from here nothing may fail, or the page would say it was not and the guest would get it twice */
+  const xid = 'em:out:' + (id || randomBytes(16).toString('hex'));
+  for (let i = 0; i < docs.length; i++) {
+    const x = docs[i];
+    const msg = { from: 'staff', type: 'file', text: x.name, name: x.name, mime: 'application/pdf', size: Math.max(1, Math.round(x.bytes.length / 1024)) + ' KB', time: myt(now), status: 'sent', via: 'email', xid: i ? xid + ':' + (i + 1) : xid };
+    if (!i) msg.caption = text;
+    if (!same) msg.to = to;
+    if (x.path) msg.file = { path: x.path };
+    if (ws.member.staff_id) msg.staffId = ws.member.staff_id;
+    try { await appendMsg(sb, org, conv.id, msg, 0, {}); if (x.path) await uploadSent(sb, x.path); } catch (e) { console.error('[messages] invoice in chat:', e && e.message); }
+  }
+  return { to, conversationId: conv.id };
+}
+
 /* ---------- organising: pin, archive, lists, favourites, Deleted ---------- */
 
 function convIds(body) {
@@ -729,7 +814,7 @@ const ACTIONS = {
   config, send: sendAction, translate: translateAction, preview, media,
   'media-upload': mediaUpload, 'send-media': sendMediaAction, organize, purge, lists: listsAction,
   'whatsapp-connect': connectNumber, 'whatsapp-signup': signupNumberAction, 'whatsapp-disconnect': disconnectNumber,
-  'sites-on': sitesOn, 'review-reply': reviewReplyAction, 'review-guest': reviewGuestAction,
+  'send-docs': sendDocs, 'sites-on': sitesOn, 'review-reply': reviewReplyAction, 'review-guest': reviewGuestAction,
   greeting: greetingAction, 'greeting-preview': greetingPreview, suggest: suggestAction, command: commandAction,
   'google-status': googleStatus, 'google-start': googleStart, 'google-locations': googleLocations, 'google-pick': googlePick,
   'google-sync': googleSync, 'google-disconnect': googleDisconnect
